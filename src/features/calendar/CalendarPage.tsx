@@ -5,7 +5,7 @@ import { DayPicker, type DayButtonProps } from 'react-day-picker'
 import { ko } from 'react-day-picker/locale'
 import { Link } from 'react-router-dom'
 import { lastBackupAt } from '@/db/backup'
-import { getDriveState } from '@/db/driveSync'
+import { getDriveState, isUploadStuck } from '@/db/driveSync'
 import { useActiveSession, useExercisesMap, useSettings } from '@/db/hooks'
 import { allFinishedSessions, sessionsBetween } from '@/db/repo'
 import { daysSinceBackup } from '@/domain/backup'
@@ -84,7 +84,9 @@ export function CalendarPage() {
   // 기록이 있는데 백업한 적이 없거나 30일이 넘었으면 알려 준다
   const backupNote = useLiveQuery(async () => {
     if ((await allFinishedSessions()).length === 0) return null
-    if ((await getDriveState()).pending) return '구글 드라이브에 올리지 못한 기록이 있습니다. 설정에서 「지금 백업」을 눌러 주세요.'
+    const drive = await getDriveState()
+    if (drive.conflict) return '구글 드라이브에 이미 백업이 있습니다. 설정에서 복원할지 덮어쓸지 골라 주세요.'
+    if (isUploadStuck(drive, Date.now())) return '구글 드라이브에 올리지 못한 기록이 있습니다. 설정에서 「지금 백업」을 눌러 주세요.'
     const days = daysSinceBackup(await lastBackupAt(), Date.now())
     if (days === null) return '아직 백업한 적이 없습니다. 설정에서 파일로 백업해 두세요.'
     return days > BACKUP_REMIND_DAYS ? `마지막 백업이 ${days}일 전입니다. 설정에서 백업해 두세요.` : null

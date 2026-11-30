@@ -41,7 +41,7 @@ test('파일이 없으면 새로 만들어 올린다', async () => {
 
 test('파일이 있으면 그 파일의 내용을 바꾼다', async () => {
   const { fetcher, calls } = fakeFetch([{ json: { id: 'f1', modifiedTime: 't2' } }])
-  expect(await uploadBackupText(TOKEN, 'f1', '{"a":2}', fetcher)).toEqual({ id: 'f1', modifiedTime: 't2' })
+  expect(await uploadBackupText(TOKEN, 'f1', '{"a":2}', fetcher)).toMatchObject({ id: 'f1', modifiedTime: 't2' })
   expect(calls[0].init.method).toBe('PATCH')
   expect(calls[0].url).toContain('https://www.googleapis.com/upload/drive/v3/files/f1?uploadType=media')
   expect(calls[0].init.body).toBe('{"a":2}')
@@ -64,4 +64,16 @@ test('로그인이 만료됐으면 그렇다고 알 수 있는 오류를 낸다'
   await expect(findBackupFile(TOKEN, fetcher)).rejects.toMatchObject({ name: 'DriveError', status: 401, authExpired: true })
   const again = fakeFetch([{ status: 500 }])
   await expect(downloadBackupText(TOKEN, 'f1', again.fetcher)).rejects.toBeInstanceOf(DriveError)
+})
+
+test('기억하던 파일이 휴지통에 있으면 거기에 올리지 않고 새로 만든다', async () => {
+  const { fetcher, calls } = fakeFetch([{ json: { id: 'f1', modifiedTime: 't', trashed: true } }, { json: { id: 'new3', modifiedTime: 't4' } }])
+  expect(await uploadBackupText(TOKEN, 'f1', '{}', fetcher)).toEqual({ id: 'new3', modifiedTime: 't4' })
+  expect(calls[0].url).toContain('fields=id,modifiedTime,trashed')
+  expect(calls.map(c => c.init.method)).toEqual(['PATCH', 'POST'])
+})
+
+test('권한 문제(403)는 로그인 만료로 보지 않는다', async () => {
+  const { fetcher } = fakeFetch([{ status: 403 }])
+  await expect(findBackupFile(TOKEN, fetcher)).rejects.toMatchObject({ status: 403, authExpired: false })
 })

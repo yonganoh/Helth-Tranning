@@ -7,19 +7,21 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files'
 
 export class DriveError extends Error {
   readonly status: number
-  /** 로그인이 만료되었거나 권한이 없어 다시 로그인해야 하는 경우 */
+  /** 로그인이 만료되어 다시 로그인하면 되는 경우 */
   readonly authExpired: boolean
   constructor(status: number) {
     super(`구글 드라이브 요청 실패 (${status})`)
     this.name = 'DriveError'
     this.status = status
-    this.authExpired = status === 401 || status === 403
+    // 403은 로그인 만료가 아니라 권한·설정 문제다 (드라이브 API가 꺼져 있음, 요청 한도 등). 다시 로그인해도 풀리지 않는다
+    this.authExpired = status === 401
   }
 }
 
 export interface DriveFile {
   id: string
   modifiedTime: string
+  trashed?: boolean
 }
 
 async function call(token: string, url: string, init: RequestInit, fetcher: typeof fetch): Promise<Response> {
@@ -72,11 +74,13 @@ export async function uploadBackupText(token: string, fileId: string | null, tex
     try {
       const res = await call(
         token,
-        `${UPLOAD}/${encodeURIComponent(fileId)}?uploadType=media&fields=id,modifiedTime`,
+        `${UPLOAD}/${encodeURIComponent(fileId)}?uploadType=media&fields=id,modifiedTime,trashed`,
         { method: 'PATCH', headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: text },
         fetcher,
       )
-      return (await res.json()) as DriveFile
+      const file = (await res.json()) as DriveFile
+      // 휴지통에 든 파일에 계속 올리면 30일 뒤 함께 사라진다. 새 파일을 만든다
+      if (!file.trashed) return file
     } catch (e) {
       if (!(e instanceof DriveError) || e.status !== 404) throw e
     }

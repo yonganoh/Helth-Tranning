@@ -2,7 +2,9 @@ import { Settings as SettingsIcon } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { HashRouter, Link, Route, Routes } from 'react-router-dom'
 import { useSettings } from '@/db/hooks'
+import { getDriveState } from '@/db/driveSync'
 import { ensureSeeded } from '@/db/repo'
+import { preloadGoogle } from '@/lib/google'
 import { CalendarPage } from '@/features/calendar/CalendarPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 import { WorkoutPage } from '@/features/workout/WorkoutPage'
@@ -18,6 +20,13 @@ export default function App() {
 
   useEffect(() => {
     void ensureSeeded()
+  }, [])
+
+  // 드라이브에 연결돼 있으면 로그인 스크립트를 미리 받아 둔다 (운동을 저장하는 순간 창이 막히지 않게)
+  useEffect(() => {
+    void getDriveState().then(state => {
+      if (state.connected) preloadGoogle()
+    })
   }, [])
 
   useEffect(() => {

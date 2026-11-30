@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { requestDriveBackup } from '@/db/driveSync'
 import { deleteSession } from '@/db/repo'
 import { parseDateKey } from '@/domain/date'
 import { summarizeDay } from '@/domain/session'
@@ -90,6 +91,8 @@ export function DaySummaryCard({ date, todayKey, sessions, exercises, settings }
               className="h-11"
               onClick={async () => {
                 if (deleting) await deleteSession(deleting.id)
+                // 지운 것도 드라이브 백업에 반영한다
+                void requestDriveBackup()
                 setDeleting(null)
               }}
             >

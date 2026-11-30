@@ -88,3 +88,46 @@ test('연결을 끊을 수 있다', async () => {
   expect(await screen.findByRole('button', { name: '구글 드라이브 연결' })).toBeInTheDocument()
   expect((await getDriveState()).connected).toBe(false)
 })
+
+describe('드라이브에 이미 백업이 있는 새 폰', () => {
+  async function connectToExisting() {
+    render(<DriveManager deps={deps} />)
+    await userEvent.type(await screen.findByLabelText('구글 클라이언트 ID'), 'abc')
+    // 다른 폰에서 올려 둔 백업: 운동 1건
+    const { exportBackup } = await import('@/db/backup')
+    stored = { id: 'old-file', text: JSON.stringify(await exportBackup(Date.now())) }
+    await db.sessions.clear()
+    await userEvent.click(screen.getByRole('button', { name: '구글 드라이브 연결' }))
+    await screen.findByText(/드라이브에 이미 백업이 있습니다/)
+  }
+
+  test('연결하면 덮어쓰지 않고 둘 중 하나를 고르게 한다', async () => {
+    await connectToExisting()
+    expect(JSON.parse(stored!.text).data.sessions).toHaveLength(1)
+    expect(screen.getByRole('button', { name: '드라이브 백업으로 복원' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '이 폰의 기록으로 덮어쓰기' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '지금 백업' })).not.toBeInTheDocument()
+  })
+
+  test('복원을 고르면 드라이브의 기록이 폰에 들어오고 백업은 그대로다', async () => {
+    await connectToExisting()
+    const before = stored!.text
+    await userEvent.click(screen.getByRole('button', { name: '드라이브 백업으로 복원' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '복원' }))
+    expect(await screen.findByText('복원했습니다.')).toBeInTheDocument()
+    expect(await sessionsOn('2026-11-20')).toHaveLength(1)
+    expect(stored!.text).toBe(before)
+    expect(await getDriveState()).toMatchObject({ conflict: null, fileId: 'old-file' })
+    expect(await screen.findByRole('button', { name: '지금 백업' })).toBeInTheDocument()
+  })
+
+  test('덮어쓰기는 한 번 더 확인한 뒤에 올린다', async () => {
+    await connectToExisting()
+    await userEvent.click(screen.getByRole('button', { name: '이 폰의 기록으로 덮어쓰기' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(JSON.parse(stored!.text).data.sessions).toHaveLength(1)
+    await userEvent.click(within(dialog).getByRole('button', { name: '덮어쓰기' }))
+    await waitFor(() => expect(JSON.parse(stored!.text).data.sessions).toHaveLength(0))
+    expect((await getDriveState()).conflict).toBeNull()
+  })
+})

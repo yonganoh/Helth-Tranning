@@ -31,13 +31,22 @@ declare global {
 const SCRIPT = 'https://accounts.google.com/gsi/client'
 let loading: Promise<GoogleAccounts> | null = null
 
+/** 로그인 스크립트를 미리 받아 둔다. 버튼을 누른 뒤에 받기 시작하면 그사이 브라우저가 로그인 창을 막을 수 있다 */
+export function preloadGoogle(): void {
+  void loadGoogle().catch(() => {})
+}
+
 function loadGoogle(): Promise<GoogleAccounts> {
   if (window.google?.accounts?.oauth2) return Promise.resolve(window.google)
   loading ??= new Promise<GoogleAccounts>((resolve, reject) => {
     const el = document.createElement('script')
     el.src = SCRIPT
     el.async = true
-    el.onload = () => (window.google ? resolve(window.google) : reject(new Error('구글 로그인 스크립트를 쓸 수 없습니다')))
+    el.onload = () => {
+      if (window.google) return resolve(window.google)
+      loading = null
+      reject(new Error('구글 로그인 스크립트를 쓸 수 없습니다'))
+    }
     el.onerror = () => {
       loading = null
       reject(new Error('구글 로그인 스크립트를 받지 못했습니다. 인터넷 연결을 확인하세요'))
@@ -72,15 +81,26 @@ export async function getGoogleToken(clientId: string): Promise<string> {
       },
       error_callback: error => {
         clearTimeout(timer)
-        reject(new Error(error.type === 'popup_failed_to_open' ? '구글 로그인 창이 막혔습니다' : '구글 로그인이 취소되었습니다'))
+        if (error.type === 'popup_failed_to_open') reject(new Error('구글 로그인 창이 막혔습니다. 설정의 「지금 백업」을 눌러 주세요'))
+        else if (error.type === 'popup_closed') reject(new Error('구글 로그인이 취소되었습니다'))
+        else {
+          reject(new Error(
+            `구글 로그인에 실패했습니다 (${error.type}). 구글 클라우드의 승인된 JavaScript 원본에 ${window.location.origin} 이 들어 있는지 확인하세요`,
+          ))
+        }
       },
     })
     client.requestAccessToken({ prompt: '' })
   })
 }
 
-/** 받아 둔 열쇠를 버린다 (만료됐거나 연결을 끊을 때) */
+/** 받아 둔 열쇠를 잊는다 (만료됐을 때). 구글에 준 동의는 그대로 둔다 */
 export function forgetGoogleToken(): void {
+  cached = null
+}
+
+/** 연결을 끊을 때: 열쇠를 잊고, 구글에 준 동의도 거둔다 */
+export function revokeGoogleToken(): void {
   const token = cached?.token
   cached = null
   if (token) window.google?.accounts.oauth2.revoke(token)

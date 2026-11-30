@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { exportBackup, lastBackupAt, markBackedUp } from '@/db/backup'
+import { requestDriveBackup } from '@/db/driveSync'
 import { backupFileName, daysSinceBackup, readBackup, type BackupFile } from '@/domain/backup'
 import { dayLabel, RestoreDialog } from './RestoreDialog'
 
@@ -76,7 +77,12 @@ export function BackupManager() {
       <RestoreDialog
         file={pending}
         onClose={() => setPending(null)}
-        onResult={r => (r.ok ? setMessage(r.message) : setError(r.message))}
+        onResult={r => {
+          if (!r.ok) return setError(r.message)
+          setMessage(r.message)
+          // 파일로 복원했으면 드라이브의 백업도 같은 내용으로 맞춘다
+          void requestDriveBackup()
+        }}
       />
     </div>
   )
