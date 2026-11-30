@@ -103,3 +103,18 @@ describe('복원 전 다듬기', () => {
     expect(normalizeBackup(f).data.sessions.map(s => s.id)).toEqual(['a'])
   })
 })
+
+test('복원 전 다듬기는 세트 종류와 메인 종목·운동법을 그대로 둔다', () => {
+  const f = file()
+  f.data.sessions = [{
+    id: 's', date: '2026-11-28', startedAt: 1, endedAt: 2, memo: '', stretchPre: [], stretchPost: [],
+    items: [{ exerciseId: 'e', memo: '', main: true, method: 'top_backoff', sets: [
+      { weight: 40, reps: 8, sec: null, km: null, done: true, kind: 'warmup' },
+      { weight: 80, reps: 6, sec: null, km: null, done: true, kind: 'top' },
+      { weight: 70, reps: 9, sec: null, km: null, done: true, kind: 'nonsense' as never },
+    ] }],
+  }]
+  const item = normalizeBackup(f).data.sessions[0].items[0]
+  expect(item).toMatchObject({ main: true, method: 'top_backoff' })
+  expect(item.sets.map(x => x.kind)).toEqual(['warmup', 'top', undefined])
+})

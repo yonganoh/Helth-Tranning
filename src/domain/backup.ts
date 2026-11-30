@@ -36,6 +36,7 @@ const isDateKey = (v: unknown) => isText(v) && /^\d{4}-\d{2}-\d{2}$/.test(v)
 const PARTS = ['chest', 'back', 'shoulder', 'arm', 'core', 'leg', 'cardio']
 const MODES = ['weight_reps', 'reps', 'time', 'time_distance']
 const WHENS = ['pre', 'post', 'both']
+const KINDS = ['warmup', 'top', 'backoff', 'drop', 'rest_pause']
 
 type Row = Record<string, unknown>
 /** 목록이고, 줄마다 id가 있고, 줄마다 check를 통과하는가 */
@@ -106,6 +107,7 @@ export function normalizeBackup(file: BackupFile): BackupFile {
             memo: isText(it.memo) ? it.memo : '',
             sets: it.sets.map(x => ({
               weight: numOrNull(x.weight), reps: numOrNull(x.reps), sec: numOrNull(x.sec), km: numOrNull(x.km), done: Boolean(x.done),
+              ...(KINDS.includes(x.kind as string) ? { kind: x.kind } : {}),
             })),
           })),
         })),

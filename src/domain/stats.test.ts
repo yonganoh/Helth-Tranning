@@ -126,3 +126,10 @@ test('층으로 적는 스텝밀은 km에 더하지 않고 따로 센다', () =>
   const sessions = [day('2026-11-03', [['run', [t(1800, 5)]], ['step', [t(600, 40)]]])]
   expect(cardioTotals(sessions, withStep, '2026-11-01', '2026-11-28')).toEqual({ sec: 2400, km: 5, floors: 40, days: 1 })
 })
+
+test('워밍업 세트는 부위별 세트 수와 추세에서 뺀다', () => {
+  const warm: SetEntry = { ...w(120, 3), kind: 'warmup' }
+  const sessions = [day('2026-11-20', [['bench', [warm, w(80, 6), w(72.5, 9)]]])]
+  expect(partCounts(sessions, map, '2026-11-01', '2026-11-28')).toEqual([{ part: 'chest', days: 1, sets: 2 }])
+  expect(exerciseTrend(sessions, bench)).toEqual([{ date: '2026-11-20', value: 80, record: false }])
+})

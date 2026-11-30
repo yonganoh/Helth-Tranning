@@ -1,6 +1,6 @@
 import { dateKey, parseDateKey } from './date'
 import { PART_IDS } from './parts'
-import { completedItems } from './session'
+import { workingItems } from './session'
 import type { Exercise, PartId, Session } from './types'
 
 export type Period = 'week' | 'month' | 'quarter'
@@ -28,7 +28,7 @@ export function partCounts(sessions: Session[], exercises: Map<string, Exercise>
   const sets = new Map<PartId, number>()
   for (const s of sessions) {
     if (!inRange(s, fromKey, toKey)) continue
-    for (const it of completedItems(s)) {
+    for (const it of workingItems(s)) {
       const part = exercises.get(it.exerciseId)?.part
       if (!part) continue
       days.set(part, (days.get(part) ?? new Set()).add(s.date))
@@ -56,7 +56,7 @@ export function exerciseTrend(sessions: Session[], ex: Exercise): TrendPoint[] {
   const byDate = new Map<string, { best: number; sec: number; km: number }>()
   for (const s of sessions) {
     if (s.endedAt === null) continue
-    for (const it of completedItems(s)) {
+    for (const it of workingItems(s)) {
       if (it.exerciseId !== ex.id) continue
       const cur = byDate.get(s.date) ?? { best: 0, sec: 0, km: 0 }
       for (const set of it.sets) {
@@ -96,7 +96,7 @@ export function recordedExercises(sessions: Session[], exercises: Map<string, Ex
   const last = new Map<string, string>()
   for (const s of sessions) {
     if (s.endedAt === null) continue
-    for (const it of completedItems(s)) {
+    for (const it of workingItems(s)) {
       if ((last.get(it.exerciseId) ?? '') < s.date) last.set(it.exerciseId, s.date)
     }
   }
@@ -113,7 +113,7 @@ export function cardioTotals(sessions: Session[], exercises: Map<string, Exercis
   const days = new Set<string>()
   for (const s of sessions) {
     if (!inRange(s, fromKey, toKey)) continue
-    for (const it of completedItems(s)) {
+    for (const it of workingItems(s)) {
       const ex = exercises.get(it.exerciseId)
       if (ex?.part !== 'cardio') continue
       days.add(s.date)

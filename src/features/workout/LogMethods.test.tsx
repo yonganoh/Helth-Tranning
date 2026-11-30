@@ -1,0 +1,173 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { db } from '@/db/db'
+import { useActiveSession } from '@/db/hooks'
+import { addItem, getActiveSession, startSession } from '@/db/repo'
+import type { SetEntry } from '@/domain/types'
+import { BENCH, resetDb, SQUAT } from '@/test/fixtures'
+import { LogView } from './LogView'
+import { useRestDock } from './RestDock'
+
+vi.mock('@/lib/alarm', () => ({ primeAudio: vi.fn(), playBeep: vi.fn(), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
+
+const START = new Date(2026, 10, 28, 9, 0).getTime()
+
+function Harness({ index = 0 }: { index?: number }) {
+  const session = useActiveSession()
+  const dock = useRestDock()
+  if (!session || !session.items[index]) return null
+  return (
+    <MemoryRouter>
+      {dock.bar}
+      <LogView session={session} itemIndex={index} editing={false} onRestStart={dock.start} onRestStop={dock.stop} onNext={() => {}} onFinish={() => {}} />
+    </MemoryRouter>
+  )
+}
+
+const s = (weight: number, reps: number, kind?: SetEntry['kind']): SetEntry => ({ weight, reps, sec: null, km: null, done: true, ...(kind ? { kind } : {}) })
+
+/** 끝낸 지난 운동을 넣는다 */
+async function past(date: string, exerciseId: string, sets: SetEntry[]) {
+  const [y, m, d] = date.split('-').map(Number)
+  const at = new Date(y, m - 1, d, 10).getTime()
+  await db.sessions.add({ id: crypto.randomUUID(), date, startedAt: at, endedAt: at + 1000, memo: '', stretchPre: [], stretchPost: [], items: [{ exerciseId, sets, memo: '' }] })
+}
+
+async function open(...exerciseIds: string[]) {
+  const session = await startSession(START)
+  for (const id of exerciseIds) await addItem(session.id, id)
+}
+
+const sets = async (index = 0) => (await getActiveSession())!.items[index].sets
+const shape = (list: SetEntry[]) => list.map(x => [x.kind ?? 'normal', x.weight, x.reps])
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(START)
+  sessionStorage.clear()
+  localStorage.clear()
+  await resetDb()
+})
+afterEach(() => vi.useRealTimers())
+
+test('메인 종목에는 운동법과 추천 무게가 이유와 함께 나온다', async () => {
+  await past('2026-11-21', BENCH, [s(40, 8, 'warmup'), s(80, 8, 'top'), s(72.5, 9, 'backoff')])
+  await open(BENCH)
+  render(<Harness />)
+  expect(await screen.findByText('메인')).toBeInTheDocument()
+  expect(await screen.findByLabelText('운동법')).toHaveValue('top_backoff')
+  const box = await screen.findByRole('region', { name: '추천' })
+  expect(within(box).getByText('추천 탑세트 82.5kg')).toBeInTheDocument()
+  expect(within(box).getByText('지난번 탑세트 80kg × 8회로 목표(8회)를 채워서 2.5kg 올립니다.')).toBeInTheDocument()
+})
+
+test('추천대로 채우면 워밍업·탑·백오프 세트가 깔린다', async () => {
+  await past('2026-11-21', BENCH, [s(80, 8, 'top')])
+  await open(BENCH)
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '추천대로 채우기' }))
+  await waitFor(async () =>
+    expect(shape(await sets())).toEqual([
+      ['warmup', 42.5, 8], ['warmup', 57.5, 5], ['top', 82.5, 8], ['backoff', 75, 8], ['backoff', 75, 8],
+    ]))
+  await waitFor(() => expect(screen.getAllByLabelText('워밍업')).toHaveLength(2))
+  expect(screen.getAllByLabelText('백오프')).toHaveLength(2)
+  expect(screen.getByLabelText('탑세트')).toHaveTextContent('탑')
+  expect(screen.getByText('워 = 워밍업 · 탑 = 탑세트 · 백 = 백오프')).toBeInTheDocument()
+})
+
+test('탑세트를 실제로 4회만 했으면 백오프 무게를 그에 맞게 낮춘다', async () => {
+  await past('2026-11-21', BENCH, [s(80, 8, 'top')])
+  await open(BENCH)
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '추천대로 채우기' }))
+  const reps = await screen.findByLabelText('3세트 횟수')
+  await userEvent.clear(reps)
+  await userEvent.type(reps, '4')
+  await userEvent.tab()
+  await userEvent.click(screen.getByRole('button', { name: '3세트 완료' }))
+  await waitFor(async () => expect((await sets()).filter(x => x.kind === 'backoff').map(x => x.weight)).toEqual([67.5, 67.5]))
+})
+
+test('운동법을 5×5로 바꾸면 세트가 다시 깔리고 그 종목에 기억된다', async () => {
+  await past('2026-11-21', BENCH, [s(80, 8, 'top')])
+  await open(BENCH)
+  render(<Harness />)
+  await userEvent.selectOptions(await screen.findByLabelText('운동법'), 'five_by_five')
+  await waitFor(async () => expect(shape(await sets())).toEqual([1, 2, 3, 4, 5].map(() => ['normal', 80, 5])))
+  expect((await db.exercises.get(BENCH))?.method).toBe('five_by_five')
+  expect((await getActiveSession())!.items[0].method).toBe('five_by_five')
+})
+
+test('이미 완료한 세트가 있으면 세트를 다시 깔지 않는다', async () => {
+  await past('2026-11-21', BENCH, [s(80, 8, 'top'), s(72.5, 9, 'backoff')])
+  await open(BENCH)
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '1세트 완료' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: '추천대로 채우기' })).not.toBeInTheDocument())
+  await userEvent.selectOptions(screen.getByLabelText('운동법'), 'five_by_five')
+  await waitFor(async () => expect((await getActiveSession())!.items[0].method).toBe('five_by_five'))
+  expect(await sets()).toHaveLength(2)
+})
+
+test('드랍세트로 이어지는 세트 사이에는 휴식 타이머가 뜨지 않는다', async () => {
+  await past('2026-11-21', BENCH, [s(60, 10)])
+  await open(BENCH)
+  render(<Harness />)
+  await userEvent.selectOptions(await screen.findByLabelText('운동법'), 'drop')
+  await waitFor(async () => expect((await sets()).map(x => x.kind ?? 'normal')).toEqual(['normal', 'normal', 'drop', 'drop']))
+  await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
+  expect(await screen.findByText('휴식 중')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: '건너뛰기' }))
+  await userEvent.click(screen.getByRole('button', { name: '2세트 완료' }))
+  await waitFor(async () => expect((await sets())[1].done).toBe(true))
+  expect(screen.queryByText('휴식 중')).not.toBeInTheDocument()
+})
+
+test('처음 하는 메인 종목은 추천 대신 안내가 나오고, 넣은 무게로 세트를 짤 수 있다', async () => {
+  await open(BENCH)
+  render(<Harness />)
+  expect(await screen.findByText('처음 하는 종목이라 추천할 기록이 없습니다. 탑세트 무게를 넣어 주세요.')).toBeInTheDocument()
+  const weight = screen.getByLabelText('1세트 무게')
+  await userEvent.clear(weight)
+  await userEvent.type(weight, '60')
+  await userEvent.tab()
+  await waitFor(async () => expect((await sets())[0].weight).toBe(60))
+  await userEvent.click(screen.getByRole('button', { name: '이 무게로 세트 짜기' }))
+  await waitFor(async () => expect(shape(await sets())[2]).toEqual(['top', 60, 8]))
+})
+
+test('메인이 아닌 종목에는 추천이 없고, 메인으로 지정할 수 있다', async () => {
+  await past('2026-11-21', SQUAT, [s(100, 8, 'top')])
+  await open(BENCH, SQUAT)
+  render(<Harness index={1} />)
+  expect(await screen.findByRole('heading', { name: '스쿼트' })).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: '추천' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: '메인으로 지정' }))
+  expect(await screen.findByText('추천 탑세트 102.5kg')).toBeInTheDocument()
+  expect((await getActiveSession())!.items.map(i => Boolean(i.main))).toEqual([false, true])
+})
+
+test('운동법 설정에서 탑세트 목표를 바꾸면 그 종목에 저장되고 추천이 달라진다', async () => {
+  await past('2026-11-21', BENCH, [s(80, 6, 'top')])
+  await open(BENCH)
+  render(<Harness />)
+  expect(await screen.findByText('추천 탑세트 80kg')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: '운동법 설정' }))
+  const dialog = await screen.findByRole('dialog')
+  const max = within(dialog).getByLabelText('탑세트 최대 횟수')
+  await userEvent.clear(max)
+  await userEvent.type(max, '6')
+  await userEvent.click(within(dialog).getByRole('button', { name: '저장' }))
+  expect(await screen.findByText('추천 탑세트 82.5kg')).toBeInTheDocument()
+  expect((await db.exercises.get(BENCH))?.methodConfig).toMatchObject({ topMax: 6 })
+})
+
+test('맨몸 메인 종목은 지난번보다 한 번 더를 제안한다', async () => {
+  await past('2026-11-21', 'Pullups', [{ weight: null, reps: 8, sec: null, km: null, done: true }, { weight: null, reps: 6, sec: null, km: null, done: true }])
+  await open('Pullups')
+  render(<Harness />)
+  expect(await screen.findByText('지난번 최고 8회. 오늘은 9회를 노려 보세요.')).toBeInTheDocument()
+  expect(screen.queryByLabelText('운동법')).not.toBeInTheDocument()
+})

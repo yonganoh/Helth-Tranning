@@ -4,7 +4,7 @@ import { exportBackup, importBackup, lastBackupAt, markBackedUp } from './backup
 import { db } from './db'
 import {
   addExercise, addItem, allExercisesMap, deleteSession, ensureSeeded, finishSession, getActiveSession, getSettings,
-  addBodyMetric, addStretch, allBodyEntries, allStretches, lastItemFor, listBodyMetrics, setBodyEntry, updateBodyMetric, lastItemsMap, listExercises, matchExercises, updateStretch, saveSession, searchExercises, sessionsBetween, sessionsOn, startSession, updateExercise,
+  addBodyMetric, addStretch, recentItemsFor, setMainItem, allBodyEntries, allStretches, lastItemFor, listBodyMetrics, setBodyEntry, updateBodyMetric, lastItemsMap, listExercises, matchExercises, updateStretch, saveSession, searchExercises, sessionsBetween, sessionsOn, startSession, updateExercise,
   updateSettings,
 } from './repo'
 
@@ -397,5 +397,48 @@ describe('백업과 복원', () => {
     await expect(importBackup(file)).rejects.toThrow()
     expect(await db.sessions.count()).toBe(1)
     expect((await getSettings()).restDefaultSec).toBe(120)
+  })
+})
+
+describe('메인 종목', () => {
+  test('그날 처음 고른 종목이 메인이 되고 기본 운동법은 탑세트 + 백오프다', async () => {
+    const s = await startSession(T0)
+    const one = await addItem(s.id, BENCH)
+    const two = await addItem(s.id, SQUAT)
+    expect(one.items[0]).toMatchObject({ main: true, method: 'top_backoff' })
+    expect(two.items[1].main).toBeFalsy()
+  })
+
+  test('유산소가 처음이면 메인으로 삼지 않고, 그다음 근력 종목이 메인이 된다', async () => {
+    const s = await startSession(T0)
+    await addItem(s.id, 'cardio-treadmill')
+    const next = await addItem(s.id, BENCH)
+    expect(next.items[0].main).toBeFalsy()
+    expect(next.items[1].main).toBe(true)
+  })
+
+  test('다른 종목을 메인으로 바꾸면 하나만 메인이다', async () => {
+    const s = await startSession(T0)
+    await addItem(s.id, BENCH)
+    await addItem(s.id, SQUAT)
+    await setMainItem(s.id, 1)
+    const items = (await getActiveSession())!.items
+    expect(items.map(i => Boolean(i.main))).toEqual([false, true])
+    expect(items[1].method).toBe('top_backoff')
+  })
+
+  test('지난번에 그 종목에서 쓴 운동법이 다음에도 기본이 된다', async () => {
+    await updateExercise(BENCH, { method: 'five_by_five' })
+    const s = await addItem((await startSession(T0)).id, BENCH)
+    expect(s.items[0].method).toBe('five_by_five')
+  })
+
+  test('추천에 쓸 최근 기록을 최근 것부터 두 번까지 준다', async () => {
+    for (const [i, w] of [50, 55, 60].entries()) {
+      const s = await startSession(T0 + i * 86_400_000)
+      await completeSets(await addItem(s.id, BENCH), 0, [[w, 8]])
+      await finishSession(s.id, T0 + i * 86_400_000 + 1000)
+    }
+    expect((await recentItemsFor(BENCH, 2)).map(it => it.sets[0].weight)).toEqual([60, 55])
   })
 })

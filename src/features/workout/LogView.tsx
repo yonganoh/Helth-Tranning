@@ -3,12 +3,14 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useExercisesMap, useSettings } from '@/db/hooks'
-import { updateExercise, updateSession } from '@/db/repo'
+import { setMainItem, updateExercise, updateSession } from '@/db/repo'
+import { backoffWeight, DEFAULT_METHOD_CONFIG, KIND_NAMES } from '@/domain/method'
 import { effectiveRest, MIN_REST_SEC } from '@/domain/rest'
 import type { Session, SetEntry } from '@/domain/types'
 import { keepAwake, primeAudio } from '@/lib/alarm'
 import { ExerciseInfo } from './ExerciseInfo'
-import { layoutFor, SetHeader, SetRow } from './SetRow'
+import { MainPanel } from './MainPanel'
+import { KIND_MARK, layoutFor, SetHeader, SetRow } from './SetRow'
 import { useStopwatch } from './useStopwatch'
 
 interface Props {
@@ -39,6 +41,10 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
   if (!item || !ex) return null
 
   const restSec = effectiveRest(ex, settings)
+  const methodConfig = { ...DEFAULT_METHOD_CONFIG, ...ex.methodConfig }
+  const step = methodConfig.step ?? settings.weightStep
+  const canBeMain = ex.mode === 'weight_reps' || ex.mode === 'reps'
+  const kinds = [...new Set(item.sets.flatMap(s => s.kind ?? []))]
 
   // 화면에 보이는 값이 아니라 저장된 최신 값에서 고친다 (연달아 눌러도 누락이 없다)
   const patchSets = (fn: (sets: SetEntry[]) => SetEntry[]) =>
@@ -70,10 +76,20 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
       return
     }
     const done = !item.sets[i].done
-    patchSet(i, () => ({ done }))
+    patchSets(sets => {
+      const next = sets.map((x, k) => (k === i ? { ...x, done } : x))
+      // 탑세트를 마치면 실제로 한 횟수에 맞춰 남은 백오프 무게를 다시 계산한다
+      const top = next[i]
+      if (!done || top.kind !== 'top') return next
+      const back = backoffWeight(top.weight ?? 0, top.reps ?? 0, methodConfig, step)
+      return next.map(x => (x.kind === 'backoff' && !x.done ? { ...x, weight: back } : x))
+    })
     if (editing || isCardio) return
-    if (done) onRestStart(restSec)
-    else onRestStop()
+    if (!done) return onRestStop()
+    // 드랍세트는 쉬지 않고 바로 이어 하고, 레스트-포즈는 20초만 쉰다
+    const nextKind = item.sets[i + 1]?.kind
+    if (nextKind === 'drop') return
+    onRestStart(nextKind === 'rest_pause' ? 20 : restSec)
   }
 
   // 재던 줄을 멈춰 시간을 적고 완료로 표시한다. 다른 줄을 눌렀으면 그 줄을 새로 잰다
@@ -104,6 +120,7 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
           <span className="rounded-full px-2.5 py-0.5 text-xs font-medium text-white" style={{ background: settings.partColors[ex.part] }}>
             {settings.partNames[ex.part]}
           </span>
+          {item.main && <span className="ml-1.5 rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground">메인</span>}
         </div>
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-bold">{ex.name}</h2>
@@ -119,7 +136,25 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
         </div>
         <ExerciseInfo exerciseId={showInfo ? ex.id : null} onClose={() => setShowInfo(false)} />
 
+        {item.main && !editing && (
+          <MainPanel
+            sessionId={session.id}
+            itemIndex={itemIndex}
+            item={item}
+            ex={ex}
+            config={methodConfig}
+            step={step}
+            onReplaceSets={sets => patchSets(() => sets)}
+          />
+        )}
+        {!item.main && canBeMain && !editing && (
+          <Button variant="outline" className="h-11" onClick={() => void setMainItem(session.id, itemIndex)}>메인으로 지정</Button>
+        )}
+
         <SetHeader layout={layout} distanceUnit={ex.distanceUnit ?? 'km'} />
+        {kinds.length > 0 && (
+          <p className="text-[11px] text-muted-foreground">{kinds.map(k => `${KIND_MARK[k]} = ${KIND_NAMES[k]}`).join(' · ')}</p>
+        )}
         {item.sets.map((s, i) => (
           <SetRow
             key={i}

@@ -23,6 +23,39 @@ export interface Exercise {
   seedName: string | null
   /** 유산소 거리 단위. 없으면 km */
   distanceUnit?: 'km' | '층'
+  /** 메인 종목으로 할 때 마지막으로 쓴 운동법과, 이 종목에서 고친 숫자 */
+  method?: MethodId
+  methodConfig?: Partial<MethodConfig>
+}
+
+/** 세트의 종류. 없으면 보통 세트다 */
+export type SetKind = 'warmup' | 'top' | 'backoff' | 'drop' | 'rest_pause'
+
+/** 메인 종목에서 고르는 운동법 */
+export type MethodId = 'top_backoff' | 'straight' | 'drop' | 'pyramid' | 'five_by_five' | 'rest_pause'
+
+/** 운동법의 숫자들. 종목마다 따로 고칠 수 있다 */
+export interface MethodConfig {
+  /** 탑세트 목표 횟수 범위 */
+  topMin: number
+  topMax: number
+  backoffSets: number
+  backoffReps: number
+  /** 백오프 무게: 추정 1회 최대 무게의 몇 %인가 */
+  backoffPct: number
+  /** 메인 종목 앞에 워밍업 세트를 넣는다 */
+  warmup: boolean
+  /** 기본 세트·드랍세트의 세트 수와 목표 횟수 범위 */
+  sets: number
+  repMin: number
+  repMax: number
+  /** 드랍할 때마다 낮추는 비율(%)과 드랍 횟수 */
+  dropPct: number
+  drops: number
+  /** 레스트-포즈: 세 번의 횟수 합 목표 */
+  rpTarget: number
+  /** 올리고 내리는 폭(kg). null이면 설정의 무게 증감 단위 */
+  step: number | null
 }
 
 export interface SetEntry {
@@ -31,12 +64,16 @@ export interface SetEntry {
   sec: number | null
   km: number | null
   done: boolean
+  kind?: SetKind
 }
 
 export interface SessionItem {
   exerciseId: string
   sets: SetEntry[]
   memo: string
+  /** 그날의 메인 종목. 추천 무게와 운동법은 메인 종목에만 쓴다 */
+  main?: boolean
+  method?: MethodId
 }
 
 export interface Session {

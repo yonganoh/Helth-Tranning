@@ -191,3 +191,23 @@ test('소수점을 쉼표로 적어도 받는다', () => {
   expect(clampWeight('62,5')).toBe(62.5)
   expect(clampKm('5,2')).toBe(5.2)
 })
+
+describe('워밍업 세트', () => {
+  const warm = (weight: number, reps: number): SetEntry => ({ ...set(weight, reps, true), kind: 'warmup' })
+  const top = (weight: number, reps: number): SetEntry => ({ ...set(weight, reps, true), kind: 'top' })
+
+  test('요약의 세트 수와 최고 무게에서 워밍업을 뺀다', () => {
+    const s = session('2026-11-28', 30, [{ exerciseId: 'bench', memo: '', sets: [warm(100, 3), top(80, 6), set(72.5, 9, true)] }])
+    expect(summarizeDay([s], map).lines[0].text).toBe('2세트 · 최고 80kg × 6')
+  })
+
+  test('워밍업만 한 종목은 요약에 나오지 않는다', () => {
+    const s = session('2026-11-28', 30, [{ exerciseId: 'bench', memo: '', sets: [warm(40, 8)] }])
+    expect(summarizeDay([s], map).lines).toEqual([])
+  })
+
+  test('다음에 지난 값을 깔 때 워밍업은 빼고 세트 종류는 지운다', () => {
+    const last = { exerciseId: 'bench', memo: '', sets: [warm(40, 8), top(80, 6), { ...set(72.5, 9, true), kind: 'backoff' as const }] }
+    expect(initialSets(bench, last)).toEqual([set(80, 6, false), set(72.5, 9, false)])
+  })
+})

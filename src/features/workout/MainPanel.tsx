@@ -1,0 +1,149 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
+import { recentItemsFor, updateExercise, updateSession } from '@/db/repo'
+import { buildSets, METHOD_IDS, METHOD_NAMES, recommend, workingSets } from '@/domain/method'
+import type { Exercise, MethodConfig, MethodId, SessionItem, SetEntry } from '@/domain/types'
+
+type NumberKey = Exclude<keyof MethodConfig, 'warmup' | 'step'>
+
+/** 운동법마다 고칠 수 있는 숫자 */
+const FIELDS: Record<MethodId, [NumberKey, string][]> = {
+  top_backoff: [
+    ['topMin', '탑세트 최소 횟수'], ['topMax', '탑세트 최대 횟수'], ['backoffSets', '백오프 세트 수'], ['backoffReps', '백오프 횟수'],
+    ['backoffPct', '백오프 강도 (추정 최대 무게의 %)'],
+  ],
+  straight: [['sets', '세트 수'], ['repMin', '최소 횟수'], ['repMax', '최대 횟수']],
+  drop: [['sets', '세트 수'], ['repMin', '최소 횟수'], ['repMax', '최대 횟수'], ['dropPct', '드랍마다 낮추는 비율 (%)'], ['drops', '드랍 횟수']],
+  pyramid: [],
+  five_by_five: [],
+  rest_pause: [['repMax', '첫 세트 횟수'], ['rpTarget', '세 번의 횟수 합 목표']],
+}
+
+function ConfigDialog({ ex, method, config, onClose }: { ex: Exercise; method: MethodId; config: MethodConfig; onClose: () => void }) {
+  const [draft, setDraft] = useState<Record<string, string>>(() =>
+    Object.fromEntries([...FIELDS[method].map(([k]) => [k, String(config[k])]), ['step', config.step === null ? '' : String(config.step)]]),
+  )
+  const [warmup, setWarmup] = useState(config.warmup)
+  const [error, setError] = useState('')
+
+  const save = async () => {
+    const next: Partial<MethodConfig> = { ...ex.methodConfig, warmup }
+    for (const [key, label] of FIELDS[method]) {
+      const n = Number(draft[key])
+      if (!Number.isFinite(n) || n <= 0) return setError(`${label}는 0보다 큰 숫자로 적어 주세요.`)
+      next[key] = n
+    }
+    const step = draft.step.trim() === '' ? null : Number(draft.step.replace(',', '.'))
+    if (step !== null && (!Number.isFinite(step) || step <= 0)) return setError('올리는 폭은 0보다 큰 숫자로 적거나 비워 두세요.')
+    next.step = step
+    if ((next.topMin ?? config.topMin) > (next.topMax ?? config.topMax) || (next.repMin ?? config.repMin) > (next.repMax ?? config.repMax)) {
+      return setError('최소 횟수가 최대 횟수보다 클 수 없습니다.')
+    }
+    await updateExercise(ex.id, { methodConfig: next })
+    onClose()
+  }
+
+  return (
+    <Dialog open onOpenChange={open => !open && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogHeader className="text-left">
+          <DialogTitle>운동법 설정</DialogTitle>
+          <DialogDescription>
+            {ex.name} · {METHOD_NAMES[method]}. 여기서 바꾼 값은 이 종목에만 적용됩니다.
+          </DialogDescription>
+        </DialogHeader>
+        {FIELDS[method].map(([key, label]) => (
+          <label key={key} className="flex flex-col gap-1 text-sm">
+            {label}
+            <Input inputMode="decimal" value={draft[key]} onChange={e => setDraft(d => ({ ...d, [key]: e.target.value }))} className="num h-11" />
+          </label>
+        ))}
+        <label className="flex flex-col gap-1 text-sm">
+          올리고 내리는 폭 (kg)
+          <Input inputMode="decimal" placeholder="비우면 설정의 무게 증감 단위" value={draft.step} onChange={e => setDraft(d => ({ ...d, step: e.target.value }))} className="num h-11" />
+        </label>
+        <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
+          <span>워밍업 세트 넣기</span>
+          <Switch aria-label="워밍업 세트 넣기" checked={warmup} onCheckedChange={setWarmup} />
+        </div>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <DialogFooter>
+          <Button variant="outline" className="h-11" onClick={onClose}>취소</Button>
+          <Button className="h-11" onClick={() => void save()}>저장</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+interface Props {
+  sessionId: string
+  itemIndex: number
+  item: SessionItem
+  ex: Exercise
+  config: MethodConfig
+  step: number
+  /** 세트를 통째로 바꾼다 */
+  onReplaceSets: (sets: SetEntry[]) => void
+}
+
+/** 메인 종목 위에 붙는 운동법 선택과 추천 무게 */
+export function MainPanel({ sessionId, itemIndex, item, ex, config, step, onReplaceSets }: Props) {
+  const recent = useLiveQuery(() => recentItemsFor(ex.id, 2), [ex.id])
+  const [configuring, setConfiguring] = useState(false)
+  if (!recent) return null
+
+  // 맨몸 종목은 운동법 없이 "지난번보다 한 번 더"만 제안한다
+  if (ex.mode === 'reps') {
+    const best = recent[0] ? Math.max(...workingSets(recent[0].sets).map(s => s.reps ?? 0)) : null
+    return (
+      <section aria-label="추천" className="rounded-xl bg-accent p-3 text-sm">
+        {best === null ? '처음 하는 종목이라 추천할 기록이 없습니다.' : `지난번 최고 ${best}회. 오늘은 ${best + 1}회를 노려 보세요.`}
+      </section>
+    )
+  }
+
+  const method = item.method ?? 'top_backoff'
+  const rec = recommend(method, config, recent, step)
+  const anyDone = item.sets.some(s => s.done)
+  const current = Math.max(0, ...item.sets.filter(s => s.kind !== 'warmup').map(s => s.weight ?? 0))
+
+  const changeMethod = async (next: MethodId) => {
+    await updateSession(sessionId, s => ({ ...s, items: s.items.map((it, i) => (i === itemIndex ? { ...it, method: next } : it)) }))
+    await updateExercise(ex.id, { method: next })
+    // 아직 한 세트도 안 했으면 새 운동법대로 세트를 다시 깐다. 이미 한 세트가 있으면 건드리지 않는다
+    if (!anyDone) onReplaceSets(buildSets(next, config, recommend(next, config, recent, step).weight ?? current, step))
+  }
+
+  return (
+    <section aria-label="추천" className="flex flex-col gap-2 rounded-xl bg-accent p-3">
+      <div className="flex items-center gap-2">
+        <select
+          aria-label="운동법"
+          value={method}
+          onChange={e => void changeMethod(e.target.value as MethodId)}
+          className="h-11 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm"
+        >
+          {METHOD_IDS.map(id => <option key={id} value={id}>{METHOD_NAMES[id]}</option>)}
+        </select>
+        <Button variant="outline" className="h-11 shrink-0 bg-background" onClick={() => setConfiguring(true)}>운동법 설정</Button>
+      </div>
+      {rec.weight !== null && (
+        <p className="num text-base font-bold">
+          추천 {method === 'top_backoff' ? '탑세트' : '무게'} {rec.weight}kg
+        </p>
+      )}
+      <p className="text-sm">{rec.reason}</p>
+      {!anyDone && (
+        <Button className="h-11" onClick={() => onReplaceSets(buildSets(method, config, rec.weight ?? current, step))}>
+          {rec.weight !== null ? '추천대로 채우기' : '이 무게로 세트 짜기'}
+        </Button>
+      )}
+      {configuring && <ConfigDialog ex={ex} method={method} config={config} onClose={() => setConfiguring(false)} />}
+    </section>
+  )
+}

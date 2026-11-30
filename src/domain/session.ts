@@ -20,8 +20,9 @@ function blankSet(mode: Exercise['mode']): SetEntry {
 export function initialSets(ex: Exercise, last: SessionItem | undefined): SetEntry[] {
   // 유산소는 매번 시간·거리가 달라서 지난 값을 깔지 않고 빈 한 줄로 시작한다
   if (ex.mode === 'time_distance') return [blankSet(ex.mode)]
-  const done = last?.sets.filter(s => s.done) ?? []
-  if (done.length > 0) return done.map(s => ({ ...s, done: false }))
+  // 지난번에 완료한 세트를 깐다. 워밍업은 빼고, 탑·백오프 같은 세트 종류 표시는 지운다
+  const done = last?.sets.filter(s => s.done && s.kind !== 'warmup') ?? []
+  if (done.length > 0) return done.map(({ kind: _kind, ...s }) => ({ ...s, done: false }))
   return Array.from({ length: FIRST_TIME_SETS }, () => blankSet(ex.mode))
 }
 
@@ -51,6 +52,13 @@ export function stepWeight(current: number, dir: 1 | -1, step: number): number {
 export function completedItems(s: Session): SessionItem[] {
   return s.items
     .map(it => ({ ...it, sets: it.sets.filter(x => x.done) }))
+    .filter(it => it.sets.length > 0)
+}
+
+/** 기록으로 치는 것: 완료한 세트 중 워밍업을 뺀 것. 요약·통계·최고 기록은 이것만 본다 */
+export function workingItems(s: Session): SessionItem[] {
+  return s.items
+    .map(it => ({ ...it, sets: it.sets.filter(x => x.done && x.kind !== 'warmup') }))
     .filter(it => it.sets.length > 0)
 }
 
@@ -115,7 +123,7 @@ export function summarizeDay(sessions: Session[], exercises: Map<string, Exercis
     stretchPre += s.stretchPre.length
     stretchPost += s.stretchPost.length
     minutes += Math.max(0, Math.round((s.endedAt - s.startedAt) / 60000))
-    for (const it of completedItems(s)) {
+    for (const it of workingItems(s)) {
       const ex = exercises.get(it.exerciseId)
       if (ex && !parts.includes(ex.part)) parts.push(ex.part)
       lines.push({ exerciseId: it.exerciseId, name: ex?.name ?? '삭제된 종목', text: lineText(ex, it.sets) })
@@ -135,7 +143,7 @@ export function partRecency(
     if (s.endedAt === null) continue
     const days = daysBetween(s.date, todayKey)
     if (days < 0) continue
-    for (const it of completedItems(s)) {
+    for (const it of workingItems(s)) {
       const part = exercises.get(it.exerciseId)?.part
       if (!part) continue
       const cur = out[part]

@@ -1,7 +1,8 @@
 import { Check, Minus, Plus, Square, Timer } from 'lucide-react'
 import { useState } from 'react'
 import { clampKm, clampReps, clampSec, clampWeight, formatDuration, parseDuration, stepWeight } from '@/domain/session'
-import type { RecordMode, SetEntry } from '@/domain/types'
+import { KIND_NAMES } from '@/domain/method'
+import type { RecordMode, SetEntry, SetKind } from '@/domain/types'
 import { cn } from '@/lib/utils'
 
 interface FieldProps<T> {
@@ -68,6 +69,9 @@ const COLS = {
   cardio: 'grid-cols-[16px_1fr_1fr_48px_48px]',
 }
 
+/** 세트 번호 자리에 적는 세트 종류의 한 글자 표시 */
+export const KIND_MARK: Record<SetKind, string> = { warmup: '워', top: '탑', backoff: '백', drop: '드', rest_pause: 'R' }
+
 type Layout = keyof typeof COLS
 
 export function layoutFor(mode: RecordMode, withWeight: boolean): Layout {
@@ -120,7 +124,13 @@ export function SetRow({ index, layout, set, weightStep, running, onPatch, onTog
   )
   return (
     <div className={cn('grid items-center gap-2', COLS[layout])}>
-      <span className="num text-center text-sm text-muted-foreground">{n}</span>
+      {set.kind ? (
+        <span data-kind={set.kind} aria-label={KIND_NAMES[set.kind]} title={KIND_NAMES[set.kind]} className="text-center text-xs font-bold text-primary">
+          {KIND_MARK[set.kind]}
+        </span>
+      ) : (
+        <span className="num text-center text-sm text-muted-foreground">{n}</span>
+      )}
       {layout === 'weight' && (
         <Field
           label={`${name} 무게`} value={set.weight ?? 0} format={num} normalize={clampWeight} inputMode="decimal" dim={set.done}

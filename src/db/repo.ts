@@ -2,7 +2,7 @@ import seed from '@/data/exercises.json'
 import stretchSeed from '@/data/stretches.json'
 import { dateKey } from '@/domain/date'
 import { DEFAULT_SETTINGS } from '@/domain/parts'
-import { completedItems, initialSets } from '@/domain/session'
+import { completedItems, initialSets, workingItems } from '@/domain/session'
 import type {
   BodyEntry, BodyMetric, Exercise, PartId, RecordMode, Session, SessionItem, Settings, Stretch, StretchWhen,
 } from '@/domain/types'
@@ -181,10 +181,41 @@ export async function startSession(now: number): Promise<Session> {
 export async function addItem(sessionId: string, exerciseId: string): Promise<Session> {
   const [s, ex] = await Promise.all([db.sessions.get(sessionId), db.exercises.get(exerciseId)])
   if (!s || !ex) throw new Error('운동 또는 종목을 찾을 수 없습니다')
-  s.items.push({ exerciseId, sets: initialSets(ex, await lastItemFor(exerciseId)), memo: '' })
+  const item: SessionItem = { exerciseId, sets: initialSets(ex, await lastItemFor(exerciseId)), memo: '' }
+  // 그날 처음 고른 근력 종목이 메인이 된다. 운동법은 그 종목에서 지난번에 쓴 것, 없으면 기본값
+  if (canBeMain(ex) && !s.items.some(it => it.main)) Object.assign(item, { main: true, method: methodFor(ex) })
+  s.items.push(item)
   await db.sessions.put(s)
   await db.exercises.update(exerciseId, { lastUsedAt: Date.now() })
   return s
+}
+
+const canBeMain = (ex: Exercise) => ex.mode === 'weight_reps' || ex.mode === 'reps'
+const methodFor = (ex: Exercise) => ex.method ?? (ex.mode === 'weight_reps' ? 'top_backoff' : 'straight')
+
+/** 그 종목을 그날의 메인으로 바꾼다. 메인은 하나뿐이다 */
+export async function setMainItem(sessionId: string, index: number): Promise<void> {
+  const exercises = await allExercisesMap()
+  await updateSession(sessionId, s => ({
+    ...s,
+    items: s.items.map((it, i) => {
+      const ex = exercises.get(it.exerciseId)
+      if (i !== index || !ex || !canBeMain(ex)) return { ...it, main: false }
+      return { ...it, main: true, method: it.method ?? methodFor(ex) }
+    }),
+  }))
+}
+
+/** 추천에 쓸 그 종목의 끝낸 기록. 최근 것부터 n번까지 */
+export async function recentItemsFor(exerciseId: string, n: number): Promise<SessionItem[]> {
+  const rows = await db.sessions.orderBy('startedAt').reverse().toArray()
+  const out: SessionItem[] = []
+  for (const s of rows) {
+    if (s.endedAt === null) continue
+    for (const it of workingItems(s)) if (it.exerciseId === exerciseId && out.length < n) out.push(it)
+    if (out.length >= n) break
+  }
+  return out
 }
 
 export async function saveSession(s: Session): Promise<void> {
@@ -195,7 +226,8 @@ export async function finishSession(id: string, now: number): Promise<'saved' | 
   const s = await db.sessions.get(id)
   if (!s) return 'discarded'
   const items = completedItems(s)
-  if (items.length === 0) {
+  // 워밍업만 하고 끝낸 운동은 기록으로 치지 않는다
+  if (workingItems(s).length === 0) {
     await db.sessions.delete(id)
     return 'discarded'
   }
@@ -208,7 +240,7 @@ export async function deleteSession(id: string): Promise<void> {
 }
 
 /** 끝났고 완료한 세트가 하나라도 있는 운동 */
-const isRecorded = (s: Session) => s.endedAt !== null && completedItems(s).length > 0
+const isRecorded = (s: Session) => s.endedAt !== null && workingItems(s).length > 0
 
 export async function sessionsOn(date: string): Promise<Session[]> {
   const rows = await db.sessions.where('date').equals(date).sortBy('startedAt')
