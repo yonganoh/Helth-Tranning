@@ -1,0 +1,80 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { startSession, sessionsOn, updateExercise } from '@/db/repo'
+import { CRUNCH, renderAt, resetDb, ROW, seedFinished, SQUAT } from '@/test/fixtures'
+import { CalendarPage } from './CalendarPage'
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 10, 28, 9, 0))
+  await resetDb()
+  await seedFinished('2026-11-27', [[SQUAT, [[80, 8], [80, 8]]]], 52)
+  await seedFinished('2026-11-25', [[ROW, [[50, 10]]], [CRUNCH, [[null, 20]]]], 40)
+})
+afterEach(() => vi.useRealTimers())
+
+test('오늘이 있는 달을 보여 준다', async () => {
+  renderAt(<CalendarPage />)
+  expect(await screen.findByRole('heading', { name: '2026년 11월' })).toBeInTheDocument()
+})
+
+test('운동한 날에 부위 점이 찍힌다', async () => {
+  renderAt(<CalendarPage />)
+  const day = await screen.findByRole('button', { name: '11월 25일' })
+  await waitFor(() => expect(day.querySelectorAll('[data-part]')).toHaveLength(2))
+  expect(screen.getByRole('button', { name: '11월 26일' }).querySelectorAll('[data-part]')).toHaveLength(0)
+})
+
+test('날짜를 누르면 요약이 뜬다', async () => {
+  renderAt(<CalendarPage />)
+  await userEvent.click(await screen.findByRole('button', { name: '11월 27일' }))
+  expect(await screen.findByText('스쿼트')).toBeInTheDocument()
+  expect(screen.getByText(/최고 80kg × 8/)).toBeInTheDocument()
+  expect(screen.getByText('52분')).toBeInTheDocument()
+})
+
+test('기록 없는 날은 안내 문구를 보여 준다', async () => {
+  renderAt(<CalendarPage />)
+  await userEvent.click(await screen.findByRole('button', { name: '11월 26일' }))
+  expect(await screen.findByText('기록이 없는 날입니다.')).toBeInTheDocument()
+})
+
+test('운동이 없으면 시작 버튼, 진행 중이면 이어서 하기 버튼이다', async () => {
+  const first = renderAt(<CalendarPage />)
+  expect(await screen.findByRole('link', { name: '오늘 운동 시작' })).toBeInTheDocument()
+  first.unmount()
+  await startSession(Date.now())
+  renderAt(<CalendarPage />)
+  expect(await screen.findByRole('link', { name: '운동 이어서 하기' })).toBeInTheDocument()
+})
+
+test('숨긴 종목도 과거 요약에는 이름이 보인다', async () => {
+  await updateExercise(SQUAT, { hidden: true, name: '백 스쿼트' })
+  renderAt(<CalendarPage />)
+  await userEvent.click(await screen.findByRole('button', { name: '11월 27일' }))
+  expect(await screen.findByText('백 스쿼트')).toBeInTheDocument()
+})
+
+test('다음 달로 넘기면 그 달을 보여 준다', async () => {
+  renderAt(<CalendarPage />)
+  await userEvent.click(await screen.findByRole('button', { name: '다음 달' }))
+  expect(screen.getByRole('heading', { name: '2026년 12월' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '12월 25일' })).toBeInTheDocument()
+})
+
+test('운동을 지우려면 확인을 거친다', async () => {
+  renderAt(<CalendarPage />)
+  await userEvent.click(await screen.findByRole('button', { name: '11월 27일' }))
+  await userEvent.click(await screen.findByRole('button', { name: '삭제' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(await sessionsOn('2026-11-27')).toHaveLength(1)
+  await userEvent.click(within(dialog).getByRole('button', { name: '삭제' }))
+  expect(await screen.findByText('기록이 없는 날입니다.')).toBeInTheDocument()
+  expect(await sessionsOn('2026-11-27')).toHaveLength(0)
+})
+
+test('지난 날짜에 기록을 추가하는 링크가 그 날짜를 가리킨다', async () => {
+  renderAt(<CalendarPage />)
+  await userEvent.click(await screen.findByRole('button', { name: '11월 20일' }))
+  expect(await screen.findByRole('link', { name: '이 날 기록 추가' })).toHaveAttribute('href', '/workout?date=2026-11-20')
+})

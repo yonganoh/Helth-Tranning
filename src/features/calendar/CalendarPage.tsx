@@ -1,0 +1,136 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { createContext, useContext, useMemo, useState } from 'react'
+import { DayPicker, type DayButtonProps } from 'react-day-picker'
+import { ko } from 'react-day-picker/locale'
+import { Link } from 'react-router-dom'
+import { useActiveSession, useExercisesMap, useSettings } from '@/db/hooks'
+import { sessionsBetween } from '@/db/repo'
+import { dateKey, parseDateKey } from '@/domain/date'
+import { STRENGTH_PARTS } from '@/domain/parts'
+import { summarizeDay } from '@/domain/session'
+import type { PartId, Session } from '@/domain/types'
+import { cn } from '@/lib/utils'
+import { DaySummaryCard } from './DaySummaryCard'
+
+const MAX_DOTS = 4
+
+interface Dots {
+  byDate: Map<string, PartId[]>
+  colors: Record<PartId, string>
+  todayKey: string
+  selected: string
+}
+const DotsContext = createContext<Dots | null>(null)
+
+function DotDay({ day, modifiers: _modifiers, className: _className, children: _children, ...props }: DayButtonProps) {
+  const ctx = useContext(DotsContext)
+  const key = dateKey(day.date.getTime())
+  const parts = ctx?.byDate.get(key) ?? []
+  return (
+    <button
+      {...props}
+      type="button"
+      className={cn('flex h-[52px] w-full flex-col items-center gap-1.5 rounded-xl pt-1.5', ctx?.selected === key && 'bg-accent')}
+    >
+      <span className={cn('num px-1.5 text-sm', ctx?.todayKey === key && 'rounded-full bg-foreground text-background')}>
+        {day.date.getDate()}
+      </span>
+      <span className="flex h-2 items-center gap-[3px]">
+        {parts.slice(0, MAX_DOTS).map(p => (
+          <i key={p} data-part={p} className="size-[7px] rounded-full" style={{ background: ctx?.colors[p] }} />
+        ))}
+      </span>
+    </button>
+  )
+}
+
+function monthRange(month: Date): [string, string] {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1)
+  const last = new Date(month.getFullYear(), month.getMonth() + 1, 0)
+  return [dateKey(first.getTime()), dateKey(last.getTime())]
+}
+
+const EMPTY: Session[] = []
+
+export function CalendarPage() {
+  const todayKey = dateKey(Date.now())
+  const [month, setMonth] = useState(() => parseDateKey(todayKey))
+  const [selected, setSelected] = useState(todayKey)
+  const settings = useSettings()
+  const exercises = useExercisesMap()
+  const active = useActiveSession()
+
+  const [from, to] = monthRange(month)
+  const sessions = useLiveQuery(() => sessionsBetween(from, to), [from, to]) ?? EMPTY
+  const selectedSessions = useLiveQuery(() => sessionsBetween(selected, selected), [selected]) ?? EMPTY
+
+  const byDate = useMemo(() => {
+    const grouped = new Map<string, Session[]>()
+    for (const s of sessions) grouped.set(s.date, [...(grouped.get(s.date) ?? []), s])
+    return new Map([...grouped].map(([date, list]) => [date, summarizeDay(list, exercises).parts]))
+  }, [sessions, exercises])
+
+  const shift = (delta: number) => setMonth(m => new Date(m.getFullYear(), m.getMonth() + delta, 1))
+
+  return (
+    <div className="flex flex-col gap-4 px-4 pb-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-bold">
+          {month.getFullYear()}년 {month.getMonth() + 1}월
+        </h1>
+        <div className="flex">
+          <button type="button" aria-label="이전 달" className="grid size-11 place-items-center rounded-full" onClick={() => shift(-1)}>
+            <ChevronLeft className="size-5" aria-hidden />
+          </button>
+          <button type="button" aria-label="다음 달" className="grid size-11 place-items-center rounded-full" onClick={() => shift(1)}>
+            <ChevronRight className="size-5" aria-hidden />
+          </button>
+        </div>
+      </div>
+
+      <DotsContext.Provider value={{ byDate, colors: settings.partColors, todayKey, selected }}>
+        <DayPicker
+          mode="single"
+          required
+          selected={parseDateKey(selected)}
+          onSelect={d => d && setSelected(dateKey(d.getTime()))}
+          month={month}
+          onMonthChange={setMonth}
+          hideNavigation
+          locale={ko}
+          weekStartsOn={settings.weekStart}
+          labels={{ labelDayButton: d => `${d.getMonth() + 1}월 ${d.getDate()}일` }}
+          components={{ DayButton: DotDay }}
+          classNames={{
+            root: 'w-full',
+            months: 'w-full',
+            month: 'w-full',
+            month_caption: 'hidden',
+            month_grid: 'w-full table-fixed border-collapse',
+            weekday: 'pb-1 text-center text-[11px] font-normal text-muted-foreground',
+            day: 'p-0.5',
+          }}
+        />
+      </DotsContext.Provider>
+
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+        {STRENGTH_PARTS.map(p => (
+          <span key={p} className="flex items-center gap-1">
+            <i className="size-[7px] rounded-full" style={{ background: settings.partColors[p] }} />
+            {settings.partNames[p]}
+          </span>
+        ))}
+      </div>
+
+      <DaySummaryCard date={selected} todayKey={todayKey} sessions={selectedSessions} exercises={exercises} settings={settings} />
+
+      <Link
+        to="/workout"
+        className="flex h-14 items-center justify-center rounded-2xl bg-primary text-base font-bold text-primary-foreground"
+      >
+        {active ? '운동 이어서 하기' : '오늘 운동 시작'}
+      </Link>
+    </div>
+  )
+}

@@ -1,5 +1,8 @@
 import { Settings as SettingsIcon } from 'lucide-react'
+import { useEffect } from 'react'
 import { HashRouter, Link, Route, Routes } from 'react-router-dom'
+import { ensureSeeded } from '@/db/repo'
+import { CalendarPage } from '@/features/calendar/CalendarPage'
 import { APP_NAME } from './config'
 import { TabBar } from './TabBar'
 
@@ -17,6 +20,10 @@ function Placeholder({ title }: { title: string }) {
 }
 
 export default function App() {
+  useEffect(() => {
+    void ensureSeeded()
+  }, [])
+
   return (
     <HashRouter>
       <div className="mx-auto flex h-full max-w-[480px] flex-col bg-background">
@@ -28,7 +35,7 @@ export default function App() {
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto">
           <Routes>
-            <Route path="/" element={<Placeholder title="달력" />} />
+            <Route path="/" element={<CalendarPage />} />
             <Route path="/workout" element={<Placeholder title="운동" />} />
             <Route path="/stats" element={<ComingSoon title="통계" />} />
             <Route path="/body" element={<ComingSoon title="신체" />} />

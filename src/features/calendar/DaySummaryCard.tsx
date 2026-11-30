@@ -1,0 +1,98 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { deleteSession } from '@/db/repo'
+import { parseDateKey } from '@/domain/date'
+import { summarizeDay } from '@/domain/session'
+import type { Exercise, Session, Settings } from '@/domain/types'
+
+const WEEKDAYS = '일월화수목금토'
+
+interface Props {
+  date: string
+  todayKey: string
+  sessions: Session[]
+  exercises: Map<string, Exercise>
+  settings: Settings
+}
+
+export function DaySummaryCard({ date, todayKey, sessions, exercises, settings }: Props) {
+  const [deleting, setDeleting] = useState<Session | null>(null)
+  const d = parseDateKey(date)
+  const day = summarizeDay(sessions, exercises)
+  const isFuture = date > todayKey
+
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl bg-muted p-4">
+      <h2 className="text-sm font-semibold">
+        {d.getMonth() + 1}월 {d.getDate()}일 ({WEEKDAYS[d.getDay()]})
+      </h2>
+
+      {sessions.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{isFuture ? '아직 오지 않은 날입니다.' : '기록이 없는 날입니다.'}</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {day.parts.map(p => (
+              <span key={p} className="rounded-full px-2.5 py-0.5 text-xs font-medium text-white" style={{ background: settings.partColors[p] }}>
+                {settings.partNames[p]}
+              </span>
+            ))}
+            {day.minutes > 0 && <span className="num ml-auto text-xs text-muted-foreground">{day.minutes}분</span>}
+          </div>
+          {sessions.map(s => {
+            const one = summarizeDay([s], exercises)
+            return (
+              <div key={s.id} className="flex flex-col gap-1 border-t pt-2 first:border-t-0 first:pt-0">
+                {one.lines.map((l, i) => (
+                  <div key={i} className="flex justify-between gap-3 text-sm">
+                    <span>{l.name}</span>
+                    <span className="num shrink-0 text-muted-foreground">{l.text}</span>
+                  </div>
+                ))}
+                {s.memo && <p className="text-xs text-muted-foreground">{s.memo}</p>}
+                <div className="mt-1 flex gap-2">
+                  <Button asChild variant="outline" size="sm" className="h-9 flex-1">
+                    <Link to={`/workout?edit=${s.id}`}>수정</Link>
+                  </Button>
+                  <Button variant="outline" size="sm" className="h-9 flex-1" onClick={() => setDeleting(s)}>
+                    삭제
+                  </Button>
+                </div>
+              </div>
+            )
+          })}
+        </>
+      )}
+
+      {!isFuture && date !== todayKey && (
+        <Button asChild variant="outline" className="h-11">
+          <Link to={`/workout?date=${date}`}>이 날 기록 추가</Link>
+        </Button>
+      )}
+
+      <Dialog open={deleting !== null} onOpenChange={open => !open && setDeleting(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>이 운동 기록을 지울까요?</DialogTitle>
+            <DialogDescription>지운 기록은 되돌릴 수 없습니다.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" className="h-11" onClick={() => setDeleting(null)}>취소</Button>
+            <Button
+              variant="destructive"
+              className="h-11"
+              onClick={async () => {
+                if (deleting) await deleteSession(deleting.id)
+                setDeleting(null)
+              }}
+            >
+              삭제
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
+  )
+}
