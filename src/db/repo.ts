@@ -107,14 +107,17 @@ export async function deleteSession(id: string): Promise<void> {
   await db.sessions.delete(id)
 }
 
+/** 끝났고 완료한 세트가 하나라도 있는 운동 */
+const isRecorded = (s: Session) => s.endedAt !== null && completedItems(s).length > 0
+
 export async function sessionsOn(date: string): Promise<Session[]> {
   const rows = await db.sessions.where('date').equals(date).sortBy('startedAt')
-  return rows.filter(s => s.endedAt !== null)
+  return rows.filter(isRecorded)
 }
 
 export async function sessionsBetween(fromKey: string, toKey: string): Promise<Session[]> {
   const rows = await db.sessions.where('date').between(fromKey, toKey, true, true).sortBy('startedAt')
-  return rows.filter(s => s.endedAt !== null)
+  return rows.filter(isRecorded)
 }
 
 export async function lastItemFor(exerciseId: string): Promise<SessionItem | undefined> {
@@ -156,4 +159,15 @@ export async function lastItemsMap(): Promise<Map<string, SessionItem>> {
 
 export async function allFinishedSessions(): Promise<Session[]> {
   return (await db.sessions.orderBy('startedAt').toArray()).filter(s => s.endedAt !== null)
+}
+
+/** 지난 날짜에 기록을 추가할 때 쓴다. 그 날짜 정오에 끝난 운동으로 만들어 운동 시간은 0분이다 */
+export async function createSessionOn(date: string): Promise<Session> {
+  const [y, m, d] = date.split('-').map(Number)
+  const at = new Date(y, m - 1, d, 12).getTime()
+  const s: Session = {
+    id: crypto.randomUUID(), date, startedAt: at, endedAt: at, items: [], memo: '', stretchPre: [], stretchPost: [],
+  }
+  await db.sessions.add(s)
+  return s
 }

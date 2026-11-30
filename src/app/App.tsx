@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { HashRouter, Link, Route, Routes } from 'react-router-dom'
 import { ensureSeeded } from '@/db/repo'
 import { CalendarPage } from '@/features/calendar/CalendarPage'
+import { WorkoutPage } from '@/features/workout/WorkoutPage'
 import { APP_NAME } from './config'
 import { TabBar } from './TabBar'
 
@@ -36,7 +37,7 @@ export default function App() {
         <main className="min-h-0 flex-1 overflow-y-auto">
           <Routes>
             <Route path="/" element={<CalendarPage />} />
-            <Route path="/workout" element={<Placeholder title="운동" />} />
+            <Route path="/workout" element={<WorkoutPage />} />
             <Route path="/stats" element={<ComingSoon title="통계" />} />
             <Route path="/body" element={<ComingSoon title="신체" />} />
             <Route path="/settings" element={<Placeholder title="설정" />} />
