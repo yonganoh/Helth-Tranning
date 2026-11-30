@@ -1,12 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useMoreRows } from '@/components/MoreRows'
 import { TrendChart } from '@/components/TrendChart'
 import { useExercisesMap, useSettings } from '@/db/hooks'
 import { allFinishedSessions } from '@/db/repo'
 import { dateKey, parseDateKey } from '@/domain/date'
 import { formatDuration } from '@/domain/session'
-import { cardioTotals, exerciseTrend, partCounts, periodStart, recordedExercises, trendUnit, type Period } from '@/domain/stats'
+import {
+  cardioTotals, exerciseTrend, partCounts, periodStart, recordedExercises, trendUnit, type Period, type TrendPoint,
+} from '@/domain/stats'
 import { Segmented } from '@/features/settings/Segmented'
 
 const PERIODS: { value: Period; label: string }[] = [
@@ -19,6 +22,45 @@ const PERIOD_TEXT: Record<Period, string> = { week: '최근 7일', month: '최�
 const dayText = (key: string) => {
   const d = parseDateKey(key)
   return `${d.getMonth() + 1}월 ${d.getDate()}일`
+}
+
+function Trend({ points, label, unit }: { points: TrendPoint[]; label: string; unit: string }) {
+  const best = Math.max(...points.map(p => p.value))
+  const { shown, more } = useMoreRows([...points].reverse(), 12)
+  return (
+    <>
+      <p className="num text-lg font-bold">
+        {label} {best}
+        {unit}
+      </p>
+      {points.length >= 2 ? (
+        <TrendChart points={points.map(p => ({ date: p.date, value: p.value, record: p.record }))} unit={unit} />
+      ) : (
+        <p className="text-sm text-muted-foreground">기록이 하루뿐이라 그래프는 다음 기록부터 그려집니다.</p>
+      )}
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-muted-foreground">
+            <th className="py-1 font-normal">날짜</th>
+            <th className="py-1 text-right font-normal">{label}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map(p => (
+            <tr key={p.date} className="border-t">
+              <td className="py-2">{dayText(p.date)}</td>
+              <td className="num py-2 text-right">
+                {p.value}
+                {unit}
+                {p.record ? ' ★' : ''}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {more}
+    </>
+  )
 }
 
 export function StatsPage() {
@@ -37,10 +79,12 @@ export function StatsPage() {
   const cardio = cardioTotals(sessions, exercises, from, todayKey)
 
   const recorded = recordedExercises(sessions, exercises)
-  const chosen = recorded.find(e => e.id === params.get('ex')) ?? recorded[0]
+  const asked = params.get('ex')
+  // 주소로 받은 종목에 끝낸 기록이 없으면 다른 종목으로 바꿔 보여 주지 않고 그렇다고 알린다
+  const missing = asked !== null && !recorded.some(e => e.id === asked)
+  const chosen = missing ? undefined : (recorded.find(e => e.id === asked) ?? recorded[0])
   const points = chosen ? exerciseTrend(sessions, chosen) : []
   const unit = chosen ? trendUnit(chosen, points) : null
-  const best = points.length > 0 ? Math.max(...points.map(p => p.value)) : null
 
   return (
     <div className="flex flex-col gap-6 p-4">
@@ -81,56 +125,33 @@ export function StatsPage() {
             {cardio.days > 0 && (
               <p className="num text-sm">
                 유산소 합계 {cardio.km > 0 ? `${cardio.km}km · ` : ''}
+                {cardio.floors > 0 ? `${cardio.floors}층 · ` : ''}
                 {formatDuration(cardio.sec)} ({cardio.days}일)
               </p>
             )}
           </section>
 
-          {chosen && unit && (
-            <section aria-label="종목 추세" className="flex flex-col gap-3">
-              <div>
-                <h2 className="text-base font-bold">종목 추세</h2>
-                <p className="text-xs text-muted-foreground">기록한 모든 날 · 큰 점은 그날까지의 최고를 넘긴 날</p>
-              </div>
-              <select
-                aria-label="종목"
-                value={chosen.id}
-                onChange={e => setParams({ ex: e.target.value }, { replace: true })}
-                className="h-11 rounded-md border bg-transparent px-2 text-sm"
-              >
-                {recorded.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-              </select>
-              <p className="num text-lg font-bold">
-                {unit.label} {best}
-                {unit.unit}
+          <section aria-label="종목 추세" className="flex flex-col gap-3">
+            <div>
+              <h2 className="text-base font-bold">종목 추세</h2>
+              <p className="text-xs text-muted-foreground">기록한 모든 날 · 큰 점과 ★는 그날까지의 최고를 넘긴 날</p>
+            </div>
+            <select
+              aria-label="종목"
+              value={chosen?.id ?? ''}
+              onChange={e => setParams({ ex: e.target.value }, { replace: true })}
+              className="h-11 rounded-md border bg-transparent px-2 text-sm"
+            >
+              {missing && <option value="">종목 고르기</option>}
+              {recorded.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+            </select>
+            {missing && (
+              <p className="text-sm text-muted-foreground">
+                {exercises.get(asked)?.name ?? '이 종목'}는 아직 끝낸 기록이 없습니다. 아래에서 다른 종목을 고를 수 있습니다.
               </p>
-              {points.length >= 2 ? (
-                <TrendChart points={points.map(p => ({ date: p.date, value: p.value, record: p.record }))} unit={unit.unit} />
-              ) : (
-                <p className="text-sm text-muted-foreground">기록이 하루뿐이라 그래프는 다음 기록부터 그려집니다.</p>
-              )}
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs text-muted-foreground">
-                    <th className="py-1 font-normal">날짜</th>
-                    <th className="py-1 text-right font-normal">{unit.label}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...points].reverse().slice(0, 12).map(p => (
-                    <tr key={p.date} className="border-t">
-                      <td className="py-2">{dayText(p.date)}</td>
-                      <td className="num py-2 text-right">
-                        {p.value}
-                        {unit.unit}
-                        {p.record ? ' ★' : ''}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-          )}
+            )}
+            {chosen && unit && <Trend key={chosen.id} points={points} label={unit.label} unit={unit.unit} />}
+          </section>
         </>
       )}
     </div>

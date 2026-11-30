@@ -63,3 +63,36 @@ test('유산소를 한 기간에는 합계를 보여 준다', async () => {
   renderAt(<StatsPage />, '/stats')
   expect(await screen.findByText('유산소 합계 5km · 30:00 (1일)')).toBeInTheDocument()
 })
+
+test('스텝밀을 층으로 적으면 합계에서 km와 따로 보여 준다', async () => {
+  await db.exercises.update('cardio-stepmill', { distanceUnit: '층' })
+  const s = await seedFinished('2026-11-27', [['cardio-treadmill', [[null, 0]]]])
+  const set = (sec: number, km: number) => ({ weight: null, reps: null, sec, km, done: true })
+  await db.sessions.update(s.id, {
+    items: [
+      { exerciseId: 'cardio-treadmill', memo: '', sets: [set(1800, 5)] },
+      { exerciseId: 'cardio-stepmill', memo: '', sets: [set(600, 40)] },
+    ],
+  })
+  renderAt(<StatsPage />, '/stats')
+  expect(await screen.findByText('유산소 합계 5km · 40층 · 40:00 (1일)')).toBeInTheDocument()
+})
+
+test('주소의 종목에 끝낸 기록이 없으면 다른 종목을 보여 주지 않고 알려 준다', async () => {
+  await seed()
+  renderAt(<StatsPage />, '/stats?ex=Dumbbell_Flyes')
+  const region = await screen.findByRole('region', { name: '종목 추세' })
+  expect(await within(region).findByText('덤벨 플라이는 아직 끝낸 기록이 없습니다. 아래에서 다른 종목을 고를 수 있습니다.')).toBeInTheDocument()
+  expect(within(region).queryByRole('table')).not.toBeInTheDocument()
+  await userEvent.selectOptions(within(region).getByLabelText('종목'), SQUAT)
+  expect(await within(region).findByText('최고 무게 80kg')).toBeInTheDocument()
+})
+
+test('기록이 많으면 최근 12개만 보이고, 더 보기로 전부 볼 수 있다', async () => {
+  for (let d = 1; d <= 15; d++) await seedFinished(`2026-11-${String(d).padStart(2, '0')}`, [[BENCH, [[50 + d, 5]]]])
+  renderAt(<StatsPage />, '/stats')
+  const region = await screen.findByRole('region', { name: '종목 추세' })
+  await waitFor(() => expect(within(region).getAllByRole('row')).toHaveLength(13))
+  await userEvent.click(within(region).getByRole('button', { name: '이전 기록 3개 더 보기' }))
+  expect(within(region).getAllByRole('row')).toHaveLength(16)
+})

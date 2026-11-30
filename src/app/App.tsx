@@ -39,13 +39,13 @@ export default function App() {
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto">
           <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">불러오는 중…</p>}>
-          <Routes>
-            <Route path="/" element={<CalendarPage />} />
-            <Route path="/workout" element={<WorkoutPage />} />
-            <Route path="/stats" element={<StatsPage />} />
-            <Route path="/body" element={<BodyPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-          </Routes>
+            <Routes>
+              <Route path="/" element={<CalendarPage />} />
+              <Route path="/workout" element={<WorkoutPage />} />
+              <Route path="/stats" element={<StatsPage />} />
+              <Route path="/body" element={<BodyPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+            </Routes>
           </Suspense>
         </main>
         <TabBar />

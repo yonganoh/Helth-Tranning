@@ -81,12 +81,19 @@ describe('종목 추세', () => {
     expect(exerciseTrend(sessions, plank).map(p => [p.value, p.record])).toEqual([[60, false], [50, false]])
   })
 
-  test('유산소는 그날 거리 합계이고, 거리를 한 번도 안 적었으면 시간(분)이다', () => {
-    const withKm = [day('2026-11-03', [['run', [t(1800, 5), t(600, 1.5)]]]), day('2026-11-10', [['run', [t(1500, null)]]])]
+  test('유산소는 그날 거리 합계다. 거리를 적지 않은 날은 거리 추세에서 뺀다', () => {
+    const withKm = [
+      day('2026-11-03', [['run', [t(1800, 5), t(600, 1.5)]]]),
+      day('2026-11-10', [['run', [t(1500, null)]]]),
+      day('2026-11-17', [['run', [t(1800, 6)]]]),
+    ]
     expect(exerciseTrend(withKm, run)).toEqual([
       { date: '2026-11-03', value: 6.5, record: false, sec: 2400, km: 6.5 },
-      { date: '2026-11-10', value: 0, record: false, sec: 1500, km: 0 },
+      { date: '2026-11-17', value: 6, record: false, sec: 1800, km: 6 },
     ])
+  })
+
+  test('거리를 한 번도 안 적은 유산소는 시간(분) 추세다', () => {
     const timeOnly = [day('2026-11-03', [['run', [t(1800)]]]), day('2026-11-10', [['run', [t(2400)]]])]
     expect(exerciseTrend(timeOnly, run).map(p => [p.value, p.record])).toEqual([[30, false], [40, true]])
   })
@@ -110,5 +117,12 @@ test('유산소 합계는 기간 안의 시간과 거리를 더한다', () => {
     day('2026-11-10', [['run', [t(1200, 3.25)]], ['bench', [w(60, 10)]]]),
     day('2026-10-01', [['run', [t(600, 1)]]]),
   ]
-  expect(cardioTotals(sessions, map, '2026-11-01', '2026-11-28')).toEqual({ sec: 3000, km: 8.25, days: 2 })
+  expect(cardioTotals(sessions, map, '2026-11-01', '2026-11-28')).toEqual({ sec: 3000, km: 8.25, floors: 0, days: 2 })
+})
+
+test('층으로 적는 스텝밀은 km에 더하지 않고 따로 센다', () => {
+  const step = { ...ex('step', '스텝밀', 'cardio', 'time_distance'), distanceUnit: '층' as const }
+  const withStep = new Map([...map, ['step', step]])
+  const sessions = [day('2026-11-03', [['run', [t(1800, 5)]], ['step', [t(600, 40)]]])]
+  expect(cardioTotals(sessions, withStep, '2026-11-01', '2026-11-28')).toEqual({ sec: 2400, km: 5, floors: 40, days: 1 })
 })

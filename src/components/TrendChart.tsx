@@ -30,15 +30,21 @@ function Dot({ cx, cy, payload }: DotProps) {
 export function TrendChart({ points, unit }: { points: ChartPoint[]; unit: string }) {
   // 기록 사이가 길면 그만큼 떨어져 보이도록 가로축을 시간으로 둔다
   const data = points.map(p => ({ ...p, t: parseDateKey(p.date).getTime() }))
+  // 세로축은 값의 범위에 여유를 두어, 작은 변화가 절벽처럼 보이지 않게 한다
+  const values = points.map(p => p.value)
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const pad = Math.max((max - min) * 0.5, Math.abs(max) * 0.02, 1)
+  const domain: [number, number] = [Math.max(0, Math.floor(min - pad)), Math.ceil(max + pad)]
   return (
     <div className="h-44 w-full" aria-hidden>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 10, right: 16, bottom: 0, left: 0 }}>
+        <LineChart accessibilityLayer={false} data={data} margin={{ top: 10, right: 16, bottom: 0, left: 0 }}>
           <CartesianGrid stroke="var(--border)" strokeWidth={1} vertical={false} />
           <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={shortDate} tickCount={4} tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} tickLine={false} axisLine={{ stroke: 'var(--border)' }} minTickGap={24} />
           <YAxis
-            width={40}
-            domain={['auto', 'auto']}
+            width={44}
+            domain={domain}
             tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
             tickLine={false}
             axisLine={false}

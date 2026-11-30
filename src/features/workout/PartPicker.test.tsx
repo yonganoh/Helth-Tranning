@@ -138,5 +138,5 @@ test('종목 상세에서 유튜브 영상 찾기로 갈 수 있다', async () =
 
 test('종목 상세에서 그 종목의 추세로 갈 수 있다', async () => {
   renderAt(<ExerciseInfo exerciseId={BENCH} onClose={() => {}} />)
-  expect(await screen.findByRole('link', { name: '추세 보기' })).toHaveAttribute('href', `/stats?ex=${BENCH}`)
+  expect(await screen.findByRole('link', { name: '추세 보기' })).toHaveAttribute('href', `/stats?ex=${encodeURIComponent(BENCH)}`)
 })

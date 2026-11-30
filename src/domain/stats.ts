@@ -72,7 +72,9 @@ export function exerciseTrend(sessions: Session[], ex: Exercise): TrendPoint[] {
   const cardio = ex.mode === 'time_distance'
   const useKm = cardio && dates.some(d => byDate.get(d)!.km > 0)
   let top = -Infinity
-  return dates.map((date, i) => {
+  // 거리 추세에서는 거리를 적지 않은 날을 뺀다 (0으로 그리면 뚝 떨어진 것처럼 보인다)
+  const shown = useKm ? dates.filter(d => byDate.get(d)!.km > 0) : dates
+  return shown.map((date, i) => {
     const d = byDate.get(date)!
     const value = cardio ? (useKm ? round2(d.km) : round2(d.sec / 60)) : d.best
     const record = i > 0 && value > top
@@ -103,20 +105,24 @@ export function recordedExercises(sessions: Session[], exercises: Map<string, Ex
     .flatMap(([id]) => exercises.get(id) ?? [])
 }
 
+/** 기간 안 유산소 합계. 층으로 적는 종목(스텝밀)은 km에 더하지 않고 따로 센다 */
 export function cardioTotals(sessions: Session[], exercises: Map<string, Exercise>, fromKey: string, toKey: string) {
   let sec = 0
   let km = 0
+  let floors = 0
   const days = new Set<string>()
   for (const s of sessions) {
     if (!inRange(s, fromKey, toKey)) continue
     for (const it of completedItems(s)) {
-      if (exercises.get(it.exerciseId)?.part !== 'cardio') continue
+      const ex = exercises.get(it.exerciseId)
+      if (ex?.part !== 'cardio') continue
       days.add(s.date)
       for (const set of it.sets) {
         sec += set.sec ?? 0
-        km += set.km ?? 0
+        if (ex.distanceUnit === '층') floors += set.km ?? 0
+        else km += set.km ?? 0
       }
     }
   }
-  return { sec, km: round2(km), days: days.size }
+  return { sec, km: round2(km), floors: round2(floors), days: days.size }
 }

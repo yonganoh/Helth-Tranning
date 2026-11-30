@@ -71,7 +71,7 @@ export function ExerciseInfo({ exerciseId, onClose }: { exerciseId: string | nul
               영상 찾기 (유튜브)
             </a>
             <Link
-              to={`/stats?ex=${ex.id}`}
+              to={`/stats?ex=${encodeURIComponent(ex.id)}`}
               onClick={onClose}
               className="flex h-11 items-center justify-center rounded-lg border text-sm font-semibold text-primary"
             >

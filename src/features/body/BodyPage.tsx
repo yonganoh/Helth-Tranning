@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
+import { useMoreRows } from '@/components/MoreRows'
 import { TrendChart } from '@/components/TrendChart'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -14,10 +15,13 @@ const dayText = (key: string) => {
   const d = parseDateKey(key)
   return `${d.getMonth() + 1}월 ${d.getDate()}일`
 }
+/** 몸무게·둘레 등으로 나올 수 없는 값을 걸러 내는 상한 (오타 방지) */
+const MAX_VALUE = 1000
 const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`
 
 function MetricCard({ metric, entries, from }: { metric: BodyMetric; entries: BodyEntry[]; from: string }) {
   const summary = metricSummary(entries, from)
+  const { shown, more } = useMoreRows([...entries].reverse(), 6)
   return (
     <section aria-label={metric.name} className="flex flex-col gap-2 rounded-2xl border p-4">
       <div className="flex items-baseline justify-between gap-3">
@@ -46,7 +50,7 @@ function MetricCard({ metric, entries, from }: { metric: BodyMetric; entries: Bo
               </tr>
             </thead>
             <tbody>
-              {[...entries].reverse().slice(0, 6).map(e => (
+              {shown.map(e => (
                 <tr key={e.id} className="border-t">
                   <td className="py-2">{dayText(e.date)}</td>
                   <td className="num py-2 text-right">
@@ -57,6 +61,7 @@ function MetricCard({ metric, entries, from }: { metric: BodyMetric; entries: Bo
               ))}
             </tbody>
           </table>
+          {more}
         </>
       )}
     </section>
@@ -69,16 +74,20 @@ function EntryDialog({ metrics, entries, onClose }: { metrics: BodyMetric[]; ent
     Object.fromEntries(metrics.map(m => [m.id, String(entries.find(e => e.metricId === m.id && e.date === date)?.value ?? '')]))
   const [date, setDate] = useState(today)
   const [values, setValues] = useState<Record<string, string>>(() => valuesOn(today))
+  // 사용자가 손댄 칸. 날짜를 바꿔도 이 칸의 값은 덮어쓰지 않는다
+  const [touched, setTouched] = useState<string[]>([])
   const [error, setError] = useState('')
 
   const changeDate = (next: string) => {
     setDate(next)
-    // 이미 적은 날짜를 고르면 그날 값을 불러와 고칠 수 있게 한다
-    if (/^\d{4}-\d{2}-\d{2}$/.test(next)) setValues(valuesOn(next))
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(next)) return
+    // 이미 적은 날짜를 고르면 그날 값을 불러온다. 방금 직접 적은 칸은 그대로 둔다
+    const stored = valuesOn(next)
+    setValues(v => Object.fromEntries(metrics.map(m => [m.id, touched.includes(m.id) ? (v[m.id] ?? '') : stored[m.id]])))
   }
 
   const save = async () => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today || date < '2000-01-01') {
       setError('날짜는 오늘까지의 날짜로 골라 주세요.')
       return
     }
@@ -90,11 +99,16 @@ function EntryDialog({ metrics, entries, onClose }: { metrics: BodyMetric[]; ent
         continue
       }
       const n = Number(raw)
-      if (!Number.isFinite(n) || n <= 0) {
+      const value = Math.round(n * 100) / 100
+      if (!Number.isFinite(n) || value <= 0) {
         setError(`${m.name} 값은 0보다 큰 숫자로 적어 주세요.`)
         return
       }
-      parsed.push([m.id, Math.round(n * 100) / 100])
+      if (value > MAX_VALUE) {
+        setError(`${m.name} 값이 너무 큽니다. 다시 확인해 주세요.`)
+        return
+      }
+      parsed.push([m.id, value])
     }
     for (const [id, value] of parsed) await setBodyEntry(id, date, value)
     onClose()
@@ -117,7 +131,10 @@ function EntryDialog({ metrics, entries, onClose }: { metrics: BodyMetric[]; ent
             <Input
               inputMode="decimal"
               value={values[m.id] ?? ''}
-              onChange={e => setValues(v => ({ ...v, [m.id]: e.target.value }))}
+              onChange={e => {
+                setValues(v => ({ ...v, [m.id]: e.target.value }))
+                setTouched(t => (t.includes(m.id) ? t : [...t, m.id]))
+              }}
               className="num h-11"
             />
           </label>
