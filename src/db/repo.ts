@@ -142,3 +142,18 @@ export async function updateSettings(patch: Partial<Settings>): Promise<Settings
   await db.kv.put({ key: 'settings', value: next })
   return next
 }
+
+/** 종목마다 가장 최근에 끝낸 기록 */
+export async function lastItemsMap(): Promise<Map<string, SessionItem>> {
+  const rows = await db.sessions.orderBy('startedAt').reverse().toArray()
+  const out = new Map<string, SessionItem>()
+  for (const s of rows) {
+    if (s.endedAt === null) continue
+    for (const it of completedItems(s)) if (!out.has(it.exerciseId)) out.set(it.exerciseId, it)
+  }
+  return out
+}
+
+export async function allFinishedSessions(): Promise<Session[]> {
+  return (await db.sessions.orderBy('startedAt').toArray()).filter(s => s.endedAt !== null)
+}

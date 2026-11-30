@@ -3,7 +3,7 @@ import type { Session } from '@/domain/types'
 import { db } from './db'
 import {
   addExercise, addItem, allExercisesMap, deleteSession, ensureSeeded, finishSession, getActiveSession, getSettings,
-  lastItemFor, listExercises, saveSession, searchExercises, sessionsBetween, sessionsOn, startSession, updateExercise,
+  lastItemFor, lastItemsMap, listExercises, saveSession, searchExercises, sessionsBetween, sessionsOn, startSession, updateExercise,
   updateSettings,
 } from './repo'
 
@@ -141,4 +141,19 @@ test('설정 기본값과 부분 수정', async () => {
   expect(next.restDefaultSec).toBe(120)
   expect(next.weightStep).toBe(2.5)
   expect((await getSettings()).restDefaultSec).toBe(120)
+})
+
+test('lastItemsMap은 종목마다 가장 최근 기록을 한 번에 준다', async () => {
+  const a = await startSession(T0)
+  await completeSets(await addItem(a.id, BENCH), 0, [[50, 10]])
+  await finishSession(a.id, T0 + 1000)
+  const b = await startSession(T0 + 86_400_000)
+  const withBench = await addItem(b.id, BENCH)
+  await completeSets(withBench, 0, [[55, 8]])
+  await completeSets(await addItem(b.id, SQUAT), 1, [[80, 5]])
+  await finishSession(b.id, T0 + 86_401_000)
+  const m = await lastItemsMap()
+  expect(m.get(BENCH)?.sets[0].weight).toBe(55)
+  expect(m.get(SQUAT)?.sets[0].weight).toBe(80)
+  expect(m.has('Cable_Crossover')).toBe(false)
 })
