@@ -65,6 +65,8 @@ export interface SetEntry {
   km: number | null
   done: boolean
   kind?: SetKind
+  /** 앱이 계산해 넣은 백오프 무게다. 사용자가 손으로 고치면 false가 되어 다시 계산하지 않는다 */
+  auto?: boolean
 }
 
 export interface SessionItem {

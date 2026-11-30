@@ -7,7 +7,7 @@ import { requestDriveBackup } from '@/db/driveSync'
 import { useActiveSession, useExercisesMap, useSettings, useStretches } from '@/db/hooks'
 import { addItem, createSessionOn, deleteSession, finishSession, getSession, startSession, updateSession } from '@/db/repo'
 import { dateKey, daysBetween, parseDateKey } from '@/domain/date'
-import { completedItems, isStaleSession } from '@/domain/session'
+import { completedItems, isStaleSession, workingItems } from '@/domain/session'
 import { pickStretches } from '@/domain/stretch'
 import type { PartId, Session } from '@/domain/types'
 import { ExerciseSheet } from './ExerciseSheet'
@@ -49,7 +49,7 @@ export function WorkoutPage() {
 
   const todayKey = dateKey(Date.now())
   const stale = live && !!session && isStaleSession(session, Date.now())
-  const staleHasWork = stale && completedItems(session).length > 0
+  const staleHasWork = stale && workingItems(session).length > 0
 
   // 어제 이전에 시작해 완료한 세트가 없는 운동은 묻지 않고 치운다
   useEffect(() => {

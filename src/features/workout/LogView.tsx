@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useExercisesMap, useSettings } from '@/db/hooks'
 import { setMainItem, updateExercise, updateSession } from '@/db/repo'
-import { backoffWeight, DEFAULT_METHOD_CONFIG, KIND_NAMES } from '@/domain/method'
+import { DEFAULT_METHOD_CONFIG, KIND_NAMES, syncBackoffs } from '@/domain/method'
 import { effectiveRest, MIN_REST_SEC } from '@/domain/rest'
 import type { Session, SetEntry } from '@/domain/types'
 import { keepAwake, primeAudio } from '@/lib/alarm'
@@ -50,7 +50,10 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
   const patchSets = (fn: (sets: SetEntry[]) => SetEntry[]) =>
     void updateSession(session.id, latest => ({
       ...latest,
-      items: latest.items.map((it, i) => (i === itemIndex ? { ...it, sets: fn(it.sets.map(s => ({ ...s }))) } : it)),
+      // 탑세트를 마친 상태면, 무게·횟수를 고칠 때마다 손대지 않은 백오프 무게를 다시 맞춘다
+      items: latest.items.map((it, i) =>
+        i === itemIndex ? { ...it, sets: syncBackoffs(fn(it.sets.map(s => ({ ...s }))), methodConfig, step) } : it,
+      ),
     }))
   const patchSet = (i: number, fn: (set: SetEntry) => Partial<SetEntry>) =>
     patchSets(sets => sets.map((s, k) => (k === i ? { ...s, ...fn(s) } : s)))
@@ -76,19 +79,12 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
       return
     }
     const done = !item.sets[i].done
-    patchSets(sets => {
-      const next = sets.map((x, k) => (k === i ? { ...x, done } : x))
-      // 탑세트를 마치면 실제로 한 횟수에 맞춰 남은 백오프 무게를 다시 계산한다
-      const top = next[i]
-      if (!done || top.kind !== 'top') return next
-      const back = backoffWeight(top.weight ?? 0, top.reps ?? 0, methodConfig, step)
-      return next.map(x => (x.kind === 'backoff' && !x.done ? { ...x, weight: back } : x))
-    })
+    patchSet(i, () => ({ done }))
     if (editing || isCardio) return
     if (!done) return onRestStop()
     // 드랍세트는 쉬지 않고 바로 이어 하고, 레스트-포즈는 20초만 쉰다
     const nextKind = item.sets[i + 1]?.kind
-    if (nextKind === 'drop') return
+    if (nextKind === 'drop') return onRestStop()
     onRestStart(nextKind === 'rest_pause' ? 20 : restSec)
   }
 
@@ -175,8 +171,10 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
             className="h-11"
             onClick={() =>
               patchSets(sets => {
-                const last = sets.at(-1) ?? { weight: 0, reps: 10, sec: null, km: null }
-                return [...sets, isCardio ? { ...last, sec: 0, km: null, done: false } : { ...last, done: false }]
+                const { kind, ...last } = sets.at(-1) ?? { weight: 0, reps: 10, sec: null, km: null }
+                // 탑세트는 하나뿐이다. 탑세트를 복사할 때는 보통 세트로 더한다
+                const copy = kind && kind !== 'top' ? { ...last, kind } : last
+                return [...sets, isCardio ? { ...copy, sec: 0, km: null, done: false } : { ...copy, done: false }]
               })
             }
           >

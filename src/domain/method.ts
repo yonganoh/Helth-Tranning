@@ -43,18 +43,13 @@ export function e1rm(weight: number, reps: number): number {
 
 /** 탑세트 기록에서 백오프 무게를 구한다: 추정 1회 최대 무게의 backoffPct% */
 export function backoffWeight(topWeight: number, topReps: number, config: MethodConfig, step: number): number {
-  return roundToStep((e1rm(topWeight, topReps) * config.backoffPct) / 100, step)
+  // 횟수가 많으면 추정값이 탑세트 무게를 넘으므로, 탑세트보다 무겁게는 주지 않는다
+  return Math.min(topWeight, roundToStep((e1rm(topWeight, topReps) * config.backoffPct) / 100, step))
 }
 
 /** 완료한 세트 중 워밍업을 뺀 것. 통계와 최고 기록은 이것만 본다 */
 export function workingSets(sets: SetEntry[]): SetEntry[] {
   return sets.filter(s => s.done && s.kind !== 'warmup')
-}
-
-/** 탑세트: 탑으로 표시한 세트, 없으면 가장 무거운 세트 */
-function topSetOf(item: SessionItem): SetEntry | undefined {
-  const sets = workingSets(item.sets)
-  return sets.find(s => s.kind === 'top') ?? [...sets].sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0))[0]
 }
 
 /** 드랍·레스트-포즈로 이어 한 세트를 뺀 본 세트 */
@@ -64,7 +59,8 @@ const repsOf = (s: SetEntry) => s.reps ?? 0
 const kg = (n: number) => `${Math.round(n * 100) / 100}kg`
 
 export interface Recommendation {
-  action: 'first' | 'up' | 'keep' | 'down'
+  /** first: 기록 없음, estimate: 다른 운동법 기록에서 환산, up·keep·down: 같은 운동법 기록으로 판단 */
+  action: 'first' | 'estimate' | 'up' | 'keep' | 'down'
   /** 추천하는 기준 무게(탑세트 또는 본 세트). 기록이 없으면 null */
   weight: number | null
   reason: string
@@ -85,7 +81,9 @@ function judge(method: MethodId, c: MethodConfig, item: SessionItem): Verdict | 
   const sets = method === 'top_backoff' || method === 'pyramid' ? workingSets(item.sets) : mainSets(item)
   if (sets.length === 0) return null
   if (method === 'top_backoff') {
-    const top = topSetOf(item)!
+    // 탑세트를 건너뛴 날(백오프만 한 날)은 판단하지 않는다
+    const top = sets.find(x => x.kind === 'top')
+    if (!top) return null
     const w = top.weight ?? 0
     return {
       weight: w, met: repsOf(top) >= c.topMax, weak: repsOf(top) < c.topMin,
@@ -121,20 +119,42 @@ function judge(method: MethodId, c: MethodConfig, item: SessionItem): Verdict | 
   }
 }
 
+/** 운동법을 처음 쓸 때, 다른 방식의 기록에서 무게를 환산하려고 잡는 횟수 (그만큼 할 수 있는 무게를 구한다) */
+function estimateReps(method: MethodId, c: MethodConfig): number {
+  if (method === 'top_backoff') return (c.topMin + c.topMax) / 2
+  if (method === 'five_by_five' || method === 'pyramid') return 7
+  if (method === 'rest_pause') return c.repMax
+  return (c.repMin + c.repMax) / 2
+}
+
 /**
  * 다음에 쓸 무게를 제안한다. history는 그 종목의 끝낸 기록, 최근 것이 먼저.
- * 기준을 채우면 올리고, 두 번 연속 아래쪽도 못 채우면 내리고, 그 밖에는 유지한다.
+ * 같은 운동법으로 한 기록만 판단에 쓴다. 기준을 채우면 올리고, 같은 무게에서 두 번 연속 아래쪽도 못 채우면 내리고,
+ * 그 밖에는 유지한다. 같은 운동법 기록이 없으면 다른 방식의 기록에서 환산한다.
  */
 export function recommend(method: MethodId, config: MethodConfig, history: SessionItem[], step: number): Recommendation {
-  const [last, before] = history.map(h => judge(method, config, h)).filter((v): v is Verdict => v !== null)
+  // 메인이 아니던 날의 기록에는 운동법이 없다. 보통 세트로 한 것이므로 기본 세트로 본다
+  const same = history.filter(h => (h.method ?? 'straight') === method)
+  const [last, before] = same.map(h => judge(method, config, h)).filter((v): v is Verdict => v !== null)
   if (!last) {
-    return { action: 'first', weight: null, reason: '처음 하는 종목이라 추천할 기록이 없습니다. 탑세트 무게를 넣어 주세요.' }
+    const best = history
+      .flatMap(h => workingSets(h.sets))
+      .filter(x => (x.weight ?? 0) > 0 && repsOf(x) > 0)
+      .sort((a, b) => e1rm(b.weight ?? 0, repsOf(b)) - e1rm(a.weight ?? 0, repsOf(a)))[0]
+    if (!best) {
+      const what = method === 'top_backoff' ? '탑세트 무게' : '무게'
+      return { action: 'first', weight: null, reason: `처음 하는 종목이라 추천할 기록이 없습니다. ${what}를 넣어 주세요.` }
+    }
+    const w = best.weight ?? 0
+    const weight = roundToStep(e1rm(w, repsOf(best)) / (1 + estimateReps(method, config) / 30), step)
+    return { action: 'estimate', weight, reason: `${METHOD_NAMES[method]}로 한 기록이 없어, 지난 기록 ${kg(w)} × ${repsOf(best)}회에서 환산했습니다.` }
   }
   if (last.met) {
     return { action: 'up', weight: roundToStep(last.weight + step, step), reason: `지난번 ${last.did}로 목표(${last.goal})를 채워서 ${kg(step)} 올립니다.` }
   }
-  if (last.weak && before?.weak) {
-    return { action: 'down', weight: Math.max(0, roundToStep(last.weight - step, step)), reason: `두 번 연속 ${last.floor} ${kg(step)} 내립니다.` }
+  // 같은 무게에서 두 번 연속 못 채웠을 때만 내린다. 이미 낮춘 뒤라면 한 번 더 지켜본다
+  if (last.weak && before?.weak && before.weight === last.weight) {
+    return { action: 'down', weight: Math.max(step, roundToStep(last.weight - step, step)), reason: `두 번 연속 ${last.floor} ${kg(step)} 내립니다.` }
   }
   return { action: 'keep', weight: last.weight, reason: `지난번 ${last.did}. ${last.goal}를 채울 때까지 같은 무게로 횟수를 늘립니다.` }
 }
@@ -150,7 +170,7 @@ export function buildSets(method: MethodId, c: MethodConfig, weight: number, ste
   switch (method) {
     case 'top_backoff': {
       const back = backoffWeight(weight, c.topMax, c, step)
-      return [...warmups, make(weight, c.topMax, 'top'), ...Array.from({ length: c.backoffSets }, () => make(back, c.backoffReps, 'backoff'))]
+      return [...warmups, make(weight, c.topMax, 'top'), ...Array.from({ length: c.backoffSets }, () => ({ ...make(back, c.backoffReps, 'backoff'), auto: true }))]
     }
     case 'drop': {
       const drops = Array.from({ length: c.drops }, (_, i) => make(at((1 - c.dropPct / 100) ** (i + 1)), c.repMax, 'drop'))
@@ -165,4 +185,12 @@ export function buildSets(method: MethodId, c: MethodConfig, weight: number, ste
     default:
       return Array.from({ length: c.sets }, () => make(weight, c.repMax))
   }
+}
+
+/** 탑세트를 마쳤으면, 앱이 계산해 둔(손대지 않은) 남은 백오프 무게를 실제로 한 횟수에 맞춘다 */
+export function syncBackoffs(sets: SetEntry[], config: MethodConfig, step: number): SetEntry[] {
+  const top = sets.find(x => x.kind === 'top')
+  if (!top?.done) return sets
+  const back = backoffWeight(top.weight ?? 0, top.reps ?? 0, config, step)
+  return sets.map(x => (x.kind === 'backoff' && x.auto && !x.done ? { ...x, weight: back } : x))
 }

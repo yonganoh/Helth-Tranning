@@ -27,11 +27,11 @@ function Harness({ index = 0 }: { index?: number }) {
 
 const s = (weight: number, reps: number, kind?: SetEntry['kind']): SetEntry => ({ weight, reps, sec: null, km: null, done: true, ...(kind ? { kind } : {}) })
 
-/** 끝낸 지난 운동을 넣는다 */
+/** 끝낸 지난 운동을 넣는다. 탑세트가 있으면 실제로 저장되는 것처럼 탑세트 + 백오프로 한 메인 종목으로 넣는다 */
 async function past(date: string, exerciseId: string, sets: SetEntry[]) {
   const [y, m, d] = date.split('-').map(Number)
   const at = new Date(y, m - 1, d, 10).getTime()
-  await db.sessions.add({ id: crypto.randomUUID(), date, startedAt: at, endedAt: at + 1000, memo: '', stretchPre: [], stretchPost: [], items: [{ exerciseId, sets, memo: '' }] })
+  await db.sessions.add({ id: crypto.randomUUID(), date, startedAt: at, endedAt: at + 1000, memo: '', stretchPre: [], stretchPost: [], items: [{ exerciseId, sets, memo: '', ...(sets.some(x => x.kind === 'top') ? { main: true, method: 'top_backoff' as const } : {}) }] })
 }
 
 async function open(...exerciseIds: string[]) {
@@ -95,7 +95,8 @@ test('운동법을 5×5로 바꾸면 세트가 다시 깔리고 그 종목에 �
   await open(BENCH)
   render(<Harness />)
   await userEvent.selectOptions(await screen.findByLabelText('운동법'), 'five_by_five')
-  await waitFor(async () => expect(shape(await sets())).toEqual([1, 2, 3, 4, 5].map(() => ['normal', 80, 5])))
+  // 탑세트 기록 80kg × 8회에서 환산: 추정 최대 101.3kg → 5×5에 쓸 무게
+  await waitFor(async () => expect(shape(await sets())).toEqual([1, 2, 3, 4, 5].map(() => ['normal', 82.5, 5])))
   expect((await db.exercises.get(BENCH))?.method).toBe('five_by_five')
   expect((await getActiveSession())!.items[0].method).toBe('five_by_five')
 })
@@ -170,4 +171,62 @@ test('맨몸 메인 종목은 지난번보다 한 번 더를 제안한다', asyn
   render(<Harness />)
   expect(await screen.findByText('지난번 최고 8회. 오늘은 9회를 노려 보세요.')).toBeInTheDocument()
   expect(screen.queryByLabelText('운동법')).not.toBeInTheDocument()
+})
+
+test('손으로 고친 백오프 무게는 탑세트를 체크해도 바뀌지 않는다', async () => {
+  await past('2026-11-21', BENCH, [s(80, 8, 'top')])
+  await open(BENCH)
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '추천대로 채우기' }))
+  const back = await screen.findByLabelText('4세트 무게')
+  await userEvent.clear(back)
+  await userEvent.type(back, '70')
+  await userEvent.tab()
+  await waitFor(async () => expect((await sets())[3].weight).toBe(70))
+  await userEvent.click(screen.getByRole('button', { name: '3세트 완료' }))
+  await waitFor(async () => expect((await sets())[2].done).toBe(true))
+  expect((await sets()).filter(x => x.kind === 'backoff').map(x => x.weight)).toEqual([70, 75])
+})
+
+test('탑세트를 체크한 뒤 횟수를 고쳐도 백오프 무게가 다시 맞춰진다', async () => {
+  await past('2026-11-21', BENCH, [s(80, 8, 'top')])
+  await open(BENCH)
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '추천대로 채우기' }))
+  await userEvent.click(await screen.findByRole('button', { name: '3세트 완료' }))
+  await waitFor(async () => expect((await sets())[2].done).toBe(true))
+  const reps = screen.getByLabelText('3세트 횟수')
+  await userEvent.clear(reps)
+  await userEvent.type(reps, '4')
+  await userEvent.tab()
+  await waitFor(async () => expect((await sets()).filter(x => x.kind === 'backoff').map(x => x.weight)).toEqual([67.5, 67.5]))
+})
+
+test('레스트-포즈 설정에서 첫 세트 횟수를 6으로 낮춰 저장할 수 있다', async () => {
+  await past('2026-11-21', BENCH, [s(60, 10)])
+  await open(BENCH)
+  render(<Harness />)
+  await userEvent.selectOptions(await screen.findByLabelText('운동법'), 'rest_pause')
+  await userEvent.click(screen.getByRole('button', { name: '운동법 설정' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).queryByRole('switch', { name: '워밍업 세트 넣기' })).not.toBeInTheDocument()
+  const first = within(dialog).getByLabelText('첫 세트 횟수')
+  await userEvent.clear(first)
+  await userEvent.type(first, '6')
+  await userEvent.click(within(dialog).getByRole('button', { name: '저장' }))
+  await waitFor(async () => expect((await db.exercises.get(BENCH))?.methodConfig).toMatchObject({ repMax: 6 }))
+})
+
+test('탑세트 줄에서 세트 추가를 누르면 탑세트가 하나 더 생기지 않는다', async () => {
+  await past('2026-11-21', BENCH, [s(80, 8, 'top')])
+  await open(BENCH)
+  render(<Harness />)
+  await userEvent.selectOptions(await screen.findByLabelText('운동법'), 'five_by_five')
+  await userEvent.selectOptions(screen.getByLabelText('운동법'), 'top_backoff')
+  await waitFor(async () => expect((await sets()).filter(x => x.kind === 'top')).toHaveLength(1))
+  await userEvent.click(screen.getByRole('button', { name: '마지막 세트 삭제' }))
+  await userEvent.click(screen.getByRole('button', { name: '마지막 세트 삭제' }))
+  await waitFor(async () => expect((await sets()).at(-1)?.kind).toBe('top'))
+  await userEvent.click(screen.getByRole('button', { name: '세트 추가' }))
+  await waitFor(async () => expect((await sets()).filter(x => x.kind === 'top')).toHaveLength(1))
 })

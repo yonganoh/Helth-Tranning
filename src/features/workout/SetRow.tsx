@@ -134,8 +134,8 @@ export function SetRow({ index, layout, set, weightStep, running, onPatch, onTog
       {layout === 'weight' && (
         <Field
           label={`${name} 무게`} value={set.weight ?? 0} format={num} normalize={clampWeight} inputMode="decimal" dim={set.done}
-          onStep={dir => onPatch(cur => ({ weight: stepWeight(cur.weight ?? 0, dir, weightStep) }))}
-          onCommit={weight => onPatch(() => ({ weight }))}
+          onStep={dir => onPatch(cur => ({ weight: stepWeight(cur.weight ?? 0, dir, weightStep), auto: false }))}
+          onCommit={weight => onPatch(() => ({ weight, auto: false }))}
         />
       )}
       {(layout === 'weight' || layout === 'reps') && (

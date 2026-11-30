@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { importBackup } from '@/db/backup'
 import { useActiveSession } from '@/db/hooks'
 import type { BackupFile } from '@/domain/backup'
-import { completedItems } from '@/domain/session'
+import { workingItems } from '@/domain/session'
 
 export const dayLabel = (ts: number) => {
   const d = new Date(ts)
@@ -22,7 +22,7 @@ interface Props {
 export function RestoreDialog({ file, onClose, onResult }: Props) {
   const active = useActiveSession()
   const [busy, setBusy] = useState(false)
-  const workouts = file ? file.data.sessions.filter(s => s.endedAt !== null && completedItems(s).length > 0).length : 0
+  const workouts = file ? file.data.sessions.filter(s => s.endedAt !== null && workingItems(s).length > 0).length : 0
 
   const restore = async () => {
     if (!file || busy) return

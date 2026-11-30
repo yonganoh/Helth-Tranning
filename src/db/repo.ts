@@ -183,7 +183,8 @@ export async function addItem(sessionId: string, exerciseId: string): Promise<Se
   if (!s || !ex) throw new Error('운동 또는 종목을 찾을 수 없습니다')
   const item: SessionItem = { exerciseId, sets: initialSets(ex, await lastItemFor(exerciseId)), memo: '' }
   // 그날 처음 고른 근력 종목이 메인이 된다. 운동법은 그 종목에서 지난번에 쓴 것, 없으면 기본값
-  if (canBeMain(ex) && !s.items.some(it => it.main)) Object.assign(item, { main: true, method: methodFor(ex) })
+  // (지난 날짜의 끝난 운동에 더하는 종목은 메인으로 삼지 않는다)
+  if (s.endedAt === null && canBeMain(ex) && !s.items.some(it => it.main)) Object.assign(item, { main: true, method: methodFor(ex) })
   s.items.push(item)
   await db.sessions.put(s)
   await db.exercises.update(exerciseId, { lastUsedAt: Date.now() })
@@ -212,7 +213,9 @@ export async function recentItemsFor(exerciseId: string, n: number): Promise<Ses
   const out: SessionItem[] = []
   for (const s of rows) {
     if (s.endedAt === null) continue
-    for (const it of workingItems(s)) if (it.exerciseId === exerciseId && out.length < n) out.push(it)
+    // 한 번의 운동에서 같은 종목을 두 번 했어도 하나로 센다
+    const hit = workingItems(s).find(it => it.exerciseId === exerciseId)
+    if (hit) out.push(hit)
     if (out.length >= n) break
   }
   return out
@@ -256,7 +259,7 @@ export async function lastItemFor(exerciseId: string): Promise<SessionItem | und
   const rows = await db.sessions.orderBy('startedAt').reverse().toArray()
   for (const s of rows) {
     if (s.endedAt === null) continue
-    const hit = completedItems(s).find(it => it.exerciseId === exerciseId)
+    const hit = workingItems(s).find(it => it.exerciseId === exerciseId)
     if (hit) return hit
   }
   return undefined
@@ -284,7 +287,7 @@ export async function lastItemsMap(): Promise<Map<string, SessionItem>> {
   const out = new Map<string, SessionItem>()
   for (const s of rows) {
     if (s.endedAt === null) continue
-    for (const it of completedItems(s)) if (!out.has(it.exerciseId)) out.set(it.exerciseId, it)
+    for (const it of workingItems(s)) if (!out.has(it.exerciseId)) out.set(it.exerciseId, it)
   }
   return out
 }

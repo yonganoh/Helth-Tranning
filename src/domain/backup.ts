@@ -108,6 +108,7 @@ export function normalizeBackup(file: BackupFile): BackupFile {
             sets: it.sets.map(x => ({
               weight: numOrNull(x.weight), reps: numOrNull(x.reps), sec: numOrNull(x.sec), km: numOrNull(x.km), done: Boolean(x.done),
               ...(KINDS.includes(x.kind as string) ? { kind: x.kind } : {}),
+              ...(x.auto === true ? { auto: true } : {}),
             })),
           })),
         })),

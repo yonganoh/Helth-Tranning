@@ -32,17 +32,21 @@ function ConfigDialog({ ex, method, config, onClose }: { ex: Exercise; method: M
 
   const save = async () => {
     const next: Partial<MethodConfig> = { ...ex.methodConfig, warmup }
+    const counts: NumberKey[] = ['topMin', 'topMax', 'backoffSets', 'backoffReps', 'sets', 'repMin', 'repMax', 'drops', 'rpTarget']
     for (const [key, label] of FIELDS[method]) {
-      const n = Number(draft[key])
+      const n = Number(draft[key].replace(',', '.'))
       if (!Number.isFinite(n) || n <= 0) return setError(`${label}는 0보다 큰 숫자로 적어 주세요.`)
-      next[key] = n
+      if (key === 'dropPct' && n >= 100) return setError('드랍 비율은 100%보다 작아야 합니다.')
+      if (key === 'backoffPct' && n > 100) return setError('백오프 강도는 100%를 넘을 수 없습니다.')
+      next[key] = counts.includes(key) ? Math.max(1, Math.round(n)) : n
     }
     const step = draft.step.trim() === '' ? null : Number(draft.step.replace(',', '.'))
     if (step !== null && (!Number.isFinite(step) || step <= 0)) return setError('올리는 폭은 0보다 큰 숫자로 적거나 비워 두세요.')
     next.step = step
-    if ((next.topMin ?? config.topMin) > (next.topMax ?? config.topMax) || (next.repMin ?? config.repMin) > (next.repMax ?? config.repMax)) {
-      return setError('최소 횟수가 최대 횟수보다 클 수 없습니다.')
-    }
+    // 이 창에 함께 보이는 최소·최대만 서로 비교한다
+    const shown = FIELDS[method].map(([k]) => k)
+    const pair = (lo: NumberKey, hi: NumberKey) => shown.includes(lo) && shown.includes(hi) && (next[lo] as number) > (next[hi] as number)
+    if (pair('topMin', 'topMax') || pair('repMin', 'repMax')) return setError('최소 횟수가 최대 횟수보다 클 수 없습니다.')
     await updateExercise(ex.id, { methodConfig: next })
     onClose()
   }
@@ -66,10 +70,12 @@ function ConfigDialog({ ex, method, config, onClose }: { ex: Exercise; method: M
           올리고 내리는 폭 (kg)
           <Input inputMode="decimal" placeholder="비우면 설정의 무게 증감 단위" value={draft.step} onChange={e => setDraft(d => ({ ...d, step: e.target.value }))} className="num h-11" />
         </label>
-        <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
-          <span>워밍업 세트 넣기</span>
-          <Switch aria-label="워밍업 세트 넣기" checked={warmup} onCheckedChange={setWarmup} />
-        </div>
+        {method === 'top_backoff' && (
+          <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
+            <span>워밍업 세트 넣기</span>
+            <Switch aria-label="워밍업 세트 넣기" checked={warmup} onCheckedChange={setWarmup} />
+          </div>
+        )}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter>
           <Button variant="outline" className="h-11" onClick={onClose}>취소</Button>
@@ -93,7 +99,7 @@ interface Props {
 
 /** 메인 종목 위에 붙는 운동법 선택과 추천 무게 */
 export function MainPanel({ sessionId, itemIndex, item, ex, config, step, onReplaceSets }: Props) {
-  const recent = useLiveQuery(() => recentItemsFor(ex.id, 2), [ex.id])
+  const recent = useLiveQuery(() => recentItemsFor(ex.id, 6), [ex.id])
   const [configuring, setConfiguring] = useState(false)
   if (!recent) return null
 

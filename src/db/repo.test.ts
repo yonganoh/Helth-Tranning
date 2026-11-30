@@ -4,7 +4,7 @@ import { exportBackup, importBackup, lastBackupAt, markBackedUp } from './backup
 import { db } from './db'
 import {
   addExercise, addItem, allExercisesMap, deleteSession, ensureSeeded, finishSession, getActiveSession, getSettings,
-  addBodyMetric, addStretch, recentItemsFor, setMainItem, allBodyEntries, allStretches, lastItemFor, listBodyMetrics, setBodyEntry, updateBodyMetric, lastItemsMap, listExercises, matchExercises, updateStretch, saveSession, searchExercises, sessionsBetween, sessionsOn, startSession, updateExercise,
+  addBodyMetric, addStretch, createSessionOn, recentItemsFor, setMainItem, allBodyEntries, allStretches, lastItemFor, listBodyMetrics, setBodyEntry, updateBodyMetric, lastItemsMap, listExercises, matchExercises, updateStretch, saveSession, searchExercises, sessionsBetween, sessionsOn, startSession, updateExercise,
   updateSettings,
 } from './repo'
 
@@ -440,5 +440,36 @@ describe('메인 종목', () => {
       await finishSession(s.id, T0 + i * 86_400_000 + 1000)
     }
     expect((await recentItemsFor(BENCH, 2)).map(it => it.sets[0].weight)).toEqual([60, 55])
+  })
+})
+
+describe('워밍업과 지난 기록', () => {
+  async function finished(at: number, sets: { weight: number; reps: number; kind?: 'warmup' | 'top' }[]) {
+    const s = await addItem((await startSession(at)).id, BENCH)
+    s.items[0].sets = sets.map(x => ({ ...x, sec: null, km: null, done: true }))
+    await saveSession(s)
+    await finishSession(s.id, at + 1000)
+  }
+
+  test('종목 목록의 "지난번"과 다음에 깔리는 값은 워밍업이 아니라 본 세트다', async () => {
+    await finished(T0, [{ weight: 50, reps: 8, kind: 'warmup' }, { weight: 100, reps: 6, kind: 'top' }])
+    expect((await lastItemsMap()).get(BENCH)?.sets[0].weight).toBe(100)
+    expect((await lastItemFor(BENCH))?.sets[0].weight).toBe(100)
+  })
+
+  test('추천에 쓰는 기록은 운동 한 번에 하나씩이다', async () => {
+    const s = await startSession(T0)
+    for (const w of [60, 65]) {
+      const next = await addItem(s.id, BENCH)
+      next.items[next.items.length - 1].sets = [{ weight: w, reps: 8, sec: null, km: null, done: true }]
+      await saveSession(next)
+    }
+    await finishSession(s.id, T0 + 1000)
+    expect(await recentItemsFor(BENCH, 6)).toHaveLength(1)
+  })
+
+  test('지난 날짜의 끝난 운동에 종목을 더해도 메인으로 삼지 않는다', async () => {
+    const past = await createSessionOn('2026-11-20')
+    expect((await addItem(past.id, BENCH)).items[0].main).toBeFalsy()
   })
 })
