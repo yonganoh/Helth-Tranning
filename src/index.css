@@ -1,0 +1,77 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: #ffffff;
+  --foreground: #161a22;
+  --page: #eef0f4;
+  --muted: #f3f5f9;
+  --muted-foreground: #667085;
+  --border: #dfe3ea;
+  --input: #dfe3ea;
+  --primary: #2747d8;
+  --primary-foreground: #ffffff;
+  --secondary: #f3f5f9;
+  --secondary-foreground: #161a22;
+  --accent: #e6eaff;
+  --accent-foreground: #161a22;
+  --destructive: #d92d20;
+  --ring: #2747d8;
+  --ok: #1f9d57;
+  --radius: 0.75rem;
+}
+.dark {
+  --background: #181c24;
+  --foreground: #eef1f6;
+  --page: #0e1116;
+  --muted: #11151b;
+  --muted-foreground: #98a2b3;
+  --border: #2a303b;
+  --input: #2a303b;
+  --primary: #7f97ff;
+  --primary-foreground: #0b1030;
+  --secondary: #11151b;
+  --secondary-foreground: #eef1f6;
+  --accent: #222b55;
+  --accent-foreground: #eef1f6;
+  --destructive: #f97066;
+  --ring: #7f97ff;
+  --ok: #4cc38a;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-page: var(--page);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-ring: var(--ring);
+  --color-ok: var(--ok);
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+  --font-sans: "Pretendard", "Noto Sans KR", system-ui, "Malgun Gothic", sans-serif;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+* { border-color: var(--border); }
+.num { font-variant-numeric: tabular-nums; }
