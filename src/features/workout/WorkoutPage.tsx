@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { useActiveSession, useExercisesMap } from '@/db/hooks'
-import { addItem, createSessionOn, deleteSession, finishSession, getSession, saveSession, startSession } from '@/db/repo'
+import { addItem, createSessionOn, deleteSession, finishSession, getSession, startSession, updateSession } from '@/db/repo'
 import { dateKey, daysBetween, parseDateKey } from '@/domain/date'
 import { completedItems } from '@/domain/session'
 import type { PartId, Session } from '@/domain/types'
@@ -73,7 +73,7 @@ export function WorkoutPage() {
 
   const finish = async () => {
     if (!session) return
-    await saveSession({ ...session, memo: memo ?? session.memo })
+    if (memo !== null) await updateSession(session.id, latest => ({ ...latest, memo }))
     const result = await finishSession(session.id, Date.now())
     if (result === 'saved') navigate('/')
     else setView({ kind: 'discarded' })

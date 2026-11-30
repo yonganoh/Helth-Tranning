@@ -184,3 +184,11 @@ export async function manageExercises(q: string): Promise<Exercise[]> {
     .toArray()
   return rows.sort((a, b) => a.name.localeCompare(b.name, 'ko')).slice(0, 200)
 }
+
+/** 저장된 최신 값을 읽어 고친다. 연달아 눌러도 앞선 변경을 덮어쓰지 않는다 */
+export async function updateSession(id: string, change: (s: Session) => Session): Promise<void> {
+  await db.transaction('rw', db.sessions, async () => {
+    const s = await db.sessions.get(id)
+    if (s) await db.sessions.put(change(s))
+  })
+}

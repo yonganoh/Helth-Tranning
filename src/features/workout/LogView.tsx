@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useExercisesMap, useSettings } from '@/db/hooks'
-import { saveSession, updateExercise } from '@/db/repo'
+import { updateExercise, updateSession } from '@/db/repo'
 import { effectiveRest, MIN_REST_SEC } from '@/domain/rest'
 import { clampReps, clampWeight, stepWeight } from '@/domain/session'
 import type { Session, SetEntry } from '@/domain/types'
@@ -42,17 +42,19 @@ export function LogView({ session, itemIndex, editing, onNext, onFinish }: Props
 
   const restSec = effectiveRest(ex, settings)
 
-  const patchSets = (fn: (sets: SetEntry[]) => SetEntry[]) => {
-    const items = session.items.map((it, i) => (i === itemIndex ? { ...it, sets: fn(it.sets.map(s => ({ ...s }))) } : it))
-    void saveSession({ ...session, items })
-  }
-  const patchSet = (i: number, patch: Partial<SetEntry>) =>
-    patchSets(sets => sets.map((s, k) => (k === i ? { ...s, ...patch } : s)))
+  // 화면에 보이는 값이 아니라 저장된 최신 값에서 고친다 (연달아 눌러도 누락이 없다)
+  const patchSets = (fn: (sets: SetEntry[]) => SetEntry[]) =>
+    void updateSession(session.id, latest => ({
+      ...latest,
+      items: latest.items.map((it, i) => (i === itemIndex ? { ...it, sets: fn(it.sets.map(s => ({ ...s }))) } : it)),
+    }))
+  const patchSet = (i: number, fn: (set: SetEntry) => Partial<SetEntry>) =>
+    patchSets(sets => sets.map((s, k) => (k === i ? { ...s, ...fn(s) } : s)))
 
   const toggle = (i: number) => {
     primeAudio()
     const done = !item.sets[i].done
-    patchSet(i, { done })
+    patchSet(i, () => ({ done }))
     if (editing) return
     if (done) rest.start(restSec)
     else rest.stop()
@@ -75,10 +77,10 @@ export function LogView({ session, itemIndex, editing, onNext, onFinish }: Props
             weight={ex.mode === 'weight_reps' ? (s.weight ?? 0) : null}
             reps={s.reps ?? 1}
             done={s.done}
-            onWeightStep={dir => patchSet(i, { weight: stepWeight(s.weight ?? 0, dir, settings.weightStep) })}
-            onWeightCommit={raw => patchSet(i, { weight: clampWeight(raw) })}
-            onRepsStep={dir => patchSet(i, { reps: clampReps((s.reps ?? 1) + dir) })}
-            onRepsCommit={raw => patchSet(i, { reps: clampReps(raw) })}
+            onWeightStep={dir => patchSet(i, cur => ({ weight: stepWeight(cur.weight ?? 0, dir, settings.weightStep) }))}
+            onWeightCommit={raw => patchSet(i, () => ({ weight: clampWeight(raw) }))}
+            onRepsStep={dir => patchSet(i, cur => ({ reps: clampReps((cur.reps ?? 1) + dir) }))}
+            onRepsCommit={raw => patchSet(i, () => ({ reps: clampReps(raw) }))}
             onToggle={() => toggle(i)}
           />
         ))}
@@ -126,8 +128,10 @@ export function LogView({ session, itemIndex, editing, onNext, onFinish }: Props
           onChange={e => setMemo(e.target.value)}
           onBlur={() => {
             if (memo === item.memo) return
-            const items = session.items.map((it, i) => (i === itemIndex ? { ...it, memo } : it))
-            void saveSession({ ...session, items })
+            void updateSession(session.id, latest => ({
+              ...latest,
+              items: latest.items.map((it, i) => (i === itemIndex ? { ...it, memo } : it)),
+            }))
           }}
           className="h-11"
         />

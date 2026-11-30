@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useActiveSession } from '@/db/hooks'
 import { addItem, getActiveSession, startSession, updateSettings } from '@/db/repo'
@@ -178,4 +178,21 @@ test('다음 종목과 운동 끝내기 버튼', async () => {
   await userEvent.click(screen.getByRole('button', { name: '운동 끝내기' }))
   expect(onNext).toHaveBeenCalledTimes(1)
   expect(onFinish).toHaveBeenCalledTimes(1)
+})
+
+test('+를 빠르게 연달아 눌러도 누른 만큼 오른다', async () => {
+  render(<Harness />)
+  const plus = await screen.findByRole('button', { name: '1세트 무게 늘리기' })
+  fireEvent.click(plus)
+  fireEvent.click(plus)
+  fireEvent.click(plus)
+  await waitFor(() => expect(screen.getByLabelText('1세트 무게')).toHaveValue('67.5'))
+  expect((await getActiveSession())?.items[0].sets[0].weight).toBe(67.5)
+})
+
+test('세트를 빠르게 연달아 체크해도 모두 저장된다', async () => {
+  render(<Harness />)
+  fireEvent.click(await screen.findByRole('button', { name: '1세트 완료' }))
+  fireEvent.click(screen.getByRole('button', { name: '2세트 완료' }))
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets.map(x => x.done)).toEqual([true, true, false]))
 })
