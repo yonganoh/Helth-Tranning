@@ -10,6 +10,8 @@ vi.mock('@/lib/alarm', () => ({ primeAudio: vi.fn(), playBeep: vi.fn(), vibrate:
 
 const START = new Date(2026, 10, 28, 9, 0).getTime()
 
+const onFinish = vi.fn()
+
 function Harness() {
   const session = useActiveSession()
   const dock = useRestDock()
@@ -17,7 +19,7 @@ function Harness() {
   return (
     <>
       {dock.bar}
-      <LogView session={session} itemIndex={0} editing={false} onRestStart={dock.start} onRestStop={dock.stop} onNext={() => {}} onFinish={() => {}} />
+      <LogView session={session} itemIndex={0} editing={false} onRestStart={dock.start} onRestStop={dock.stop} onNext={() => {}} onFinish={onFinish} />
     </>
   )
 }
@@ -25,7 +27,7 @@ function Harness() {
 async function open(exerciseId: string) {
   const s = await startSession(START)
   await addItem(s.id, exerciseId)
-  render(<Harness />)
+  return render(<Harness />)
 }
 
 const firstSet = async () => (await getActiveSession())?.items[0].sets[0]
@@ -34,6 +36,8 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
   vi.setSystemTime(START)
   sessionStorage.clear()
+  localStorage.clear()
+  onFinish.mockClear()
   await resetDb()
 })
 afterEach(() => vi.useRealTimers())
@@ -131,5 +135,46 @@ describe('맨몸 운동의 추가 중량', () => {
     await seedFinished('2026-11-20', [['Pullups', [[10, 8]]]])
     await open('Pullups')
     expect(await screen.findByLabelText('1세트 무게')).toHaveValue('10')
+  })
+})
+
+describe('스톱워치를 멈추지 않았을 때', () => {
+  test('재는 중에 완료를 누르면 잰 시간이 들어가고 스톱워치가 멈춘다', async () => {
+    await open('cardio-treadmill')
+    await userEvent.click(await screen.findByRole('button', { name: '1번 스톱워치 시작' }))
+    await pass(2_400_000)
+    await userEvent.click(screen.getByRole('button', { name: '1번 완료' }))
+    await waitFor(async () => expect(await firstSet()).toMatchObject({ sec: 2400, done: true }))
+    expect(screen.getByRole('button', { name: '1번 스톱워치 시작' })).toBeInTheDocument()
+  })
+
+  test('재는 중에 운동 끝내기를 눌러도 잰 시간이 완료로 남는다', async () => {
+    await open('cardio-treadmill')
+    await userEvent.click(await screen.findByRole('button', { name: '1번 스톱워치 시작' }))
+    await pass(600_000)
+    await userEvent.click(screen.getByRole('button', { name: '운동 끝내기' }))
+    await waitFor(async () => expect(await firstSet()).toMatchObject({ sec: 600, done: true }))
+    expect(onFinish).toHaveBeenCalledTimes(1)
+  })
+
+  test('재던 줄을 지우면 스톱워치도 사라진다', async () => {
+    await open('Plank')
+    await userEvent.click(await screen.findByRole('button', { name: '3세트 스톱워치 시작' }))
+    await userEvent.click(screen.getByRole('button', { name: '마지막 세트 삭제' }))
+    await waitFor(() => expect(screen.queryByLabelText('3세트 시간')).not.toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: /스톱워치 멈춤/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '1세트 스톱워치 시작' }))
+    expect(screen.queryByText('휴식 중')).not.toBeInTheDocument()
+  })
+
+  test('앱이 꺼졌다 켜져도 재던 시간이 이어진다', async () => {
+    const view = await open('cardio-cycle')
+    await userEvent.click(await screen.findByRole('button', { name: '1번 스톱워치 시작' }))
+    view.unmount()
+    sessionStorage.clear() // 앱이 꺼지면 탭 저장소는 비워진다
+    vi.setSystemTime(Date.now() + 900_000)
+    render(<Harness />)
+    expect(await screen.findByRole('button', { name: '1번 스톱워치 멈춤' })).toBeInTheDocument()
+    expect(screen.getByLabelText('1번 시간')).toHaveValue('15:00')
   })
 })

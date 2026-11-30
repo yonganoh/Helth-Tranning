@@ -7,7 +7,7 @@ import { updateStretch } from '@/db/repo'
 import { exerciseImageUrls } from '@/domain/muscles'
 import { formatClock, MIN_REST_SEC, remainingSec } from '@/domain/rest'
 import type { Stretch } from '@/domain/types'
-import { playBeep, primeAudio, vibrate } from '@/lib/alarm'
+import { keepAwake, playBeep, primeAudio, vibrate } from '@/lib/alarm'
 import { cn } from '@/lib/utils'
 
 function Photos({ stretch }: { stretch: Stretch }) {
@@ -49,7 +49,16 @@ function StretchTimer({ stretch, onDone, onClose }: { stretch: Stretch; onDone: 
     }
   }, [endAt])
 
-  const remaining = endAt === null ? sec : remainingSec(endAt, now)
+  // 멈춤을 누르면 남은 시간을 기억해 두었다가 이어서 센다
+  const [paused, setPaused] = useState<number | null>(null)
+
+  // 타이머 창이 떠 있는 동안에는 화면이 꺼지지 않게 한다 (꺼지면 알림이 늦는다)
+  useEffect(() => {
+    void keepAwake(true)
+    return () => void keepAwake(false)
+  }, [])
+
+  const remaining = endAt === null ? (paused ?? sec) : remainingSec(endAt, now)
   const finished = endAt !== null && remaining === 0
 
   useEffect(() => {
@@ -76,11 +85,11 @@ function StretchTimer({ stretch, onDone, onClose }: { stretch: Stretch; onDone: 
         </DialogHeader>
         <Photos stretch={stretch} />
         <div className="flex items-center justify-center gap-4">
-          <button type="button" aria-label="시간 줄이기" className={step} disabled={endAt !== null} onClick={() => change(-10)}>
+          <button type="button" aria-label="시간 줄이기" className={step} disabled={endAt !== null || paused !== null} onClick={() => change(-10)}>
             <Minus className="size-4" aria-hidden />
           </button>
           <div role="timer" aria-live="off" className="num w-28 text-center text-5xl font-bold">{formatClock(remaining)}</div>
-          <button type="button" aria-label="시간 늘리기" className={step} disabled={endAt !== null} onClick={() => change(10)}>
+          <button type="button" aria-label="시간 늘리기" className={step} disabled={endAt !== null || paused !== null} onClick={() => change(10)}>
             <Plus className="size-4" aria-hidden />
           </button>
         </div>
@@ -96,13 +105,23 @@ function StretchTimer({ stretch, onDone, onClose }: { stretch: Stretch; onDone: 
               primeAudio()
               fired.current = false
               setNow(Date.now())
-              setEndAt(Date.now() + sec * 1000)
+              setEndAt(Date.now() + (paused ?? sec) * 1000)
+              setPaused(null)
             }}
           >
-            시작
+            {paused === null ? '시작' : '계속'}
           </Button>
         ) : (
-          <Button variant="outline" className="h-12" onClick={() => setEndAt(null)}>멈춤</Button>
+          <Button
+            variant="outline"
+            className="h-12"
+            onClick={() => {
+              setPaused(remaining)
+              setEndAt(null)
+            }}
+          >
+            멈춤
+          </Button>
         )}
       </DialogContent>
     </Dialog>

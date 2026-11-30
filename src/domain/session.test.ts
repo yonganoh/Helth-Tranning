@@ -186,3 +186,8 @@ test('그날 한 스트레칭 수를 전·후로 센다', () => {
   const d = summarizeDay([a, b], map)
   expect([d.stretchPre, d.stretchPost]).toEqual([2, 3])
 })
+
+test('소수점을 쉼표로 적어도 받는다', () => {
+  expect(clampWeight('62,5')).toBe(62.5)
+  expect(clampKm('5,2')).toBe(5.2)
+})

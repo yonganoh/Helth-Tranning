@@ -29,7 +29,7 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
   const ex = item ? exercises.get(item.exerciseId) : undefined
   const [memo, setMemo] = useState(item?.memo ?? '')
   const [showInfo, setShowInfo] = useState(false)
-  const stopwatch = useStopwatch(`stopwatch:${session.id}:${itemIndex}`)
+  const stopwatch = useStopwatch(`stopwatch:${editing ? 'edit' : 'live'}:${session.id}:${itemIndex}`)
 
   useEffect(() => {
     void keepAwake(true)
@@ -53,8 +53,22 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
   const withWeight = item.sets.some(s => s.weight !== null)
   const layout = layoutFor(ex.mode, withWeight)
 
+  /** 돌고 있는 스톱워치를 멈추고 잰 시간을 그 줄에 완료로 적는다. 멈춘 줄 번호를 돌려준다 */
+  const commitStopwatch = (): number | null => {
+    const stopped = stopwatch.stop()
+    if (!stopped) return null
+    patchSet(stopped.index, () => ({ sec: stopped.sec, done: true }))
+    return stopped.index
+  }
+
   const toggle = (i: number) => {
     primeAudio()
+    // 재는 중인 줄의 완료를 누르면 잰 시간을 적고 끝낸다
+    if (stopwatch.index === i) {
+      commitStopwatch()
+      if (!editing && !isCardio) onRestStart(restSec)
+      return
+    }
     const done = !item.sets[i].done
     patchSet(i, () => ({ done }))
     if (editing || isCardio) return
@@ -64,16 +78,23 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
 
   // 재던 줄을 멈춰 시간을 적고 완료로 표시한다. 다른 줄을 눌렀으면 그 줄을 새로 잰다
   const toggleStopwatch = (i: number) => {
-    const stopped = stopwatch.stop()
-    if (stopped) {
-      // 재기를 멈추면 그 줄은 끝난 것으로 보고 완료 표시까지 한다
-      patchSet(stopped.index, () => ({ sec: stopped.sec, done: true }))
-      if (!editing && !isCardio) onRestStart(restSec)
-    }
-    if (stopped?.index !== i) {
+    const stopped = commitStopwatch()
+    if (stopped !== null && !editing && !isCardio) onRestStart(restSec)
+    if (stopped !== i) {
       primeAudio()
       stopwatch.start(i)
     }
+  }
+
+  // 화면을 떠나기 전에 재던 시간을 적어 둔다. 적지 않으면 끝낼 때 그 줄이 빠진다
+  const leave = (then: () => void) => {
+    commitStopwatch()
+    then()
+  }
+
+  const removeLastSet = () => {
+    if (stopwatch.index === item.sets.length - 1) stopwatch.discard()
+    patchSets(sets => sets.slice(0, -1))
   }
 
   return (
@@ -126,7 +147,7 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
           >
             세트 추가
           </Button>
-          <Button variant="outline" className="h-11" disabled={item.sets.length <= 1} onClick={() => patchSets(sets => sets.slice(0, -1))}>
+          <Button variant="outline" className="h-11" disabled={item.sets.length <= 1} onClick={removeLastSet}>
             마지막 세트 삭제
           </Button>
         </div>
@@ -183,8 +204,8 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
       </section>
 
       <div className="grid grid-cols-2 gap-2">
-        <Button variant="outline" className="h-12 font-semibold" onClick={onNext}>다음 종목</Button>
-        <Button variant="outline" className="h-12 font-semibold" onClick={onFinish}>운동 끝내기</Button>
+        <Button variant="outline" className="h-12 font-semibold" onClick={() => leave(onNext)}>다음 종목</Button>
+        <Button variant="outline" className="h-12 font-semibold" onClick={() => leave(onFinish)}>운동 끝내기</Button>
       </div>
     </div>
   )

@@ -26,7 +26,8 @@ export function initialSets(ex: Exercise, last: SessionItem | undefined): SetEnt
 }
 
 function toNumber(v: unknown): number {
-  const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''))
+  // 소수점을 쉼표로 적는 습관도 받는다 (62,5 → 62.5)
+  const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(',', '.'))
   return Number.isFinite(n) ? n : NaN
 }
 

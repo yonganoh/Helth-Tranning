@@ -77,6 +77,32 @@ describe('준비 스트레칭', () => {
   })
 })
 
+describe('준비 스트레칭이 운동에 남는 방식', () => {
+  test('종목을 고르기 전에 체크한 동작도 화면을 나갔다 와도 남는다', async () => {
+    const view = renderAt(<WorkoutPage />, '/workout')
+    await userEvent.click(await screen.findByRole('button', { name: /^하체/ }))
+    await userEvent.click((await screen.findAllByRole('button', { name: / 완료$/ }))[0])
+    await waitFor(async () => expect((await getActiveSession())?.stretchPre).toHaveLength(1))
+    view.unmount()
+    renderAt(<WorkoutPage />, '/workout')
+    await screen.findByRole('button', { name: /^하체/ })
+    expect((await getActiveSession())?.stretchPre).toHaveLength(1)
+  })
+
+  test('이미 한 부위는 화면을 나갔다 와도 다시 묻지 않는다', async () => {
+    const view = renderAt(<WorkoutPage />, '/workout')
+    await userEvent.click(await screen.findByRole('button', { name: /^하체/ }))
+    await userEvent.click(await screen.findByRole('button', { name: '건너뛰기' }))
+    await pickSquat()
+    view.unmount()
+    renderAt(<WorkoutPage />, '/workout')
+    await userEvent.click(await screen.findByRole('button', { name: '다음 종목' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^하체/ }))
+    expect(await screen.findByRole('searchbox', { name: '종목 검색' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '하체 준비 스트레칭' })).not.toBeInTheDocument()
+  })
+})
+
 describe('마무리 스트레칭', () => {
   test('끝낼 때 그날 한 부위의 스트레칭이 나오고 체크한 것이 저장된다', async () => {
     renderAt(<WorkoutPage />, '/workout')
@@ -142,5 +168,38 @@ describe('스트레칭 타이머', () => {
     const check = screen.getByRole('button', { name: '팔 돌리기 완료' })
     await userEvent.click(check)
     expect(check).toHaveAttribute('aria-pressed', 'true')
+  })
+})
+
+describe('스트레칭 타이머 멈춤과 화면 유지', () => {
+  function One() {
+    const stretches = [
+      { id: 'Arm_Circles', name: '팔 돌리기', nameEn: 'Arm Circles', part: 'shoulder' as const, when: 'pre' as const, sec: 30, images: [], order: 1, custom: false, hidden: false, seedName: null },
+    ]
+    return <StretchList stretches={stretches} checked={[]} onToggle={() => {}} />
+  }
+
+  test('멈춤은 남은 시간을 유지하고, 계속을 누르면 이어서 센다', async () => {
+    render(<One />)
+    await userEvent.click(screen.getByRole('button', { name: /^팔 돌리기 30초/ }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: '시작' }))
+    await pass(10_000)
+    await userEvent.click(within(dialog).getByRole('button', { name: '멈춤' }))
+    await pass(60_000)
+    expect(within(dialog).getByRole('timer')).toHaveTextContent('0:20')
+    expect(alarm.playBeep).not.toHaveBeenCalled()
+    await userEvent.click(within(dialog).getByRole('button', { name: '계속' }))
+    await pass(20_000)
+    expect(alarm.playBeep).toHaveBeenCalledTimes(1)
+  })
+
+  test('타이머 창이 떠 있는 동안 화면이 꺼지지 않게 요청한다', async () => {
+    render(<One />)
+    await userEvent.click(screen.getByRole('button', { name: /^팔 돌리기 30초/ }))
+    await screen.findByRole('dialog')
+    expect(alarm.keepAwake).toHaveBeenLastCalledWith(true)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(alarm.keepAwake).toHaveBeenLastCalledWith(false))
   })
 })

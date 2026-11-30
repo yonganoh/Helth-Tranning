@@ -40,10 +40,9 @@ export function WorkoutPage() {
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const settings = useSettings()
   const stretches = useStretches()
-  // 준비 스트레칭: 지금 보여 주는 부위, 이미 물어본 부위, 운동을 시작하기 전에 체크해 둔 동작
+  // 준비 스트레칭: 지금 보여 주는 부위, 이번에 건너뛴 부위. 체크한 동작과 이미 한 부위는 운동 기록에서 읽는다
   const [prePart, setPrePart] = useState<PartId | null>(null)
   const [offered, setOffered] = useState<PartId[]>([])
-  const [preChecked, setPreChecked] = useState<string[]>([])
   const dock = useRestDock()
   const stopRest = dock.stop
 
@@ -108,7 +107,8 @@ export function WorkoutPage() {
   // 부위를 고르면, 오늘 운동에서 처음 고른 부위일 때만 준비 스트레칭을 먼저 보여 준다
   const choosePart = (next: PartId) => {
     const hasPre = pickStretches(stretches, [next], 'pre', 4).length > 0
-    if (live && hasPre && !offered.includes(next)) setPrePart(next)
+    const alreadyTrained = session?.items.some(it => exercises.get(it.exerciseId)?.part === next) ?? false
+    if (live && hasPre && !alreadyTrained && !offered.includes(next)) setPrePart(next)
     else setPart(next)
   }
   const leavePre = () => {
@@ -117,10 +117,10 @@ export function WorkoutPage() {
     setPart(prePart)
     setPrePart(null)
   }
-  const preDone = session ? [...new Set([...session.stretchPre, ...preChecked])] : preChecked
-  const togglePre = (id: string) => {
-    if (session) void updateSession(session.id, latest => ({ ...latest, stretchPre: toggleIn(latest.stretchPre, id) }))
-    else setPreChecked(c => toggleIn(c, id))
+  // 종목을 고르기 전이라도 체크하는 순간 오늘 운동을 만들어 거기에 적는다. 화면을 나가도 남는다
+  const togglePre = async (id: string) => {
+    const target = session ?? (await startSession(Date.now()))
+    await updateSession(target.id, latest => ({ ...latest, stretchPre: toggleIn(latest.stretchPre, id) }))
   }
   const togglePost = (id: string) => {
     if (session) void updateSession(session.id, latest => ({ ...latest, stretchPost: toggleIn(latest.stretchPost, id) }))
@@ -129,11 +129,6 @@ export function WorkoutPage() {
   const pickExercise = async (exerciseId: string) => {
     const base = session ?? (dateParam ? await createSessionOn(dateParam) : await startSession(Date.now()))
     const next = await addItem(base.id, exerciseId)
-    if (preChecked.length > 0) {
-      // 운동을 시작하기 전에 체크해 둔 준비 스트레칭을 이제 생긴 운동에 옮긴다
-      await updateSession(base.id, latest => ({ ...latest, stretchPre: [...new Set([...latest.stretchPre, ...preChecked])] }))
-      setPreChecked([])
-    }
     setPart(null)
     setView({ kind: 'log', index: next.items.length - 1 })
     if (dateParam) navigate(`/workout?edit=${base.id}`, { replace: true })
@@ -158,7 +153,7 @@ export function WorkoutPage() {
       <div className="flex flex-col gap-4 p-4">
         <h1 className="text-xl font-bold">{settings.partNames[prePart]} 준비 스트레칭</h1>
         <p className="text-sm text-muted-foreground">한 동작만 체크하세요. 이름을 누르면 사진과 타이머가 뜹니다. 건너뛰어도 됩니다.</p>
-        <StretchList stretches={pickStretches(stretches, [prePart], 'pre', 4)} checked={preDone} onToggle={togglePre} />
+        <StretchList stretches={pickStretches(stretches, [prePart], 'pre', 4)} checked={session?.stretchPre ?? []} onToggle={id => void togglePre(id)} />
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" className="h-12" onClick={leavePre}>건너뛰기</Button>
           <Button className="h-12 font-semibold" onClick={leavePre}>종목 고르기</Button>
