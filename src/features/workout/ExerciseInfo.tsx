@@ -21,6 +21,7 @@ function Photos({ ex }: { ex: Exercise }) {
           <img
             src={exerciseImageUrls(path)[attempt]}
             alt={`${ex.name} 자세 ${i + 1}`}
+            crossOrigin="anonymous"
             onError={() => setAttempt(n => Math.max(n, attempt + 1))}
             className="aspect-[4/3] w-full object-cover"
           />

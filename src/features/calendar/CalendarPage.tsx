@@ -4,8 +4,10 @@ import { createContext, useContext, useMemo, useState } from 'react'
 import { DayPicker, type DayButtonProps } from 'react-day-picker'
 import { ko } from 'react-day-picker/locale'
 import { Link } from 'react-router-dom'
+import { lastBackupAt } from '@/db/backup'
 import { useActiveSession, useExercisesMap, useSettings } from '@/db/hooks'
-import { sessionsBetween } from '@/db/repo'
+import { allFinishedSessions, sessionsBetween } from '@/db/repo'
+import { daysSinceBackup } from '@/domain/backup'
 import { dateKey, parseDateKey } from '@/domain/date'
 import { PART_IDS } from '@/domain/parts'
 import { summarizeDay } from '@/domain/session'
@@ -14,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { DaySummaryCard } from './DaySummaryCard'
 
 const MAX_DOTS = 4
+const BACKUP_REMIND_DAYS = 30
 
 interface Dots {
   byDate: Map<string, PartId[]>
@@ -77,6 +80,14 @@ export function CalendarPage() {
     [sessions],
   )
 
+  // 기록이 있는데 백업한 적이 없거나 30일이 넘었으면 알려 준다
+  const backupNote = useLiveQuery(async () => {
+    if ((await allFinishedSessions()).length === 0) return null
+    const days = daysSinceBackup(await lastBackupAt(), Date.now())
+    if (days === null) return '아직 백업한 적이 없습니다. 설정에서 파일로 백업해 두세요.'
+    return days > BACKUP_REMIND_DAYS ? `마지막 백업이 ${days}일 전입니다. 설정에서 백업해 두세요.` : null
+  }, [])
+
   const shift = (delta: number) => setMonth(m => new Date(m.getFullYear(), m.getMonth() + delta, 1))
 
   return (
@@ -132,6 +143,12 @@ export function CalendarPage() {
           스트레칭
         </span>
       </div>
+
+      {backupNote && (
+        <Link to="/settings" className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
+          {backupNote}
+        </Link>
+      )}
 
       <DaySummaryCard date={selected} todayKey={todayKey} sessions={selectedSessions} exercises={exercises} settings={settings} />
 

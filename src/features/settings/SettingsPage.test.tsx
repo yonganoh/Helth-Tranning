@@ -1,9 +1,10 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { exportBackup, lastBackupAt } from '@/db/backup'
 import { db } from '@/db/db'
-import { getSettings, listBodyMetrics, listExercises } from '@/db/repo'
+import { getSettings, listBodyMetrics, listExercises, sessionsOn, updateSettings } from '@/db/repo'
 import { CalendarPage } from '@/features/calendar/CalendarPage'
-import { BENCH, renderAt, resetDb } from '@/test/fixtures'
+import { BENCH, renderAt, resetDb, seedFinished } from '@/test/fixtures'
 import { SettingsPage } from './SettingsPage'
 
 beforeEach(resetDb)
@@ -207,5 +208,67 @@ describe('신체 항목 설정', () => {
     renderAt(<SettingsPage />)
     await userEvent.click(await screen.findByRole('button', { name: '체지방률 숨김' }))
     await waitFor(async () => expect((await listBodyMetrics()).find(m => m.id === 'fat')?.hidden).toBe(true))
+  })
+})
+
+describe('백업과 복원', () => {
+  let saved: { name: string; text: string } | null
+  beforeEach(() => {
+    saved = null
+    // 브라우저의 파일 저장을 흉내 낸다: 만들어진 파일의 이름과 내용을 받아 둔다
+    URL.createObjectURL = vi.fn(() => 'blob:test')
+    URL.revokeObjectURL = vi.fn()
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved = { name: this.download, text: '' }
+    })
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  const backupOf = async () => new File([JSON.stringify(await exportBackup(Date.now()))], 'backup.json', { type: 'application/json' })
+
+  test('백업한 적이 없으면 그렇게 알려 주고, 내보내면 파일이 저장되고 날짜가 남는다', async () => {
+    await seedFinished('2026-11-20', [[BENCH, [[60, 10]]]])
+    renderAt(<SettingsPage />)
+    expect(await screen.findByText('아직 백업한 적이 없습니다.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '파일로 백업' }))
+    await waitFor(() => expect(saved?.name).toMatch(/^운동기록-백업-\d{4}-\d{2}-\d{2}\.json$/))
+    expect(await lastBackupAt()).not.toBeNull()
+    expect(await screen.findByText(/마지막 백업: 오늘/)).toBeInTheDocument()
+  })
+
+  test('백업 파일을 고르면 무엇이 바뀌는지 보여 주고, 확인해야 복원한다', async () => {
+    await seedFinished('2026-11-20', [[BENCH, [[60, 10]]]])
+    await updateSettings({ restDefaultSec: 120 })
+    const file = await backupOf()
+    await db.sessions.clear()
+    await updateSettings({ restDefaultSec: 60 })
+
+    renderAt(<SettingsPage />)
+    await userEvent.upload(await screen.findByLabelText('백업 파일 고르기'), file)
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/운동 1건/)).toBeInTheDocument()
+    expect(await sessionsOn('2026-11-20')).toHaveLength(0)
+    await userEvent.click(within(dialog).getByRole('button', { name: '복원' }))
+    expect(await screen.findByText('복원했습니다.')).toBeInTheDocument()
+    expect(await sessionsOn('2026-11-20')).toHaveLength(1)
+    expect((await getSettings()).restDefaultSec).toBe(120)
+  })
+
+  test('취소하면 아무것도 바뀌지 않는다', async () => {
+    const file = await backupOf()
+    await seedFinished('2026-11-21', [[BENCH, [[60, 10]]]])
+    renderAt(<SettingsPage />)
+    await userEvent.upload(await screen.findByLabelText('백업 파일 고르기'), file)
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '취소' }))
+    expect(await sessionsOn('2026-11-21')).toHaveLength(1)
+  })
+
+  test('백업이 아닌 파일은 이유를 알려 주고 받지 않는다', async () => {
+    await seedFinished('2026-11-21', [[BENCH, [[60, 10]]]])
+    renderAt(<SettingsPage />)
+    await userEvent.upload(await screen.findByLabelText('백업 파일 고르기'), new File(['hello'], 'x.json', { type: 'application/json' }))
+    expect(await screen.findByText('백업 파일이 아닙니다. 이 앱에서 내보낸 .json 파일을 골라 주세요.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await sessionsOn('2026-11-21')).toHaveLength(1)
   })
 })

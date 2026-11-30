@@ -23,6 +23,7 @@ function Photos({ stretch }: { stretch: Stretch }) {
           key={path}
           src={exerciseImageUrls(path)[attempt]}
           alt={`${stretch.name} 자세 ${i + 1}`}
+          crossOrigin="anonymous"
           onError={() => setAttempt(n => Math.max(n, attempt + 1))}
           className="aspect-[4/3] w-full rounded-xl bg-muted object-cover"
         />

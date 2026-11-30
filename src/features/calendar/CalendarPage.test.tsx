@@ -90,3 +90,21 @@ test('스트레칭을 한 날은 ◆ 표시가 붙고 요약에 전·후 개수�
   await userEvent.click(day)
   expect(await screen.findByText('스트레칭 전 1개 · 후 2개')).toBeInTheDocument()
 })
+
+test('백업한 지 30일이 넘었거나 한 번도 안 했으면 달력에서 알려 준다', async () => {
+  renderAt(<CalendarPage />)
+  expect(await screen.findByRole('link', { name: /아직 백업한 적이 없습니다/ })).toHaveAttribute('href', '/settings')
+})
+
+test('최근에 백업했으면 알림이 없다', async () => {
+  await db.kv.put({ key: 'lastBackupAt', value: Date.now() - 5 * 86_400_000 })
+  renderAt(<CalendarPage />)
+  await screen.findByRole('button', { name: '11월 27일' })
+  await waitFor(() => expect(screen.queryByRole('link', { name: /백업/ })).not.toBeInTheDocument())
+})
+
+test('오래됐으면 며칠 됐는지 알려 준다', async () => {
+  await db.kv.put({ key: 'lastBackupAt', value: Date.now() - 40 * 86_400_000 })
+  renderAt(<CalendarPage />)
+  expect(await screen.findByRole('link', { name: /마지막 백업이 40일 전입니다/ })).toBeInTheDocument()
+})

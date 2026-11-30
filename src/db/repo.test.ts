@@ -1,5 +1,6 @@
 import { dateKey } from '@/domain/date'
 import type { Session } from '@/domain/types'
+import { exportBackup, importBackup, lastBackupAt } from './backup'
 import { db } from './db'
 import {
   addExercise, addItem, allExercisesMap, deleteSession, ensureSeeded, finishSession, getActiveSession, getSettings,
@@ -312,5 +313,67 @@ describe('신체 기록', () => {
     const all = await listBodyMetrics()
     expect(all.map(x => x.name)).toEqual(['몸무게', '골격근량', '체지방률', '허리둘레'])
     expect(all.find(x => x.id === 'fat')?.hidden).toBe(true)
+  })
+})
+
+describe('백업과 복원', () => {
+  async function makeData() {
+    const s = await startSession(T0)
+    await completeSets(await addItem(s.id, BENCH), 0, [[60, 10]])
+    await finishSession(s.id, T0 + 60_000)
+    await setBodyEntry('weight', '2026-11-28', 72.4)
+    await updateSettings({ restDefaultSec: 120 })
+    await updateExercise(BENCH, { name: '내 벤치', restSec: 150, favorite: true })
+    await addExercise({ name: '머신 플라이', part: 'chest', mode: 'weight_reps' })
+    await updateStretch('Arm_Circles', { sec: 45 })
+  }
+
+  test('내보낸 백업에 기록과 설정이 모두 들어 있고, 마지막 백업 시각이 남는다', async () => {
+    await makeData()
+    expect(await lastBackupAt()).toBeNull()
+    const file = await exportBackup(T0 + 1000)
+    expect(file.data.sessions).toHaveLength(1)
+    expect(file.data.bodyEntries).toHaveLength(1)
+    expect(file.data.settings?.restDefaultSec).toBe(120)
+    expect(file.data.exercises.length).toBeGreaterThan(700)
+    expect(await lastBackupAt()).toBe(T0 + 1000)
+  })
+
+  test('지운 뒤 복원하면 기록·설정·직접 바꾼 것이 그대로 돌아온다', async () => {
+    await makeData()
+    const file = JSON.parse(JSON.stringify(await exportBackup(T0)))
+    await db.delete()
+    await db.open()
+    await ensureSeeded()
+    expect(await sessionsOn(dateKey(T0))).toHaveLength(0)
+
+    await importBackup(file)
+    expect(await sessionsOn(dateKey(T0))).toHaveLength(1)
+    expect((await allBodyEntries()).map(e => e.value)).toEqual([72.4])
+    expect((await getSettings()).restDefaultSec).toBe(120)
+    expect(await db.exercises.get(BENCH)).toMatchObject({ name: '내 벤치', restSec: 150, favorite: true })
+    expect((await listExercises('chest')).some(e => e.name === '머신 플라이' && e.custom)).toBe(true)
+    expect((await db.stretches.get('Arm_Circles'))?.sec).toBe(45)
+    expect(await db.exercises.count()).toBeGreaterThan(700)
+  })
+
+  test('복원은 지금 있던 기록을 백업의 것으로 바꾼다', async () => {
+    await makeData()
+    const file = JSON.parse(JSON.stringify(await exportBackup(T0)))
+    const extra = await startSession(T0 + 86_400_000)
+    await completeSets(await addItem(extra.id, SQUAT), 0, [[80, 5]])
+    await finishSession(extra.id, T0 + 86_460_000)
+    expect(await db.sessions.count()).toBe(2)
+    await importBackup(file)
+    expect(await db.sessions.count()).toBe(1)
+  })
+
+  test('복원 중 문제가 생기면 원래 기록이 그대로 남는다', async () => {
+    await makeData()
+    const file = JSON.parse(JSON.stringify(await exportBackup(T0)))
+    file.data.sessions = [{ ...file.data.sessions[0] }, { ...file.data.sessions[0] }] // 같은 id 두 번 → 넣다가 실패
+    await expect(importBackup(file)).rejects.toThrow()
+    expect(await db.sessions.count()).toBe(1)
+    expect((await getSettings()).restDefaultSec).toBe(120)
   })
 })

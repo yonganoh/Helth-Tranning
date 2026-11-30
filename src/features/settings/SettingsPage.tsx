@@ -9,6 +9,7 @@ import { updateExercise, updateSettings } from '@/db/repo'
 import { PART_IDS } from '@/domain/parts'
 import { MIN_REST_SEC } from '@/domain/rest'
 import type { PartId, Settings } from '@/domain/types'
+import { BackupManager } from './BackupManager'
 import { BodyMetricManager } from './BodyMetricManager'
 import { ExerciseManager } from './ExerciseManager'
 import { Segmented } from './Segmented'
@@ -74,6 +75,10 @@ export function SettingsPage() {
   return (
     <div className="flex flex-col gap-6 p-4">
       <h1 className="text-xl font-bold">설정</h1>
+
+      <Group title="백업">
+        <BackupManager />
+      </Group>
 
       <Group title="쉬는 시간">
         <Line label="기본 쉬는 시간">
@@ -156,7 +161,6 @@ export function SettingsPage() {
         </Line>
       </Group>
 
-      <p className="text-xs text-muted-foreground">백업 설정은 다음 단계에서 추가됩니다.</p>
     </div>
   )
 }
