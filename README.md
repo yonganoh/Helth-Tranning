@@ -18,6 +18,7 @@ npm run build      # 배포용 빌드 (dist)
 | 용도 | 저장소 | 라이선스 |
 |---|---|---|
 | 종목 데이터 | yuhonas/free-exercise-db | Unlicense |
+| 음식 영양 데이터 | 식품의약품안전처 전국통합식품영양성분정보 표준데이터 (공공데이터포털, 포털 이용정책에 따름) | 출처 표시 |
 | 인체 그림 | giavinh79/react-body-highlighter | MIT |
 | UI 부품 | shadcn-ui/ui, radix-ui/primitives | MIT |
 | 아래에서 올라오는 창 | emilkowalski/vaul | MIT |
@@ -27,3 +28,14 @@ npm run build      # 배포용 빌드 (dist)
 | 빌드·테스트 | vitejs/vite, vitest-dev/vitest | MIT |
 
 설계와 계획은 `docs/superpowers/`에 있다.
+
+## 음식 데이터 새로 받기
+
+```bash
+python3 scripts/fetch-foods.py 15100070 food.json   # 음식
+python3 scripts/fetch-foods.py 15100065 raw.json    # 원재료성식품
+python3 scripts/fetch-foods.py 15100066 proc.json   # 가공식품 (포털이 한 번에 5만 건까지만 줌)
+node scripts/build-foods.mjs food.json raw.json proc.json
+```
+
+`public/foods.json`과 `src/data/foodVersion.ts`가 바뀌고, 앱은 다음에 식단 탭을 열 때 새 파일을 받는다.

@@ -1,6 +1,8 @@
 import { dateKey } from '@/domain/date'
 import type { Session } from '@/domain/types'
 import { exportBackup, importBackup, lastBackupAt, markBackedUp } from './backup'
+import { addMeal, addMealItem, mealsOn, saveMyFood, toggleFavorite } from './diet'
+import { getDietTarget, saveDietTarget } from './dietTarget'
 import { db } from './db'
 import {
   addExercise, addItem, allExercisesMap, deleteSession, ensureSeeded, finishSession, getActiveSession, getSettings,
@@ -472,4 +474,32 @@ describe('워밍업과 지난 기록', () => {
     const past = await createSessionOn('2026-11-20')
     expect((await addItem(past.id, BENCH)).items[0].main).toBeFalsy()
   })
+})
+
+test('식단 기록·내 음식·목표·즐겨찾기도 백업되고 복원된다', async () => {
+  const m = await addMeal('2026-11-28', 640, '늦은 아침')
+  await addMealItem(m.id, { foodId: 'R1', name: '닭', unit: 'g', amount: 150, per100: { kcal: 106, carb: 0, prot: 23, fat: 1.2, sugar: null, sodium: 50 } })
+  await saveMyFood({ name: '내 도시락', unit: 'g', serving: 300, ingredients: null, kcal: 150, carb: 15, prot: 12, fat: 4, sugar: null, sodium: null })
+  await saveDietTarget({ profile: null, manual: { kcal: 2100, prot: 140, carb: null, fat: null } })
+  await toggleFavorite('R1')
+  const file = JSON.parse(JSON.stringify(await exportBackup(T0)))
+  expect(file.data.meals).toHaveLength(1)
+  await db.delete()
+  await db.open()
+  await ensureSeeded()
+  await importBackup(file)
+  expect((await mealsOn('2026-11-28'))[0]).toMatchObject({ name: '늦은 아침', items: [{ amount: 150 }] })
+  expect(await db.myFoods.count()).toBe(1)
+  expect((await getDietTarget()).manual.kcal).toBe(2100)
+  expect(((await db.kv.get('dietPrefs'))?.value as { favorites: string[] }).favorites).toEqual(['R1'])
+})
+
+test('식단이 없던 예전 백업으로 복원하면 식단 기록도 백업 때처럼 비워진다', async () => {
+  const old = JSON.parse(JSON.stringify(await exportBackup(T0)))
+  delete old.data.meals
+  delete old.data.myFoods
+  delete old.data.diet
+  await addMeal('2026-11-28', 640)
+  await importBackup(old)
+  expect(await db.meals.count()).toBe(0)
 })

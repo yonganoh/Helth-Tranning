@@ -5,6 +5,7 @@ import { DayPicker, type DayButtonProps } from 'react-day-picker'
 import { ko } from 'react-day-picker/locale'
 import { Link } from 'react-router-dom'
 import { lastBackupAt } from '@/db/backup'
+import { mealsOn } from '@/db/diet'
 import { getDriveState, isUploadStuck } from '@/db/driveSync'
 import { useActiveSession, useExercisesMap, useSettings } from '@/db/hooks'
 import { allFinishedSessions, sessionsBetween } from '@/db/repo'
@@ -70,6 +71,7 @@ export function CalendarPage() {
   const [from, to] = monthRange(month)
   const sessions = useLiveQuery(() => sessionsBetween(from, to), [from, to]) ?? EMPTY
   const selectedSessions = useLiveQuery(() => sessionsBetween(selected, selected), [selected]) ?? EMPTY
+  const selectedMeals = useLiveQuery(() => mealsOn(selected), [selected]) ?? []
 
   const byDate = useMemo(() => {
     const grouped = new Map<string, Session[]>()
@@ -154,7 +156,7 @@ export function CalendarPage() {
         </Link>
       )}
 
-      <DaySummaryCard date={selected} todayKey={todayKey} sessions={selectedSessions} exercises={exercises} settings={settings} />
+      <DaySummaryCard date={selected} todayKey={todayKey} sessions={selectedSessions} meals={selectedMeals} exercises={exercises} settings={settings} />
 
       <Link
         to="/workout"

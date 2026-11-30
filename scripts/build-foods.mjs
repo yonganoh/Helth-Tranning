@@ -22,6 +22,8 @@ const size = v => {
   return Number.isFinite(n) && n > 0 ? n : null
 }
 const clean = v => String(v ?? '').replace(/해당없음/g, '').trim()
+/** 업체가 없는 음식은 어디서 낸 값인지(외식, 가정식, 급식)를 대신 적어 같은 이름끼리 구별되게 한다 */
+const origin = v => clean(v).replace(/\(.*?\)/g, '').trim()
 
 const foods = []
 for (const file of [foodFile, rawFile, procFile]) {
@@ -32,15 +34,20 @@ for (const file of [foodFile, rawFile, procFile]) {
     const liquid = /ml/i.test(r.NUT_CON_SRTR_QUA ?? '') ? 1 : 0
     // [코드, 이름, 업체, kcal, 탄수화물, 단백질, 지방, 당류, 나트륨, 액체(1=ml), 1회 제공량, 1개(전체) 중량] — 영양값은 100g(ml)당
     foods.push([
-      r.FOOD_CD, String(r.FOOD_NM).trim(), clean(r.MFR_NM || r.REST_NM),
+      r.FOOD_CD, String(r.FOOD_NM).trim(), clean(r.MFR_NM || r.REST_NM) || (r.FOOD_CD.startsWith('D') ? origin(r.FOOD_ORIGIN_NM) : ''),
       kcal, num(r.CHOCDF) ?? 0, num(r.PROT) ?? 0, num(r.FATCE) ?? 0, num(r.SUGAR), num(r.NAT),
       liquid, size(r.SERV_SIZE), size(r.FOOD_SIZE),
     ])
   }
 }
-// 코드가 겹치면 하나만 남긴다
+// 코드가 겹치거나, 이름·업체·칼로리·단위가 모두 같은 것은 하나만 남긴다
 const seen = new Set()
-const unique = foods.filter(f => (seen.has(f[0]) ? false : seen.add(f[0])))
+const unique = foods.filter(f => {
+  const keys = [f[0], `${f[1]}|${f[2]}|${f[3]}|${f[9]}`]
+  if (keys.some(k => seen.has(k))) return false
+  keys.forEach(k => seen.add(k))
+  return true
+})
 const out = {
   source: '식품의약품안전처 전국통합식품영양성분정보 표준데이터 (공공데이터포털)',
   version: new Date().toISOString().slice(0, 10),

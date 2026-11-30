@@ -6,7 +6,8 @@ import { requestDriveBackup } from '@/db/driveSync'
 import { deleteSession } from '@/db/repo'
 import { parseDateKey } from '@/domain/date'
 import { summarizeDay } from '@/domain/session'
-import type { Exercise, Session, Settings } from '@/domain/types'
+import { mealTotals } from '@/domain/food'
+import type { Exercise, Meal, Session, Settings } from '@/domain/types'
 
 const WEEKDAYS = '일월화수목금토'
 
@@ -14,11 +15,12 @@ interface Props {
   date: string
   todayKey: string
   sessions: Session[]
+  meals: Meal[]
   exercises: Map<string, Exercise>
   settings: Settings
 }
 
-export function DaySummaryCard({ date, todayKey, sessions, exercises, settings }: Props) {
+export function DaySummaryCard({ date, todayKey, sessions, meals, exercises, settings }: Props) {
   const [deleting, setDeleting] = useState<Session | null>(null)
   const d = parseDateKey(date)
   const day = summarizeDay(sessions, exercises)
@@ -70,6 +72,12 @@ export function DaySummaryCard({ date, todayKey, sessions, exercises, settings }
             )
           })}
         </>
+      )}
+
+      {meals.length > 0 && (
+        <Link to={`/diet?date=${date}`} className="num flex min-h-11 items-center rounded-lg border bg-background px-3 text-sm">
+          식단 {Math.round(mealTotals(meals.flatMap(m => m.items)).kcal).toLocaleString('ko-KR')}kcal · 끼니 {meals.length}
+        </Link>
       )}
 
       {!isFuture && date !== todayKey && (

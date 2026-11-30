@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { BENCH, renderAt, resetDb, seedFinished, SQUAT } from '@/test/fixtures'
 import { db } from '@/db/db'
+import { addMeal, addMealItem } from '@/db/diet'
 import { StatsPage } from './StatsPage'
 
 beforeEach(async () => {
@@ -95,4 +96,17 @@ test('기록이 많으면 최근 12개만 보이고, 더 보기로 전부 볼 �
   await waitFor(() => expect(within(region).getAllByRole('row')).toHaveLength(13))
   await userEvent.click(within(region).getByRole('button', { name: '이전 기록 3개 더 보기' }))
   expect(within(region).getAllByRole('row')).toHaveLength(16)
+})
+
+test('식단을 기록했으면 기록한 날의 하루 평균 칼로리·단백질과 날짜별 표가 나온다', async () => {
+  const item = (amount: number) => ({ foodId: 'R1', name: '닭', unit: 'g' as const, amount, per100: { kcal: 100, carb: 10, prot: 20, fat: 2, sugar: null, sodium: null } })
+  const a = await addMeal('2026-11-26', 600)
+  await addMealItem(a.id, item(1500))
+  const b = await addMeal('2026-11-27', 600)
+  await addMealItem(b.id, item(2500))
+  await addMeal('2026-11-28', 600)
+  renderAt(<StatsPage />, '/stats')
+  const region = await screen.findByRole('region', { name: '식단' })
+  expect(await within(region).findByText('하루 평균 2,000kcal · 단백질 400g (기록한 2일)')).toBeInTheDocument()
+  expect(within(region).getAllByRole('row').map(r => r.textContent)).toEqual(['날짜칼로리단백질', '11월 27일2,500kcal500g', '11월 26일1,500kcal300g'])
 })

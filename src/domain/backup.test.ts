@@ -118,3 +118,21 @@ test('복원 전 다듬기는 세트 종류와 메인 종목·운동법을 그�
   expect(item).toMatchObject({ main: true, method: 'top_backoff' })
   expect(item.sets.map(x => x.kind)).toEqual(['warmup', 'top', undefined])
 })
+
+describe('식단이 들어간 백업', () => {
+  const meal = { id: 'm1', date: '2026-11-28', at: 640, name: '', items: [{ foodId: 'R1', name: '닭', unit: 'g', amount: 150, per100: { kcal: 106, carb: 0, prot: 23, fat: 1.2, sugar: null, sodium: 50 } }] }
+  const withDiet = (data: object) => JSON.stringify({ ...file(), data: { ...file().data, ...data } })
+
+  test('식단 칸이 없는 예전 백업도 받고, 빈 식단으로 채운다', () => {
+    const r = readBackup(JSON.stringify(file()))
+    expect(r.ok && normalizeBackup(r.file).data).toMatchObject({ meals: [], myFoods: [], diet: null })
+  })
+
+  test('제대로 된 끼니는 받고, 모양이 틀린 끼니는 받지 않는다', () => {
+    expect(readBackup(withDiet({ meals: [meal] })).ok).toBe(true)
+    expect(readBackup(withDiet({ meals: [{ ...meal, at: 'noon' }] })).ok).toBe(false)
+    expect(readBackup(withDiet({ meals: [{ ...meal, items: [{ ...meal.items[0], amount: '150' }] }] })).ok).toBe(false)
+    expect(readBackup(withDiet({ meals: [{ ...meal, items: [{ ...meal.items[0], per100: { kcal: 'x' } }] }] })).ok).toBe(false)
+    expect(readBackup(withDiet({ myFoods: [{ id: 'my-1', name: 3 }] })).ok).toBe(false)
+  })
+})

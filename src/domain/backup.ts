@@ -1,4 +1,4 @@
-import type { BodyEntry, BodyMetric, Exercise, Session, Settings, Stretch } from './types'
+import type { BodyEntry, BodyMetric, Exercise, Meal, MyFood, Session, Settings, Stretch } from './types'
 
 export const BACKUP_APP = 'workout-log'
 export const BACKUP_VERSION = 1
@@ -15,6 +15,11 @@ export interface BackupFile {
     bodyMetrics: BodyMetric[]
     bodyEntries: BodyEntry[]
     settings: Settings | null
+    /** 식단. 식단 탭이 생기기 전의 백업에는 없다 */
+    meals?: Meal[]
+    myFoods?: MyFood[]
+    /** 식단 목표와 즐겨찾기·지난번 양 */
+    diet?: { target: unknown; prefs: unknown } | null
   }
 }
 
@@ -47,6 +52,11 @@ const sessionOk = (s: Row) =>
   isDateKey(s.date) && isNum(s.startedAt) && (s.endedAt === null || isNum(s.endedAt)) &&
   Array.isArray(s.items) && s.items.every(it => isRecord(it) && isText(it.exerciseId) && Array.isArray(it.sets) && it.sets.every(isRecord))
 
+const nutrientsOk = (n: unknown) => isRecord(n) && isNum(n.kcal) && isNum(n.carb) && isNum(n.prot) && isNum(n.fat)
+const mealOk = (m: Row) =>
+  isDateKey(m.date) && isNum(m.at) && (m.name === undefined || isText(m.name)) && Array.isArray(m.items) &&
+  m.items.every(it => isRecord(it) && isText(it.foodId) && isText(it.name) && isNum(it.amount) && nutrientsOk(it.per100))
+
 export type ReadResult = { ok: true; file: BackupFile } | { ok: false; reason: string }
 
 /**
@@ -72,7 +82,10 @@ export function readBackup(text: string): ReadResult {
     rows(data.stretches, s => isText(s.name) && PARTS.includes(s.part as string) && WHENS.includes(s.when as string)) &&
     rows(data.bodyMetrics, m => isText(m.name)) &&
     rows(data.bodyEntries, e => isText(e.metricId) && isDateKey(e.date) && isNum(e.value)) &&
-    (data.settings === null || isRecord(data.settings))
+    (data.settings === null || isRecord(data.settings)) &&
+    (data.meals === undefined || rows(data.meals, mealOk)) &&
+    (data.myFoods === undefined || rows(data.myFoods, f => isText(f.name) && nutrientsOk(f))) &&
+    (data.diet === undefined || data.diet === null || isRecord(data.diet))
   if (!ok) return { ok: false, reason: BROKEN }
   return { ok: true, file: parsed as unknown as BackupFile }
 }
@@ -118,6 +131,15 @@ export function normalizeBackup(file: BackupFile): BackupFile {
         order: isNum(s.order) ? s.order : 999, pinned: Boolean(s.pinned), hidden: Boolean(s.hidden),
         custom: s.custom === undefined ? true : Boolean(s.custom), seedName: s.seedName ?? null,
       })),
+      meals: (d.meals ?? []).map(m => ({
+        ...m, name: m.name ?? '',
+        items: m.items.map(it => ({ ...it, unit: it.unit === 'ml' ? 'ml' : 'g', per100: { ...it.per100, sugar: numOrNull(it.per100.sugar), sodium: numOrNull(it.per100.sodium) } })),
+      })),
+      myFoods: (d.myFoods ?? []).map(f => ({
+        ...f, unit: f.unit === 'ml' ? 'ml' : 'g', serving: numOrNull(f.serving), ingredients: Array.isArray(f.ingredients) ? f.ingredients : null,
+        sugar: numOrNull(f.sugar), sodium: numOrNull(f.sodium),
+      })),
+      diet: d.diet ?? null,
       bodyMetrics: d.bodyMetrics.map((m, i) => ({
         ...m, unit: isText(m.unit) ? m.unit : '', order: isNum(m.order) ? m.order : i, hidden: Boolean(m.hidden),
       })),

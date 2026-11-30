@@ -11,14 +11,16 @@ import { MIN_REST_SEC } from '@/domain/rest'
 import type { PartId, Settings } from '@/domain/types'
 import { BackupManager } from './BackupManager'
 import { BodyMetricManager } from './BodyMetricManager'
+import { DietTargetManager } from './DietTargetManager'
 import { DriveManager } from './DriveManager'
 import { ExerciseManager } from './ExerciseManager'
+import { MyFoodManager } from './MyFoodManager'
 import { Segmented } from './Segmented'
 import { StretchManager } from './StretchManager'
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col">
+    <section aria-label={title} className="flex flex-col">
       <h2 className="mb-1 text-xs font-semibold text-muted-foreground">{title}</h2>
       {children}
     </section>
@@ -139,6 +141,14 @@ export function SettingsPage() {
         <StretchManager settings={settings} />
       </Group>
 
+      <Group title="식단 목표">
+        <DietTargetManager />
+      </Group>
+
+      <Group title="내 음식">
+        <MyFoodManager />
+      </Group>
+
       <Group title="신체 항목">
         <BodyMetricManager />
       </Group>
@@ -166,6 +176,9 @@ export function SettingsPage() {
         </Line>
       </Group>
 
+      <p className="text-xs text-muted-foreground">
+        음식 영양 정보: 식품의약품안전처 전국통합식품영양성분정보 표준데이터 (공공데이터포털). 운동 종목·스트레칭: free-exercise-db.
+      </p>
     </div>
   )
 }

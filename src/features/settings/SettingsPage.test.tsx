@@ -2,6 +2,9 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { exportBackup, lastBackupAt } from '@/db/backup'
 import { db } from '@/db/db'
+import { saveMyFood } from '@/db/diet'
+import { getDietTarget } from '@/db/dietTarget'
+import { setBodyEntry } from '@/db/repo'
 import { addItem, getSettings, listBodyMetrics, listExercises, sessionsOn, startSession, updateSettings } from '@/db/repo'
 import { CalendarPage } from '@/features/calendar/CalendarPage'
 import { BENCH, renderAt, resetDb, seedFinished } from '@/test/fixtures'
@@ -306,4 +309,45 @@ describe('백업과 복원의 안전장치', () => {
     await userEvent.upload(await screen.findByLabelText('백업 파일 고르기'), big)
     expect(await screen.findByText('파일이 너무 큽니다. 이 앱에서 내보낸 백업 파일이 맞는지 확인해 주세요.')).toBeInTheDocument()
   })
+})
+
+describe('식단 목표', () => {
+  test('몸 정보를 넣으면 목표를 계산해 보여 주고, 저장하면 그대로 쓴다', async () => {
+    await setBodyEntry('weight', '2026-11-27', 72)
+    renderAt(<SettingsPage />)
+    const group = await screen.findByRole('region', { name: '식단 목표' })
+    await userEvent.selectOptions(await within(group).findByLabelText('성별'), 'male')
+    await userEvent.type(within(group).getByLabelText('나이'), '35')
+    await userEvent.type(within(group).getByLabelText('키 (cm)'), '175')
+    expect(within(group).getByLabelText('몸무게 (kg)')).toHaveAttribute('placeholder', '신체 탭의 최근 몸무게 72kg')
+    await userEvent.selectOptions(within(group).getByLabelText('활동량'), '2')
+    await userEvent.selectOptions(within(group).getByLabelText('목표'), 'lose')
+    expect(await within(group).findByText('계산한 목표: 2,050kcal · 탄수화물 240g · 단백질 144g · 지방 57g')).toBeInTheDocument()
+    await userEvent.click(within(group).getByRole('button', { name: '목표 저장' }))
+    await waitFor(async () => expect((await getDietTarget()).profile).toMatchObject({ sex: 'male', age: 35, height: 175, weight: null, activity: 2, goal: 'lose' }))
+  })
+
+  test('칸을 직접 적으면 그 값이 계산값 대신 쓰인다', async () => {
+    renderAt(<SettingsPage />)
+    const group = await screen.findByRole('region', { name: '식단 목표' })
+    await userEvent.type(await within(group).findByLabelText('직접 정한 칼로리 (kcal)'), '2300')
+    await userEvent.type(within(group).getByLabelText('직접 정한 단백질 (g)'), '150')
+    await userEvent.click(within(group).getByRole('button', { name: '목표 저장' }))
+    await waitFor(async () => expect((await getDietTarget()).manual).toEqual({ kcal: 2300, prot: 150, carb: null, fat: null }))
+  })
+
+  test('숫자가 아닌 값은 저장하지 않고 알려 준다', async () => {
+    renderAt(<SettingsPage />)
+    const group = await screen.findByRole('region', { name: '식단 목표' })
+    await userEvent.type(await within(group).findByLabelText('직접 정한 칼로리 (kcal)'), 'abc')
+    await userEvent.click(within(group).getByRole('button', { name: '목표 저장' }))
+    expect(await within(group).findByText('직접 정한 칼로리는 0보다 큰 숫자로 적거나 비워 두세요.')).toBeInTheDocument()
+  })
+})
+
+test('내 음식을 지울 수 있다', async () => {
+  await saveMyFood({ name: '내 도시락', unit: 'g', serving: 300, ingredients: null, kcal: 150, carb: 15, prot: 12, fat: 4, sugar: null, sodium: null })
+  renderAt(<SettingsPage />)
+  await userEvent.click(await screen.findByRole('button', { name: '내 도시락 지우기' }))
+  await waitFor(async () => expect(await db.myFoods.count()).toBe(0))
 })

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { db } from '@/db/db'
+import { addMeal, addMealItem } from '@/db/diet'
 import { startSession, sessionsOn, updateExercise } from '@/db/repo'
 import { CRUNCH, renderAt, resetDb, ROW, seedFinished, SQUAT } from '@/test/fixtures'
 import { CalendarPage } from './CalendarPage'
@@ -114,4 +115,15 @@ test('드라이브에 올리지 못한 기록이 있으면 달력에서 알려 �
   await db.kv.put({ key: 'drive', value: { clientId: 'abc', connected: true, fileId: 'f', lastAt: 1, pending: true, error: 'x' } })
   renderAt(<CalendarPage />)
   expect(await screen.findByRole('link', { name: /구글 드라이브에 올리지 못한 기록이 있습니다/ })).toHaveAttribute('href', '/settings')
+})
+
+test('식단을 기록한 날은 요약에 칼로리와 끼니 수가 나오고, 누르면 그날 식단으로 간다', async () => {
+  const m = await addMeal('2026-11-26', 640)
+  await addMealItem(m.id, { foodId: 'R1', name: '닭', unit: 'g', amount: 150, per100: { kcal: 106, carb: 0, prot: 23, fat: 1.2, sugar: null, sodium: 50 } })
+  await addMeal('2026-11-26', 900)
+  renderAt(<CalendarPage />)
+  await userEvent.click(await screen.findByRole('button', { name: '11월 26일' }))
+  const link = await screen.findByRole('link', { name: '식단 159kcal · 끼니 2' })
+  expect(link).toHaveAttribute('href', '/diet?date=2026-11-26')
+  expect(screen.getByText('기록이 없는 날입니다.')).toBeInTheDocument()
 })

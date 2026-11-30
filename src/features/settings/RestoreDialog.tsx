@@ -50,7 +50,7 @@ export function RestoreDialog({ file, onClose, onResult }: Props) {
           <p className="text-sm">
             백업한 날: {dayLabel(file.exportedAt)}
             <br />
-            운동 {workouts}건 · 신체 기록 {file.data.bodyEntries.length}건
+            운동 {workouts}건 · 신체 기록 {file.data.bodyEntries.length}건 · 식단 끼니 {file.data.meals?.length ?? 0}건
           </p>
         )}
         {active && <p className="text-sm font-semibold text-destructive">지금 진행 중인 운동도 함께 사라집니다.</p>}

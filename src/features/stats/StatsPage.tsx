@@ -11,6 +11,7 @@ import {
   cardioTotals, exerciseTrend, partCounts, periodStart, recordedExercises, trendUnit, type Period, type TrendPoint,
 } from '@/domain/stats'
 import { Segmented } from '@/features/settings/Segmented'
+import { DietStats } from './DietStats'
 
 const PERIODS: { value: Period; label: string }[] = [
   { value: 'week', label: '주' },
@@ -154,6 +155,8 @@ export function StatsPage() {
           </section>
         </>
       )}
+
+      <DietStats from={from} to={todayKey} periodText={PERIOD_TEXT[period]} />
     </div>
   )
 }
