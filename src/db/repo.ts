@@ -171,3 +171,16 @@ export async function createSessionOn(date: string): Promise<Session> {
   await db.sessions.add(s)
   return s
 }
+
+/** 설정의 종목 관리 목록: 숨긴 종목도 포함한다. 검색어가 없으면 자주 쓰는·직접 만든·써 본·숨긴 종목만 */
+export async function manageExercises(q: string): Promise<Exercise[]> {
+  const needle = q.trim().toLowerCase()
+  const rows = await db.exercises
+    .filter(e => {
+      if (!LOGGABLE.includes(e.mode)) return false
+      if (needle) return e.name.toLowerCase().includes(needle) || (e.nameEn ?? '').toLowerCase().includes(needle)
+      return e.featured || e.custom || e.favorite || e.hidden || e.lastUsedAt !== null
+    })
+    .toArray()
+  return rows.sort((a, b) => a.name.localeCompare(b.name, 'ko')).slice(0, 200)
+}

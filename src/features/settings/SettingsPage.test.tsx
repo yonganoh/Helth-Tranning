@@ -1,0 +1,111 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { db } from '@/db/db'
+import { getSettings, listExercises } from '@/db/repo'
+import { CalendarPage } from '@/features/calendar/CalendarPage'
+import { BENCH, renderAt, resetDb } from '@/test/fixtures'
+import { SettingsPage } from './SettingsPage'
+
+beforeEach(resetDb)
+
+test('기본 쉬는 시간을 바꾸면 저장되고 10초 아래로 내려가지 않는다', async () => {
+  renderAt(<SettingsPage />)
+  await userEvent.click(await screen.findByRole('button', { name: '기본 쉬는 시간 늘리기' }))
+  expect(await screen.findByText('100초')).toBeInTheDocument()
+  expect((await getSettings()).restDefaultSec).toBe(100)
+  const minus = screen.getByRole('button', { name: '기본 쉬는 시간 줄이기' })
+  for (let i = 0; i < 12; i++) await userEvent.click(minus)
+  await waitFor(async () => expect((await getSettings()).restDefaultSec).toBe(10))
+})
+
+test('무게 증감 단위 1 / 2.5 / 5 중 고른다', async () => {
+  renderAt(<SettingsPage />)
+  const group = await screen.findByRole('radiogroup', { name: '무게 증감 단위' })
+  expect(within(group).getByRole('radio', { name: '2.5' })).toBeChecked()
+  await userEvent.click(within(group).getByRole('radio', { name: '5' }))
+  await waitFor(async () => expect((await getSettings()).weightStep).toBe(5))
+})
+
+test('소리와 진동을 따로 끈다', async () => {
+  renderAt(<SettingsPage />)
+  await userEvent.click(await screen.findByRole('switch', { name: '끝나면 소리' }))
+  await waitFor(async () => expect((await getSettings()).sound).toBe(false))
+  expect((await getSettings()).vibrate).toBe(true)
+  await userEvent.click(screen.getByRole('switch', { name: '끝나면 진동' }))
+  await waitFor(async () => expect((await getSettings()).vibrate).toBe(false))
+})
+
+test('종목을 추가하면 그 부위 목록에 나온다', async () => {
+  renderAt(<SettingsPage />)
+  await userEvent.type(await screen.findByLabelText('새 종목 이름'), '머신 플라이')
+  await userEvent.selectOptions(screen.getByLabelText('새 종목 부위'), 'chest')
+  await userEvent.selectOptions(screen.getByLabelText('새 종목 기록 방식'), 'weight_reps')
+  await userEvent.click(screen.getByRole('button', { name: '종목 추가' }))
+  await waitFor(async () => expect((await listExercises('chest')).some(e => e.name === '머신 플라이' && e.custom)).toBe(true))
+  expect(screen.getByLabelText('새 종목 이름')).toHaveValue('')
+})
+
+test('이름이 빈 종목은 추가되지 않고 이유를 알려 준다', async () => {
+  renderAt(<SettingsPage />)
+  const before = await db.exercises.count()
+  await userEvent.type(await screen.findByLabelText('새 종목 이름'), '   ')
+  await userEvent.click(screen.getByRole('button', { name: '종목 추가' }))
+  expect(await screen.findByText('종목 이름을 입력하세요.')).toBeInTheDocument()
+  expect(await db.exercises.count()).toBe(before)
+})
+
+test('종목 즐겨찾기와 숨김', async () => {
+  renderAt(<SettingsPage />)
+  await userEvent.click(await screen.findByRole('button', { name: '벤치프레스 즐겨찾기' }))
+  await waitFor(async () => expect((await db.exercises.get(BENCH))?.favorite).toBe(true))
+  await userEvent.click(screen.getByRole('button', { name: '벤치프레스 숨김' }))
+  await waitFor(async () => expect((await db.exercises.get(BENCH))?.hidden).toBe(true))
+  await waitFor(() => expect(screen.getByRole('button', { name: '벤치프레스 숨김' })).toHaveAttribute('aria-pressed', 'true'))
+})
+
+test('종목 이름 수정', async () => {
+  renderAt(<SettingsPage />)
+  await userEvent.click(await screen.findByRole('button', { name: '벤치프레스 이름 수정' }))
+  const input = screen.getByLabelText('벤치프레스 새 이름')
+  await userEvent.clear(input)
+  await userEvent.type(input, '바벨 벤치{Enter}')
+  await waitFor(async () => expect((await db.exercises.get(BENCH))?.name).toBe('바벨 벤치'))
+})
+
+test('관리 목록에서 영어 이름으로 다른 종목을 찾는다', async () => {
+  renderAt(<SettingsPage />)
+  await userEvent.type(await screen.findByRole('searchbox', { name: '관리할 종목 검색' }), 'zottman')
+  expect(await screen.findByRole('button', { name: 'Zottman Curl 숨김' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '벤치프레스 숨김' })).not.toBeInTheDocument()
+})
+
+test('부위 이름과 색을 바꾸면 달력 범례에 반영된다', async () => {
+  const view = renderAt(<SettingsPage />)
+  const name = await screen.findByLabelText('가슴 이름')
+  await userEvent.clear(name)
+  await userEvent.type(name, '흉부')
+  await userEvent.tab()
+  fireEvent.change(screen.getByLabelText('가슴 색'), { target: { value: '#112233' } })
+  await waitFor(async () => expect((await getSettings()).partColors.chest).toBe('#112233'))
+  expect((await getSettings()).partNames.chest).toBe('흉부')
+  view.unmount()
+  renderAt(<CalendarPage />)
+  expect(await screen.findByText('흉부')).toBeInTheDocument()
+})
+
+test('빈 부위 이름은 저장하지 않는다', async () => {
+  renderAt(<SettingsPage />)
+  const name = await screen.findByLabelText('등 이름')
+  await userEvent.clear(name)
+  await userEvent.tab()
+  await waitFor(() => expect(name).toHaveValue('등'))
+  expect((await getSettings()).partNames.back).toBe('등')
+})
+
+test('테마와 한 주 시작 요일', async () => {
+  renderAt(<SettingsPage />)
+  await userEvent.click(within(await screen.findByRole('radiogroup', { name: '테마' })).getByRole('radio', { name: '어둡게' }))
+  await userEvent.click(within(screen.getByRole('radiogroup', { name: '한 주 시작' })).getByRole('radio', { name: '일요일' }))
+  await waitFor(async () => expect((await getSettings()).weekStart).toBe(0))
+  expect((await getSettings()).theme).toBe('dark')
+})

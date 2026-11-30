@@ -1,0 +1,134 @@
+import { Minus, Plus } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
+import { useSettings } from '@/db/hooks'
+import { updateSettings } from '@/db/repo'
+import { STRENGTH_PARTS } from '@/domain/parts'
+import { MIN_REST_SEC } from '@/domain/rest'
+import type { PartId, Settings } from '@/domain/types'
+import { ExerciseManager } from './ExerciseManager'
+import { Segmented } from './Segmented'
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col">
+      <h2 className="mb-1 text-xs font-semibold text-muted-foreground">{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+function Line({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-14 items-center justify-between gap-3 border-b text-sm">
+      <span>{label}</span>
+      {children}
+    </div>
+  )
+}
+
+function PartRow({ part, settings }: { part: PartId; settings: Settings }) {
+  const saved = settings.partNames[part]
+  const [name, setName] = useState(saved)
+  useEffect(() => setName(saved), [saved])
+  return (
+    <div className="flex min-h-14 items-center gap-2 border-b">
+      <input
+        type="color"
+        aria-label={`${saved} 색`}
+        value={settings.partColors[part]}
+        onChange={e => void updateSettings({ partColors: { ...settings.partColors, [part]: e.target.value } })}
+        className="size-11 shrink-0 rounded-lg border bg-transparent p-1"
+      />
+      <Input
+        aria-label={`${saved} 이름`}
+        value={name}
+        onChange={e => setName(e.target.value)}
+        onBlur={() => {
+          const next = name.trim()
+          if (next && next !== saved) void updateSettings({ partNames: { ...settings.partNames, [part]: next } })
+          else setName(saved)
+        }}
+        className="h-11"
+      />
+    </div>
+  )
+}
+
+const stepButton = 'grid size-10 place-items-center rounded-lg bg-muted'
+
+export function SettingsPage() {
+  const settings = useSettings()
+  const setRest = (sec: number) => void updateSettings({ restDefaultSec: Math.max(MIN_REST_SEC, sec) })
+
+  return (
+    <div className="flex flex-col gap-6 p-4">
+      <h1 className="text-xl font-bold">설정</h1>
+
+      <Group title="쉬는 시간">
+        <Line label="기본 쉬는 시간">
+          <span className="flex items-center gap-2">
+            <button type="button" aria-label="기본 쉬는 시간 줄이기" className={stepButton} onClick={() => setRest(settings.restDefaultSec - 10)}>
+              <Minus className="size-4" aria-hidden />
+            </button>
+            <b className="num w-14 text-center">{settings.restDefaultSec}초</b>
+            <button type="button" aria-label="기본 쉬는 시간 늘리기" className={stepButton} onClick={() => setRest(settings.restDefaultSec + 10)}>
+              <Plus className="size-4" aria-hidden />
+            </button>
+          </span>
+        </Line>
+        <p className="pt-2 text-xs text-muted-foreground">종목별 쉬는 시간은 운동 중 화면에서 바꾸면 그 종목에 저장됩니다.</p>
+      </Group>
+
+      <Group title="알람">
+        <Line label="끝나면 소리">
+          <Switch aria-label="끝나면 소리" checked={settings.sound} onCheckedChange={sound => void updateSettings({ sound })} />
+        </Line>
+        <Line label="끝나면 진동">
+          <Switch aria-label="끝나면 진동" checked={settings.vibrate} onCheckedChange={vibrate => void updateSettings({ vibrate })} />
+        </Line>
+      </Group>
+
+      <Group title="무게">
+        <Line label="± 한 번에 바뀌는 무게 (kg)">
+          <Segmented
+            label="무게 증감 단위"
+            value={settings.weightStep}
+            options={[{ value: 1, label: '1' }, { value: 2.5, label: '2.5' }, { value: 5, label: '5' }]}
+            onChange={weightStep => void updateSettings({ weightStep })}
+          />
+        </Line>
+      </Group>
+
+      <Group title="운동 종목">
+        <ExerciseManager settings={settings} />
+      </Group>
+
+      <Group title="부위 이름과 색">
+        {STRENGTH_PARTS.map(p => <PartRow key={p} part={p} settings={settings} />)}
+      </Group>
+
+      <Group title="화면">
+        <Line label="테마">
+          <Segmented
+            label="테마"
+            value={settings.theme}
+            options={[{ value: 'system', label: '기기 설정' }, { value: 'light', label: '밝게' }, { value: 'dark', label: '어둡게' }]}
+            onChange={theme => void updateSettings({ theme })}
+          />
+        </Line>
+        <Line label="한 주 시작">
+          <Segmented
+            label="한 주 시작"
+            value={settings.weekStart}
+            options={[{ value: 1, label: '월요일' }, { value: 0, label: '일요일' }]}
+            onChange={weekStart => void updateSettings({ weekStart })}
+          />
+        </Line>
+      </Group>
+
+      <p className="text-xs text-muted-foreground">스트레칭, 신체 항목, 백업 설정은 다음 단계에서 추가됩니다.</p>
+    </div>
+  )
+}
