@@ -89,7 +89,7 @@ test('같은 날 두 건은 부위를 중복 없이 합치고 시간은 더한�
 
 test('진행 중인 운동은 요약에 넣지 않는다', () => {
   const s = session('2026-11-28', 0, [{ exerciseId: 'bench', memo: '', sets: [set(60, 10, true)] }], false)
-  expect(summarizeDay([s], map)).toEqual({ parts: [], minutes: 0, lines: [] })
+  expect(summarizeDay([s], map)).toEqual({ parts: [], minutes: 0, lines: [], stretchPre: 0, stretchPost: 0 })
 })
 
 test('목록에 없는 종목은 삭제된 종목으로 표시한다', () => {
@@ -178,4 +178,11 @@ test('거리를 비운 유산소는 시간만 보여 준다', () => {
 test('추가 중량을 단 맨몸 운동의 요약', () => {
   const s = session('2026-11-28', 5, [{ exerciseId: 'pullup', memo: '', sets: [set(10, 8, true), set(10, 6, true)] }])
   expect(summarizeDay([s], map2).lines[0].text).toBe('2세트 · 최고 8회 (+10kg)')
+})
+
+test('그날 한 스트레칭 수를 전·후로 센다', () => {
+  const a = { ...session('2026-11-28', 30, [{ exerciseId: 'bench', memo: '', sets: [set(60, 10, true)] }]), stretchPre: ['x', 'y'], stretchPost: ['z'] }
+  const b = { ...session('2026-11-28', 10, [{ exerciseId: 'row', memo: '', sets: [set(50, 10, true)] }]), stretchPost: ['z', 'w'] }
+  const d = summarizeDay([a, b], map)
+  expect([d.stretchPre, d.stretchPost]).toEqual([2, 3])
 })

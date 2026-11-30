@@ -3,7 +3,7 @@ import type { Session } from '@/domain/types'
 import { db } from './db'
 import {
   addExercise, addItem, allExercisesMap, deleteSession, ensureSeeded, finishSession, getActiveSession, getSettings,
-  lastItemFor, lastItemsMap, listExercises, matchExercises, saveSession, searchExercises, sessionsBetween, sessionsOn, startSession, updateExercise,
+  addStretch, allStretches, lastItemFor, lastItemsMap, listExercises, matchExercises, updateStretch, saveSession, searchExercises, sessionsBetween, sessionsOn, startSession, updateExercise,
   updateSettings,
 } from './repo'
 
@@ -238,5 +238,35 @@ describe('유산소와 시간 종목', () => {
   test('유산소를 고르면 빈 한 줄로 시작한다', async () => {
     const s = await addItem((await startSession(T0)).id, 'cardio-treadmill')
     expect(s.items[0].sets).toEqual([{ weight: null, reps: null, sec: 0, km: null, done: false }])
+  })
+})
+
+describe('스트레칭 목록', () => {
+  test('스트레칭 123개가 들어 있다', async () => {
+    const all = await allStretches()
+    expect(all).toHaveLength(123)
+    expect(all.find(s => s.id === 'Arm_Circles')).toMatchObject({ name: '팔 돌리기', part: 'shoulder', when: 'pre', sec: 30, hidden: false })
+  })
+
+  test('이전에 설치된 폰에도 스트레칭이 추가된다', async () => {
+    await db.stretches.clear()
+    await db.kv.delete('seedSignature')
+    await ensureSeeded()
+    expect(await db.stretches.count()).toBe(123)
+  })
+
+  test('시간·전후 구분·이름을 바꾸면 데이터 갱신 뒤에도 남는다', async () => {
+    await updateStretch('Arm_Circles', { sec: 45, when: 'post', name: '팔 크게 돌리기', hidden: true })
+    await db.kv.delete('seedSignature')
+    await ensureSeeded()
+    expect(await db.stretches.get('Arm_Circles')).toMatchObject({ sec: 45, when: 'post', name: '팔 크게 돌리기', hidden: true })
+  })
+
+  test('직접 만든 스트레칭을 추가한다', async () => {
+    const s = await addStretch({ name: '  문틀 가슴 스트레칭 ', part: 'chest', when: 'post' })
+    expect(s).toMatchObject({ name: '문틀 가슴 스트레칭', custom: true, sec: 30 })
+    await db.kv.delete('seedSignature')
+    await ensureSeeded()
+    expect(await db.stretches.get(s.id)).toBeDefined()
   })
 })

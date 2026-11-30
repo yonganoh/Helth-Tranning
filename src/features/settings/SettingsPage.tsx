@@ -11,6 +11,7 @@ import { MIN_REST_SEC } from '@/domain/rest'
 import type { PartId, Settings } from '@/domain/types'
 import { ExerciseManager } from './ExerciseManager'
 import { Segmented } from './Segmented'
+import { StretchManager } from './StretchManager'
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -123,6 +124,10 @@ export function SettingsPage() {
         <ExerciseManager settings={settings} />
       </Group>
 
+      <Group title="스트레칭">
+        <StretchManager settings={settings} />
+      </Group>
+
       <Group title="부위 이름과 색">
         {PART_IDS.map(p => <PartRow key={p} part={p} settings={settings} />)}
       </Group>
@@ -146,7 +151,7 @@ export function SettingsPage() {
         </Line>
       </Group>
 
-      <p className="text-xs text-muted-foreground">스트레칭, 신체 항목, 백업 설정은 다음 단계에서 추가됩니다.</p>
+      <p className="text-xs text-muted-foreground">신체 항목과 백업 설정은 다음 단계에서 추가됩니다.</p>
     </div>
   )
 }

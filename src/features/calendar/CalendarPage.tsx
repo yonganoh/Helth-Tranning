@@ -17,6 +17,7 @@ const MAX_DOTS = 4
 
 interface Dots {
   byDate: Map<string, PartId[]>
+  stretched: Set<string>
   colors: Record<PartId, string>
   todayKey: string
   selected: string
@@ -40,6 +41,7 @@ function DotDay({ day, modifiers: _modifiers, className: _className, children: _
         {parts.slice(0, MAX_DOTS).map(p => (
           <i key={p} data-part={p} className="size-[7px] rounded-full" style={{ background: ctx?.colors[p] }} />
         ))}
+        {ctx?.stretched.has(key) && <i data-stretch className="size-[6px] rotate-45 bg-muted-foreground" />}
       </span>
     </button>
   )
@@ -70,6 +72,10 @@ export function CalendarPage() {
     for (const s of sessions) grouped.set(s.date, [...(grouped.get(s.date) ?? []), s])
     return new Map([...grouped].map(([date, list]) => [date, summarizeDay(list, exercises).parts]))
   }, [sessions, exercises])
+  const stretched = useMemo(
+    () => new Set(sessions.filter(s => s.stretchPre.length + s.stretchPost.length > 0).map(s => s.date)),
+    [sessions],
+  )
 
   const shift = (delta: number) => setMonth(m => new Date(m.getFullYear(), m.getMonth() + delta, 1))
 
@@ -89,7 +95,7 @@ export function CalendarPage() {
         </div>
       </div>
 
-      <DotsContext.Provider value={{ byDate, colors: settings.partColors, todayKey, selected }}>
+      <DotsContext.Provider value={{ byDate, stretched, colors: settings.partColors, todayKey, selected }}>
         <DayPicker
           mode="single"
           required
@@ -121,6 +127,10 @@ export function CalendarPage() {
             {settings.partNames[p]}
           </span>
         ))}
+        <span className="flex items-center gap-1">
+          <i className="size-[6px] rotate-45 bg-muted-foreground" />
+          스트레칭
+        </span>
       </div>
 
       <DaySummaryCard date={selected} todayKey={todayKey} sessions={selectedSessions} exercises={exercises} settings={settings} />

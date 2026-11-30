@@ -1,0 +1,146 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
+import { db } from '@/db/db'
+import { getActiveSession, sessionsOn, updateSettings } from '@/db/repo'
+import * as alarm from '@/lib/alarm'
+import { renderAt, resetDb } from '@/test/fixtures'
+import { StretchList } from './StretchList'
+import { WorkoutPage } from './WorkoutPage'
+
+vi.mock('@/lib/alarm', () => ({ primeAudio: vi.fn(), playBeep: vi.fn(), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
+
+const NOW = new Date(2026, 10, 28, 9, 0).getTime()
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  vi.setSystemTime(NOW)
+  vi.clearAllMocks()
+  sessionStorage.clear()
+  await resetDb()
+})
+afterEach(() => vi.useRealTimers())
+
+const pass = (ms: number) =>
+  act(() => {
+    vi.setSystemTime(Date.now() + ms)
+    vi.advanceTimersByTime(300)
+  })
+
+async function pickSquat() {
+  await userEvent.click(await screen.findByRole('button', { name: /^스쿼트 Barbell Squat/ }))
+  await screen.findByRole('heading', { name: '스쿼트' })
+}
+
+describe('준비 스트레칭', () => {
+  test('부위를 고르면 그 부위 준비 스트레칭이 4개까지 먼저 나온다', async () => {
+    renderAt(<WorkoutPage />, '/workout')
+    await userEvent.click(await screen.findByRole('button', { name: /^하체/ }))
+    expect(await screen.findByRole('heading', { name: '하체 준비 스트레칭' })).toBeInTheDocument()
+    const checks = screen.getAllByRole('button', { name: / 완료$/ })
+    expect(checks.length).toBeGreaterThanOrEqual(2)
+    expect(checks.length).toBeLessThanOrEqual(4)
+  })
+
+  test('체크한 동작은 종목을 고른 뒤 그날 운동에 남는다', async () => {
+    renderAt(<WorkoutPage />, '/workout')
+    await userEvent.click(await screen.findByRole('button', { name: /^하체/ }))
+    await userEvent.click((await screen.findAllByRole('button', { name: / 완료$/ }))[0])
+    await userEvent.click(screen.getByRole('button', { name: '종목 고르기' }))
+    await pickSquat()
+    await waitFor(async () => expect((await getActiveSession())?.stretchPre).toHaveLength(1))
+  })
+
+  test('건너뛰면 바로 종목 목록이 나오고 아무것도 남지 않는다', async () => {
+    renderAt(<WorkoutPage />, '/workout')
+    await userEvent.click(await screen.findByRole('button', { name: /^하체/ }))
+    await userEvent.click(await screen.findByRole('button', { name: '건너뛰기' }))
+    await pickSquat()
+    expect((await getActiveSession())?.stretchPre).toEqual([])
+  })
+
+  test('같은 부위를 다시 고르면 다시 묻지 않는다', async () => {
+    renderAt(<WorkoutPage />, '/workout')
+    await userEvent.click(await screen.findByRole('button', { name: /^하체/ }))
+    await userEvent.click(await screen.findByRole('button', { name: '건너뛰기' }))
+    await pickSquat()
+    await userEvent.click(screen.getByRole('button', { name: '다음 종목' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^하체/ }))
+    expect(await screen.findByRole('searchbox', { name: '종목 검색' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '하체 준비 스트레칭' })).not.toBeInTheDocument()
+  })
+
+  test('지난 날짜 기록을 추가할 때는 묻지 않는다', async () => {
+    renderAt(<WorkoutPage />, '/workout?date=2026-11-20')
+    await userEvent.click(await screen.findByRole('button', { name: /^하체/ }))
+    expect(await screen.findByRole('searchbox', { name: '종목 검색' })).toBeInTheDocument()
+  })
+})
+
+describe('마무리 스트레칭', () => {
+  test('끝낼 때 그날 한 부위의 스트레칭이 나오고 체크한 것이 저장된다', async () => {
+    renderAt(<WorkoutPage />, '/workout')
+    await userEvent.click(await screen.findByRole('button', { name: /^하체/ }))
+    await userEvent.click(await screen.findByRole('button', { name: '건너뛰기' }))
+    await pickSquat()
+    await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
+    await userEvent.click(screen.getByRole('button', { name: '운동 끝내기' }))
+    const section = await screen.findByRole('region', { name: '마무리 스트레칭' })
+    const checks = within(section).getAllByRole('button', { name: / 완료$/ })
+    expect(checks.length).toBeGreaterThanOrEqual(2)
+    expect(checks.length).toBeLessThanOrEqual(3)
+    await userEvent.click(checks[0])
+    await userEvent.click(checks[1])
+    await userEvent.click(screen.getByRole('button', { name: '저장하고 달력 보기' }))
+    await waitFor(async () => expect((await sessionsOn('2026-11-28'))[0]?.stretchPost).toHaveLength(2))
+  })
+})
+
+describe('스트레칭 타이머', () => {
+  function Harness() {
+    const [checked, setChecked] = useState<string[]>([])
+    const stretches = [
+      { id: 'Arm_Circles', name: '팔 돌리기', nameEn: 'Arm Circles', part: 'shoulder' as const, when: 'pre' as const, sec: 30, images: ['Arm_Circles/0.jpg'], order: 1, custom: false, hidden: false, seedName: null },
+    ]
+    return <StretchList stretches={stretches} checked={checked} onToggle={id => setChecked(c => (c.includes(id) ? c.filter(x => x !== id) : [...c, id]))} />
+  }
+
+  test('동작을 누르면 사진과 30초 타이머가 뜨고, 끝나면 알리고 체크된다', async () => {
+    render(<Harness />)
+    await userEvent.click(screen.getByRole('button', { name: /^팔 돌리기 30초/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('img', { name: '팔 돌리기 자세 1' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('timer')).toHaveTextContent('0:30')
+    await userEvent.click(within(dialog).getByRole('button', { name: '시작' }))
+    await pass(10_000)
+    expect(within(dialog).getByRole('timer')).toHaveTextContent('0:20')
+    await pass(20_000)
+    expect(alarm.playBeep).toHaveBeenCalledTimes(1)
+    expect(alarm.vibrate).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.getByRole('button', { name: '팔 돌리기 완료', hidden: true })).toHaveAttribute('aria-pressed', 'true'))
+  })
+
+  test('소리를 끈 설정이면 소리 없이 진동만 한다', async () => {
+    await updateSettings({ sound: false })
+    render(<Harness />)
+    await userEvent.click(screen.getByRole('button', { name: /^팔 돌리기 30초/ }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '시작' }))
+    await pass(30_000)
+    expect(alarm.playBeep).not.toHaveBeenCalled()
+    expect(alarm.vibrate).toHaveBeenCalledTimes(1)
+  })
+
+  test('시간을 바꾸면 그 동작에 저장된다', async () => {
+    render(<Harness />)
+    await userEvent.click(screen.getByRole('button', { name: /^팔 돌리기 30초/ }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '시간 늘리기' }))
+    await waitFor(async () => expect((await db.stretches.get('Arm_Circles'))?.sec).toBe(40))
+  })
+
+  test('체크만 눌러도 완료 표시가 된다', async () => {
+    render(<Harness />)
+    const check = screen.getByRole('button', { name: '팔 돌리기 완료' })
+    await userEvent.click(check)
+    expect(check).toHaveAttribute('aria-pressed', 'true')
+  })
+})

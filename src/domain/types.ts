@@ -64,8 +64,31 @@ export interface Settings {
   partColors: Record<PartId, string>
 }
 
+export type StretchWhen = 'pre' | 'post'
+
+export interface Stretch {
+  id: string
+  name: string
+  nameEn: string | null
+  /** 어느 부위를 한 날 보여 줄지 */
+  part: PartId
+  /** 운동 전 준비용인지, 운동 후 마무리용인지 */
+  when: StretchWhen
+  /** 타이머 기본 시간(초) */
+  sec: number
+  images: string[]
+  /** 흔한 동작이 먼저 나오게 하는 순서 (작을수록 먼저) */
+  order: number
+  custom: boolean
+  hidden: boolean
+  seedName: string | null
+}
+
 export interface DaySummary {
   parts: PartId[]
   minutes: number
+  /** 그날 한 스트레칭 수 (운동 전, 운동 후) */
+  stretchPre: number
+  stretchPost: number
   lines: { exerciseId: string; name: string; text: string }[]
 }

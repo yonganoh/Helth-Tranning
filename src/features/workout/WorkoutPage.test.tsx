@@ -20,8 +20,9 @@ afterEach(() => vi.useRealTimers())
 
 const where = () => screen.getByTestId('location').textContent
 
-async function pickBench() {
+async function pickBench({ preStretch = true } = {}) {
   await userEvent.click(await screen.findByRole('button', { name: /^가슴/ }))
+  if (preStretch) await userEvent.click(await screen.findByRole('button', { name: '건너뛰기' }))
   await userEvent.click(await screen.findByRole('button', { name: /^벤치프레스 Barbell Bench Press - Medium/ }))
   await screen.findByRole('heading', { name: '벤치프레스' })
 }
@@ -96,7 +97,7 @@ test('어제 운동을 버릴 수도 있다', async () => {
 
 test('지난 날짜에 기록을 추가하면 그 날짜에 저장되고 휴식은 뜨지 않는다', async () => {
   renderAt(<WorkoutPage />, '/workout?date=2026-11-20')
-  await pickBench()
+  await pickBench({ preStretch: false })
   await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
   expect(screen.queryByText('휴식 중')).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: '운동 끝내기' }))

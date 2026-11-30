@@ -107,8 +107,12 @@ export function summarizeDay(sessions: Session[], exercises: Map<string, Exercis
   const parts: PartId[] = []
   const lines: DaySummary['lines'] = []
   let minutes = 0
+  let stretchPre = 0
+  let stretchPost = 0
   for (const s of sessions) {
     if (s.endedAt === null) continue
+    stretchPre += s.stretchPre.length
+    stretchPost += s.stretchPost.length
     minutes += Math.max(0, Math.round((s.endedAt - s.startedAt) / 60000))
     for (const it of completedItems(s)) {
       const ex = exercises.get(it.exerciseId)
@@ -116,7 +120,7 @@ export function summarizeDay(sessions: Session[], exercises: Map<string, Exercis
       lines.push({ exerciseId: it.exerciseId, name: ex?.name ?? '삭제된 종목', text: lineText(ex, it.sets) })
     }
   }
-  return { parts, minutes, lines }
+  return { parts, minutes, lines, stretchPre, stretchPost }
 }
 
 /** 부위별로 마지막으로 한 날이 며칠 전인지. 한 적 없으면 null */

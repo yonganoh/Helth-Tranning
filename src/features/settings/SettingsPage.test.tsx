@@ -133,3 +133,41 @@ test('시간으로 기록하는 종목과 유산소 종목을 추가할 수 있�
   await userEvent.click(screen.getByRole('button', { name: '종목 추가' }))
   await waitFor(async () => expect((await listExercises('cardio')).some(e => e.name === '로잉머신' && e.mode === 'time_distance')).toBe(true))
 })
+
+describe('스트레칭 설정', () => {
+  async function openShoulder() {
+    renderAt(<SettingsPage />)
+    await userEvent.selectOptions(await screen.findByLabelText('스트레칭 부위'), 'shoulder')
+  }
+
+  test('운동 전·후 구분을 바꾼다', async () => {
+    await openShoulder()
+    const group = await screen.findByRole('radiogroup', { name: '팔 돌리기 언제' })
+    expect(within(group).getByRole('radio', { name: '전' })).toBeChecked()
+    await userEvent.click(within(group).getByRole('radio', { name: '후' }))
+    await waitFor(async () => expect((await db.stretches.get('Arm_Circles'))?.when).toBe('post'))
+  })
+
+  test('동작별 시간을 바꾸고 숨길 수 있다', async () => {
+    await openShoulder()
+    await userEvent.click(await screen.findByRole('button', { name: '팔 돌리기 시간 늘리기' }))
+    await waitFor(async () => expect((await db.stretches.get('Arm_Circles'))?.sec).toBe(40))
+    await userEvent.click(screen.getByRole('button', { name: '팔 돌리기 숨김' }))
+    await waitFor(async () => expect((await db.stretches.get('Arm_Circles'))?.hidden).toBe(true))
+  })
+
+  test('스트레칭을 직접 추가한다', async () => {
+    await openShoulder()
+    await userEvent.type(screen.getByLabelText('새 스트레칭 이름'), '문틀 어깨 스트레칭')
+    await userEvent.click(screen.getByRole('button', { name: '스트레칭 추가' }))
+    await waitFor(async () =>
+      expect(await db.stretches.filter(s => s.name === '문틀 어깨 스트레칭').first()).toMatchObject({ part: 'shoulder', when: 'post', custom: true }))
+  })
+
+  test('이름이 빈 스트레칭은 추가되지 않는다', async () => {
+    await openShoulder()
+    await userEvent.click(screen.getByRole('button', { name: '스트레칭 추가' }))
+    expect(await screen.findByText('스트레칭 이름을 입력하세요.')).toBeInTheDocument()
+    expect(await db.stretches.count()).toBe(123)
+  })
+})

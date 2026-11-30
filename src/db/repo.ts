@@ -1,8 +1,9 @@
 import seed from '@/data/exercises.json'
+import stretchSeed from '@/data/stretches.json'
 import { dateKey } from '@/domain/date'
 import { DEFAULT_SETTINGS } from '@/domain/parts'
 import { completedItems, initialSets } from '@/domain/session'
-import type { Exercise, PartId, RecordMode, Session, SessionItem, Settings } from '@/domain/types'
+import type { Exercise, PartId, RecordMode, Session, SessionItem, Settings, Stretch, StretchWhen } from '@/domain/types'
 import { db } from './db'
 
 const LOGGABLE: RecordMode[] = ['weight_reps', 'reps', 'time', 'time_distance']
@@ -24,14 +25,18 @@ const CARDIO: SeedRow[] = [
 
 const SEED = [...(seed as SeedRow[]), ...CARDIO]
 
-/** 종목 데이터가 바뀌었는지 가리는 값 */
+type StretchSeedRow = Pick<Stretch, 'id' | 'name' | 'nameEn' | 'part' | 'when' | 'sec' | 'images' | 'order'>
+const STRETCH_SEED = stretchSeed as StretchSeedRow[]
+
+/** 종목·스트레칭 데이터가 바뀌었는지 가리는 값 */
 function seedSignature(): string {
   let h = 5381
-  for (const e of SEED) {
-    const text = `${e.id}|${e.name}|${e.part}|${e.mode}|${e.featured}|${e.primaryMuscles.length}|${e.images.length}`
+  const add = (text: string) => {
     for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0
   }
-  return `${SEED.length}:${h}`
+  for (const e of SEED) add(`${e.id}|${e.name}|${e.part}|${e.mode}|${e.featured}|${e.primaryMuscles.length}|${e.images.length}`)
+  for (const s of STRETCH_SEED) add(`${s.id}|${s.name}|${s.part}|${s.when}|${s.sec}|${s.order}`)
+  return `${SEED.length}:${STRETCH_SEED.length}:${h}`
 }
 
 /**
@@ -40,9 +45,15 @@ function seedSignature(): string {
  */
 export async function ensureSeeded(): Promise<void> {
   const signature = seedSignature()
-  if ((await db.kv.get('seedSignature'))?.value === signature && (await db.exercises.count()) > 0) return
+  if (
+    (await db.kv.get('seedSignature'))?.value === signature &&
+    (await db.exercises.count()) > 0 &&
+    (await db.stretches.count()) > 0
+  ) {
+    return
+  }
 
-  await db.transaction('rw', db.exercises, db.kv, async () => {
+  await db.transaction('rw', db.exercises, db.stretches, db.kv, async () => {
     const existing = new Map((await db.exercises.toArray()).map(e => [e.id, e]))
     const rows: Exercise[] = SEED.map(e => {
       const old = existing.get(e.id)
@@ -62,6 +73,17 @@ export async function ensureSeeded(): Promise<void> {
       })
     }
     await db.exercises.bulkPut(rows)
+
+    // 스트레칭: 새 동작은 넣고, 있던 동작은 사용자가 바꾼 것(이름·시간·전후·숨김)을 그대로 둔다
+    const had = new Map((await db.stretches.toArray()).map(s => [s.id, s]))
+    await db.stretches.bulkPut(
+      STRETCH_SEED.map(s => {
+        const old = had.get(s.id)
+        if (!old) return { ...s, custom: false, hidden: false, seedName: s.name }
+        const renamedByUser = old.name !== (old.seedName ?? old.name) && old.name !== s.name
+        return { ...old, nameEn: s.nameEn, images: s.images, order: s.order, name: renamedByUser ? old.name : s.name, seedName: s.name }
+      }),
+    )
     await db.kv.put({ key: 'seedSignature', value: signature })
   })
 }
@@ -250,4 +272,21 @@ export async function updateSession(id: string, change: (s: Session) => Session)
     const s = await db.sessions.get(id)
     if (s) await db.sessions.put(change(s))
   })
+}
+
+export async function allStretches(): Promise<Stretch[]> {
+  return (await db.stretches.toArray()).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+}
+
+export async function updateStretch(id: string, patch: Partial<Stretch>): Promise<void> {
+  await db.stretches.update(id, patch)
+}
+
+export async function addStretch(input: { name: string; part: PartId; when: StretchWhen }): Promise<Stretch> {
+  const s: Stretch = {
+    id: `custom-${crypto.randomUUID()}`, name: input.name.trim(), nameEn: null, part: input.part, when: input.when,
+    sec: 30, images: [], order: 0, custom: true, hidden: false, seedName: null,
+  }
+  await db.stretches.add(s)
+  return s
 }

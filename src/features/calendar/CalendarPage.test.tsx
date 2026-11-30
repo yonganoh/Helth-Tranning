@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { db } from '@/db/db'
 import { startSession, sessionsOn, updateExercise } from '@/db/repo'
 import { CRUNCH, renderAt, resetDb, ROW, seedFinished, SQUAT } from '@/test/fixtures'
 import { CalendarPage } from './CalendarPage'
@@ -77,4 +78,15 @@ test('지난 날짜에 기록을 추가하는 링크가 그 날짜를 가리킨�
   renderAt(<CalendarPage />)
   await userEvent.click(await screen.findByRole('button', { name: '11월 20일' }))
   expect(await screen.findByRole('link', { name: '이 날 기록 추가' })).toHaveAttribute('href', '/workout?date=2026-11-20')
+})
+
+test('스트레칭을 한 날은 ◆ 표시가 붙고 요약에 전·후 개수가 나온다', async () => {
+  const [s] = await sessionsOn('2026-11-27')
+  await db.sessions.update(s.id, { stretchPre: ['a'], stretchPost: ['b', 'c'] })
+  renderAt(<CalendarPage />)
+  const day = await screen.findByRole('button', { name: '11월 27일' })
+  await waitFor(() => expect(day.querySelector('[data-stretch]')).not.toBeNull())
+  expect(screen.getByRole('button', { name: '11월 25일' }).querySelector('[data-stretch]')).toBeNull()
+  await userEvent.click(day)
+  expect(await screen.findByText('스트레칭 전 1개 · 후 2개')).toBeInTheDocument()
 })

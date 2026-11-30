@@ -41,6 +41,11 @@ export function DaySummaryCard({ date, todayKey, sessions, exercises, settings }
             ))}
             {day.minutes > 0 && <span className="num ml-auto text-xs text-muted-foreground">{day.minutes}분</span>}
           </div>
+          {day.stretchPre + day.stretchPost > 0 && (
+            <p className="text-sm text-muted-foreground">
+              스트레칭 전 {day.stretchPre}개 · 후 {day.stretchPost}개
+            </p>
+          )}
           {sessions.map(s => {
             const one = summarizeDay([s], exercises)
             return (
