@@ -1,0 +1,144 @@
+import seed from '@/data/exercises.json'
+import { dateKey } from '@/domain/date'
+import { DEFAULT_SETTINGS } from '@/domain/parts'
+import { completedItems, initialSets } from '@/domain/session'
+import type { Exercise, PartId, RecordMode, Session, SessionItem, Settings } from '@/domain/types'
+import { db } from './db'
+
+/** 1단계 화면이 기록할 수 있는 방식. 시간·거리 방식은 2단계에서 연다 */
+const LOGGABLE: RecordMode[] = ['weight_reps', 'reps']
+
+type SeedRow = Pick<Exercise, 'id' | 'name' | 'nameEn' | 'part' | 'mode' | 'featured'>
+
+export async function ensureSeeded(): Promise<void> {
+  if ((await db.exercises.count()) > 0) return
+  const rows = (seed as SeedRow[]).map<Exercise>(e => ({
+    ...e, restSec: null, favorite: false, hidden: false, custom: false, lastUsedAt: null,
+  }))
+  await db.exercises.bulkPut(rows)
+}
+
+function byUse(a: Exercise, b: Exercise): number {
+  if (a.favorite !== b.favorite) return a.favorite ? -1 : 1
+  if ((a.lastUsedAt ?? 0) !== (b.lastUsedAt ?? 0)) return (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0)
+  if (a.featured !== b.featured) return a.featured ? -1 : 1
+  return a.name.localeCompare(b.name, 'ko')
+}
+
+const visible = (e: Exercise) => !e.hidden && LOGGABLE.includes(e.mode)
+
+export async function listExercises(part: PartId): Promise<Exercise[]> {
+  const rows = await db.exercises.where('part').equals(part).toArray()
+  return rows.filter(visible).sort(byUse)
+}
+
+export async function searchExercises(q: string): Promise<Exercise[]> {
+  const needle = q.trim().toLowerCase()
+  if (!needle) return []
+  const rows = await db.exercises
+    .filter(e => visible(e) && (e.name.toLowerCase().includes(needle) || (e.nameEn ?? '').toLowerCase().includes(needle)))
+    .toArray()
+  return rows.sort(byUse).slice(0, 50)
+}
+
+export async function allExercisesMap(): Promise<Map<string, Exercise>> {
+  return new Map((await db.exercises.toArray()).map(e => [e.id, e]))
+}
+
+export async function addExercise(input: { name: string; part: PartId; mode: RecordMode }): Promise<Exercise> {
+  const ex: Exercise = {
+    id: `custom-${crypto.randomUUID()}`,
+    name: input.name.trim(), nameEn: null, part: input.part, mode: input.mode,
+    restSec: null, featured: true, favorite: false, hidden: false, custom: true, lastUsedAt: null,
+  }
+  await db.exercises.add(ex)
+  return ex
+}
+
+export async function updateExercise(id: string, patch: Partial<Exercise>): Promise<void> {
+  await db.exercises.update(id, patch)
+}
+
+export async function getActiveSession(): Promise<Session | undefined> {
+  return db.sessions.filter(s => s.endedAt === null).first()
+}
+
+export async function getSession(id: string): Promise<Session | undefined> {
+  return db.sessions.get(id)
+}
+
+export async function startSession(now: number): Promise<Session> {
+  const active = await getActiveSession()
+  if (active) return active
+  const s: Session = {
+    id: crypto.randomUUID(), date: dateKey(now), startedAt: now, endedAt: null,
+    items: [], memo: '', stretchPre: [], stretchPost: [],
+  }
+  await db.sessions.add(s)
+  return s
+}
+
+export async function addItem(sessionId: string, exerciseId: string): Promise<Session> {
+  const [s, ex] = await Promise.all([db.sessions.get(sessionId), db.exercises.get(exerciseId)])
+  if (!s || !ex) throw new Error('운동 또는 종목을 찾을 수 없습니다')
+  s.items.push({ exerciseId, sets: initialSets(ex, await lastItemFor(exerciseId)), memo: '' })
+  await db.sessions.put(s)
+  await db.exercises.update(exerciseId, { lastUsedAt: Date.now() })
+  return s
+}
+
+export async function saveSession(s: Session): Promise<void> {
+  await db.sessions.put(s)
+}
+
+export async function finishSession(id: string, now: number): Promise<'saved' | 'discarded'> {
+  const s = await db.sessions.get(id)
+  if (!s) return 'discarded'
+  const items = completedItems(s)
+  if (items.length === 0) {
+    await db.sessions.delete(id)
+    return 'discarded'
+  }
+  await db.sessions.put({ ...s, items, endedAt: s.endedAt ?? now })
+  return 'saved'
+}
+
+export async function deleteSession(id: string): Promise<void> {
+  await db.sessions.delete(id)
+}
+
+export async function sessionsOn(date: string): Promise<Session[]> {
+  const rows = await db.sessions.where('date').equals(date).sortBy('startedAt')
+  return rows.filter(s => s.endedAt !== null)
+}
+
+export async function sessionsBetween(fromKey: string, toKey: string): Promise<Session[]> {
+  const rows = await db.sessions.where('date').between(fromKey, toKey, true, true).sortBy('startedAt')
+  return rows.filter(s => s.endedAt !== null)
+}
+
+export async function lastItemFor(exerciseId: string): Promise<SessionItem | undefined> {
+  const rows = await db.sessions.orderBy('startedAt').reverse().toArray()
+  for (const s of rows) {
+    if (s.endedAt === null) continue
+    const hit = completedItems(s).find(it => it.exerciseId === exerciseId)
+    if (hit) return hit
+  }
+  return undefined
+}
+
+export async function getSettings(): Promise<Settings> {
+  const row = await db.kv.get('settings')
+  const saved = (row?.value ?? {}) as Partial<Settings>
+  return {
+    ...DEFAULT_SETTINGS, ...saved,
+    partNames: { ...DEFAULT_SETTINGS.partNames, ...saved.partNames },
+    partColors: { ...DEFAULT_SETTINGS.partColors, ...saved.partColors },
+  }
+}
+
+export async function updateSettings(patch: Partial<Settings>): Promise<Settings> {
+  const next = { ...(await getSettings()), ...patch }
+  await db.kv.put({ key: 'settings', value: next })
+  return next
+}

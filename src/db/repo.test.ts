@@ -1,0 +1,144 @@
+import { dateKey } from '@/domain/date'
+import type { Session } from '@/domain/types'
+import { db } from './db'
+import {
+  addExercise, addItem, allExercisesMap, deleteSession, ensureSeeded, finishSession, getActiveSession, getSettings,
+  lastItemFor, listExercises, saveSession, searchExercises, sessionsBetween, sessionsOn, startSession, updateExercise,
+  updateSettings,
+} from './repo'
+
+const BENCH = 'Barbell_Bench_Press_-_Medium_Grip'
+const SQUAT = 'Barbell_Squat'
+const T0 = new Date(2026, 10, 28, 10, 0).getTime()
+
+beforeEach(async () => {
+  await db.delete()
+  await db.open()
+  await ensureSeeded()
+})
+
+async function completeSets(s: Session, itemIndex: number, values: [number, number][]): Promise<Session> {
+  s.items[itemIndex].sets = values.map(([weight, reps]) => ({ weight, reps, sec: null, km: null, done: true }))
+  await saveSession(s)
+  return s
+}
+
+test('ensureSeeded를 두 번 불러도 종목이 늘지 않는다', async () => {
+  const before = await db.exercises.count()
+  await ensureSeeded()
+  expect(before).toBeGreaterThan(500)
+  expect(await db.exercises.count()).toBe(before)
+})
+
+test('진행 중인 운동은 다시 열어도 남아 있다', async () => {
+  const s = await startSession(T0)
+  await addItem(s.id, BENCH)
+  expect((await getActiveSession())?.items).toHaveLength(1)
+  expect((await startSession(T0 + 1000)).id).toBe(s.id)
+})
+
+test('자정을 넘겨 끝내도 날짜는 시작한 날이다', async () => {
+  const s = await startSession(new Date(2026, 10, 28, 23, 30).getTime())
+  await completeSets(await addItem(s.id, BENCH), 0, [[60, 10]])
+  expect(await finishSession(s.id, new Date(2026, 10, 29, 0, 20).getTime())).toBe('saved')
+  expect(await sessionsOn('2026-11-28')).toHaveLength(1)
+  expect(await sessionsOn('2026-11-29')).toHaveLength(0)
+  expect(await getActiveSession()).toBeUndefined()
+})
+
+test('완료 세트가 없으면 끝낼 때 버린다', async () => {
+  const s = await startSession(T0)
+  await addItem(s.id, BENCH)
+  expect(await finishSession(s.id, T0 + 60000)).toBe('discarded')
+  expect(await sessionsOn(dateKey(T0))).toHaveLength(0)
+  expect(await db.sessions.count()).toBe(0)
+})
+
+test('끝낼 때 완료하지 않은 세트와 종목은 뺀다', async () => {
+  const s = await startSession(T0)
+  await addItem(s.id, BENCH)
+  const withTwo = await addItem(s.id, SQUAT)
+  withTwo.items[0].sets[0] = { weight: 60, reps: 10, sec: null, km: null, done: true }
+  await saveSession(withTwo)
+  await finishSession(s.id, T0 + 60000)
+  const [saved] = await sessionsOn(dateKey(T0))
+  expect(saved.items).toHaveLength(1)
+  expect(saved.items[0].sets).toHaveLength(1)
+})
+
+test('다음에 같은 종목을 고르면 지난번 값이 깔린다', async () => {
+  const s = await startSession(T0)
+  await completeSets(await addItem(s.id, BENCH), 0, [[60, 10], [60, 10]])
+  await finishSession(s.id, T0 + 60000)
+  expect((await lastItemFor(BENCH))?.sets).toHaveLength(2)
+  const next = await addItem((await startSession(T0 + 86_400_000)).id, BENCH)
+  expect(next.items[0].sets.map(x => [x.weight, x.reps, x.done])).toEqual([[60, 10, false], [60, 10, false]])
+})
+
+test('지난번 값은 가장 최근에 끝낸 운동에서 가져온다', async () => {
+  const a = await startSession(T0)
+  await completeSets(await addItem(a.id, BENCH), 0, [[50, 10]])
+  await finishSession(a.id, T0 + 1000)
+  const b = await startSession(T0 + 86_400_000)
+  await completeSets(await addItem(b.id, BENCH), 0, [[55, 8]])
+  await finishSession(b.id, T0 + 86_401_000)
+  expect((await lastItemFor(BENCH))?.sets[0].weight).toBe(55)
+})
+
+test('숨긴 종목은 목록에 없지만 지도에는 있다', async () => {
+  await updateExercise(BENCH, { hidden: true })
+  expect((await listExercises('chest')).some(e => e.id === BENCH)).toBe(false)
+  expect((await allExercisesMap()).get(BENCH)?.name).toBe('벤치프레스')
+})
+
+test('목록은 자주 쓰는 종목이 먼저, 방금 쓴 종목이 맨 위다', async () => {
+  const before = await listExercises('chest')
+  expect(before[0].featured).toBe(true)
+  const s = await startSession(T0)
+  await addItem(s.id, 'Cable_Crossover')
+  expect((await listExercises('chest'))[0].id).toBe('Cable_Crossover')
+})
+
+test('즐겨찾기는 방금 쓴 종목보다 위다', async () => {
+  const s = await startSession(T0)
+  await addItem(s.id, 'Cable_Crossover')
+  await updateExercise('Dumbbell_Flyes', { favorite: true })
+  expect((await listExercises('chest'))[0].id).toBe('Dumbbell_Flyes')
+})
+
+test('검색은 한글과 영어 이름 모두 찾는다', async () => {
+  expect((await searchExercises('벤치')).some(e => e.id === BENCH)).toBe(true)
+  expect((await searchExercises('bench press')).some(e => e.id === BENCH)).toBe(true)
+  expect(await searchExercises('   ')).toEqual([])
+})
+
+test('직접 추가한 종목은 그 부위 목록에 나온다', async () => {
+  const e = await addExercise({ name: '머신 플라이', part: 'chest', mode: 'weight_reps' })
+  expect(e.custom).toBe(true)
+  expect((await listExercises('chest')).some(x => x.id === e.id)).toBe(true)
+})
+
+test('sessionsBetween은 끝난 운동만 날짜 범위로 준다', async () => {
+  const a = await startSession(T0)
+  await completeSets(await addItem(a.id, BENCH), 0, [[60, 10]])
+  await finishSession(a.id, T0 + 1000)
+  await startSession(T0 + 5000)
+  expect(await sessionsBetween('2026-11-01', '2026-11-30')).toHaveLength(1)
+  expect(await sessionsBetween('2026-12-01', '2026-12-31')).toHaveLength(0)
+})
+
+test('운동을 지울 수 있다', async () => {
+  const a = await startSession(T0)
+  await completeSets(await addItem(a.id, BENCH), 0, [[60, 10]])
+  await finishSession(a.id, T0 + 1000)
+  await deleteSession(a.id)
+  expect(await sessionsOn(dateKey(T0))).toHaveLength(0)
+})
+
+test('설정 기본값과 부분 수정', async () => {
+  expect((await getSettings()).restDefaultSec).toBe(90)
+  const next = await updateSettings({ restDefaultSec: 120 })
+  expect(next.restDefaultSec).toBe(120)
+  expect(next.weightStep).toBe(2.5)
+  expect((await getSettings()).restDefaultSec).toBe(120)
+})
