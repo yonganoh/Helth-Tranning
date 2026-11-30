@@ -1,5 +1,5 @@
 import { Minus, Plus } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useSettings } from '@/db/hooks'
@@ -31,7 +31,11 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 function PartRow({ part, settings }: { part: PartId; settings: Settings }) {
   const saved = settings.partNames[part]
   const [name, setName] = useState(saved)
-  useEffect(() => setName(saved), [saved])
+  const [synced, setSynced] = useState(saved)
+  if (saved !== synced) {
+    setSynced(saved)
+    setName(saved)
+  }
   return (
     <div className="flex min-h-14 items-center gap-2 border-b">
       <input

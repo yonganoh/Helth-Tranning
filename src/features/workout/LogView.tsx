@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { useExercisesMap, useSettings } from '@/db/hooks'
 import { updateExercise, updateSession } from '@/db/repo'
 import { effectiveRest, MIN_REST_SEC } from '@/domain/rest'
-import { clampReps, clampWeight, stepWeight } from '@/domain/session'
+import { clampReps, stepWeight } from '@/domain/session'
 import type { Session, SetEntry } from '@/domain/types'
 import { keepAwake, primeAudio } from '@/lib/alarm'
 import { SetRow } from './SetRow'
@@ -73,9 +73,9 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
             reps={s.reps ?? 1}
             done={s.done}
             onWeightStep={dir => patchSet(i, cur => ({ weight: stepWeight(cur.weight ?? 0, dir, settings.weightStep) }))}
-            onWeightCommit={raw => patchSet(i, () => ({ weight: clampWeight(raw) }))}
+            onWeightCommit={weight => patchSet(i, () => ({ weight }))}
             onRepsStep={dir => patchSet(i, cur => ({ reps: clampReps((cur.reps ?? 1) + dir) }))}
-            onRepsCommit={raw => patchSet(i, () => ({ reps: clampReps(raw) }))}
+            onRepsCommit={reps => patchSet(i, () => ({ reps }))}
             onToggle={() => toggle(i)}
           />
         ))}

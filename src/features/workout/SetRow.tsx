@@ -1,5 +1,6 @@
 import { Check, Minus, Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { clampReps, clampWeight } from '@/domain/session'
 import { cn } from '@/lib/utils'
 
 interface FieldProps {
@@ -9,12 +10,18 @@ interface FieldProps {
   inputMode: 'decimal' | 'numeric'
   dim: boolean
   onStep: (dir: 1 | -1) => void
-  onCommit: (raw: string) => void
+  normalize: (raw: string) => number
+  onCommit: (value: number) => void
 }
 
-function NumberField({ label, unit, value, inputMode, dim, onStep, onCommit }: FieldProps) {
+function NumberField({ label, unit, value, inputMode, dim, onStep, normalize, onCommit }: FieldProps) {
   const [text, setText] = useState(String(value))
-  useEffect(() => setText(String(value)), [value])
+  // 저장된 값이 바뀌었을 때만 칸을 맞춘다. 효과(effect)로 맞추면 막 입력한 글자를 덮어쓸 수 있다
+  const [synced, setSynced] = useState(value)
+  if (value !== synced) {
+    setSynced(value)
+    setText(String(value))
+  }
   return (
     <div className={cn('grid h-12 grid-cols-[36px_1fr_36px] items-center rounded-xl bg-muted', dim && 'opacity-60')}>
       <button type="button" aria-label={`${label} 줄이기`} className="grid h-12 place-items-center text-muted-foreground" onClick={() => onStep(-1)}>
@@ -28,8 +35,9 @@ function NumberField({ label, unit, value, inputMode, dim, onStep, onCommit }: F
           onChange={e => setText(e.target.value)}
           onFocus={e => e.target.select()}
           onBlur={() => {
-            onCommit(text)
-            setText(String(value))
+            const next = normalize(text)
+            setText(String(next))
+            if (next !== value) onCommit(next)
           }}
           className="num w-full min-w-0 bg-transparent text-center text-base font-bold outline-none"
         />
@@ -48,9 +56,9 @@ interface Props {
   reps: number
   done: boolean
   onWeightStep: (dir: 1 | -1) => void
-  onWeightCommit: (raw: string) => void
+  onWeightCommit: (value: number) => void
   onRepsStep: (dir: 1 | -1) => void
-  onRepsCommit: (raw: string) => void
+  onRepsCommit: (value: number) => void
   onToggle: () => void
 }
 
@@ -60,9 +68,9 @@ export function SetRow(p: Props) {
     <div className={cn('grid items-center gap-2', p.weight === null ? 'grid-cols-[20px_1fr_48px]' : 'grid-cols-[20px_1fr_1fr_48px]')}>
       <span className="num text-center text-sm text-muted-foreground">{n}</span>
       {p.weight !== null && (
-        <NumberField label={`${n}세트 무게`} unit="kg" value={p.weight} inputMode="decimal" dim={p.done} onStep={p.onWeightStep} onCommit={p.onWeightCommit} />
+        <NumberField label={`${n}세트 무게`} unit="kg" value={p.weight} inputMode="decimal" dim={p.done} onStep={p.onWeightStep} normalize={clampWeight} onCommit={p.onWeightCommit} />
       )}
-      <NumberField label={`${n}세트 횟수`} unit="회" value={p.reps} inputMode="numeric" dim={p.done} onStep={p.onRepsStep} onCommit={p.onRepsCommit} />
+      <NumberField label={`${n}세트 횟수`} unit="회" value={p.reps} inputMode="numeric" dim={p.done} onStep={p.onRepsStep} normalize={clampReps} onCommit={p.onRepsCommit} />
       <button
         type="button"
         aria-label={`${n}세트 완료`}
