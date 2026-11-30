@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import Model, { type IExerciseData, type Muscle } from 'react-body-highlighter'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { db } from '@/db/db'
@@ -69,6 +70,13 @@ export function ExerciseInfo({ exerciseId, onClose }: { exerciseId: string | nul
             >
               영상 찾기 (유튜브)
             </a>
+            <Link
+              to={`/stats?ex=${ex.id}`}
+              onClick={onClose}
+              className="flex h-11 items-center justify-center rounded-lg border text-sm font-semibold text-primary"
+            >
+              추세 보기
+            </Link>
             {ex.images.length === 0 && ex.primaryMuscles.length === 0 ? (
               <p className="text-sm text-muted-foreground">이 종목은 자세 사진과 근육 정보가 없습니다.</p>
             ) : (

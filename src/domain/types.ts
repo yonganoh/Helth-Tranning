@@ -94,3 +94,20 @@ export interface DaySummary {
   stretchPost: number
   lines: { exerciseId: string; name: string; text: string }[]
 }
+
+/** 신체 탭의 기록 항목 (몸무게, 골격근량 등) */
+export interface BodyMetric {
+  id: string
+  name: string
+  unit: string
+  order: number
+  hidden: boolean
+}
+
+/** 어느 날의 한 항목 값. 항목마다 하루에 하나다 */
+export interface BodyEntry {
+  id: string
+  metricId: string
+  date: string
+  value: number
+}

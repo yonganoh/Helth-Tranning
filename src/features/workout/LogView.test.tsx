@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { useActiveSession } from '@/db/hooks'
 import { addItem, getActiveSession, startSession, updateSettings } from '@/db/repo'
 import { db } from '@/db/db'
@@ -17,13 +18,13 @@ function Harness({ editing = false, onNext = () => {}, onFinish = () => {} }) {
   const dock = useRestDock()
   if (!session) return null
   return (
-    <>
+    <MemoryRouter>
       {dock.bar}
       <LogView
         session={session} itemIndex={0} editing={editing}
         onRestStart={dock.start} onRestStop={dock.stop} onNext={onNext} onFinish={onFinish}
       />
-    </>
+    </MemoryRouter>
   )
 }
 

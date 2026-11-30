@@ -3,7 +3,7 @@ import type { Session } from '@/domain/types'
 import { db } from './db'
 import {
   addExercise, addItem, allExercisesMap, deleteSession, ensureSeeded, finishSession, getActiveSession, getSettings,
-  addStretch, allStretches, lastItemFor, lastItemsMap, listExercises, matchExercises, updateStretch, saveSession, searchExercises, sessionsBetween, sessionsOn, startSession, updateExercise,
+  addBodyMetric, addStretch, allBodyEntries, allStretches, lastItemFor, listBodyMetrics, setBodyEntry, updateBodyMetric, lastItemsMap, listExercises, matchExercises, updateStretch, saveSession, searchExercises, sessionsBetween, sessionsOn, startSession, updateExercise,
   updateSettings,
 } from './repo'
 
@@ -281,5 +281,36 @@ describe('스트레칭 목록', () => {
     await db.kv.delete('seedSignature')
     await ensureSeeded()
     expect(await db.stretches.get(s.id)).toBeDefined()
+  })
+})
+
+describe('신체 기록', () => {
+  test('몸무게·골격근량·체지방률 항목이 기본으로 있다', async () => {
+    expect((await listBodyMetrics()).map(m => [m.name, m.unit])).toEqual([['몸무게', 'kg'], ['골격근량', 'kg'], ['체지방률', '%']])
+  })
+
+  test('같은 날 같은 항목을 다시 적으면 값이 바뀌고 하나만 남는다', async () => {
+    await setBodyEntry('weight', '2026-11-28', 72.4)
+    await setBodyEntry('weight', '2026-11-28', 72.1)
+    await setBodyEntry('weight', '2026-11-27', 72.6)
+    const rows = (await allBodyEntries()).filter(e => e.metricId === 'weight')
+    expect(rows.map(e => [e.date, e.value])).toEqual([['2026-11-27', 72.6], ['2026-11-28', 72.1]])
+  })
+
+  test('값을 비우면 그날 기록이 지워진다', async () => {
+    await setBodyEntry('weight', '2026-11-28', 72.4)
+    await setBodyEntry('weight', '2026-11-28', null)
+    expect(await allBodyEntries()).toEqual([])
+  })
+
+  test('항목을 추가하고 숨길 수 있고, 데이터 갱신 뒤에도 남는다', async () => {
+    const m = await addBodyMetric({ name: ' 허리둘레 ', unit: 'cm' })
+    expect(m).toMatchObject({ name: '허리둘레', unit: 'cm', hidden: false })
+    await updateBodyMetric('fat', { hidden: true })
+    await db.kv.delete('seedSignature')
+    await ensureSeeded()
+    const all = await listBodyMetrics()
+    expect(all.map(x => x.name)).toEqual(['몸무게', '골격근량', '체지방률', '허리둘레'])
+    expect(all.find(x => x.id === 'fat')?.hidden).toBe(true)
   })
 })

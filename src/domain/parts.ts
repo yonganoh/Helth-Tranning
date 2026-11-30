@@ -14,8 +14,9 @@ export const DEFAULT_SETTINGS: Settings = {
   weekStart: 1,
   partNames: { chest: '가슴', back: '등', shoulder: '어깨', arm: '팔', core: '코어', leg: '하체', cardio: '유산소' },
   partColors: {
-    chest: '#e5484d', back: '#3b82f6', shoulder: '#e89611', arm: '#8b5cf6',
-    core: '#12a594', leg: '#2f9e44', cardio: '#d6409f',
+    // 색맹 구분과 명도 대비를 검사해 통과한 조합이다. 바꿀 때는 다시 검사한다
+    chest: '#e5484d', back: '#3b82f6', shoulder: '#d97706', arm: '#8b5cf6',
+    core: '#0891b2', leg: '#2f9e44', cardio: '#d6409f',
   },
 }
 

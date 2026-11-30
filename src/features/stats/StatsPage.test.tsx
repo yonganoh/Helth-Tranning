@@ -1,0 +1,65 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { BENCH, renderAt, resetDb, seedFinished, SQUAT } from '@/test/fixtures'
+import { db } from '@/db/db'
+import { StatsPage } from './StatsPage'
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 10, 28, 9, 0))
+  await resetDb()
+})
+afterEach(() => vi.useRealTimers())
+
+async function seed() {
+  await seedFinished('2026-11-03', [[BENCH, [[55, 10]]]])
+  await seedFinished('2026-11-10', [[BENCH, [[60, 10], [62.5, 6]]]])
+  await seedFinished('2026-11-24', [[BENCH, [[65, 5]]], [SQUAT, [[80, 8], [80, 8]]]])
+}
+
+test('기록이 없으면 안내를 보여 준다', async () => {
+  renderAt(<StatsPage />, '/stats')
+  expect(await screen.findByText('아직 끝낸 운동이 없습니다. 운동을 기록하면 여기에 통계가 나옵니다.')).toBeInTheDocument()
+})
+
+test('부위별 운동 횟수를 날 수와 세트 수로 보여 준다', async () => {
+  await seed()
+  renderAt(<StatsPage />, '/stats')
+  const region = await screen.findByRole('region', { name: '부위별 운동 횟수' })
+  const rows = await within(region).findAllByRole('listitem')
+  expect(rows.map(r => r.textContent)).toEqual(['가슴3일 · 4세트', '하체1일 · 2세트'])
+})
+
+test('기간을 주로 바꾸면 최근 7일만 센다', async () => {
+  await seed()
+  renderAt(<StatsPage />, '/stats')
+  await userEvent.click(within(await screen.findByRole('radiogroup', { name: '기간' })).getByRole('radio', { name: '주' }))
+  const region = screen.getByRole('region', { name: '부위별 운동 횟수' })
+  await waitFor(() => expect(within(region).getAllByRole('listitem').map(r => r.textContent)).toEqual(['하체1일 · 2세트', '가슴1일 · 1세트']))
+})
+
+test('종목 추세는 가장 최근에 한 종목부터 보여 주고, 표에서 날짜별 값과 최고 기록을 볼 수 있다', async () => {
+  await seed()
+  renderAt(<StatsPage />, '/stats')
+  const region = await screen.findByRole('region', { name: '종목 추세' })
+  const select = await within(region).findByLabelText('종목')
+  await userEvent.selectOptions(select, BENCH)
+  expect(await within(region).findByText('최고 무게 65kg')).toBeInTheDocument()
+  const rows = within(region).getAllByRole('row').map(r => r.textContent)
+  expect(rows).toEqual(['날짜최고 무게', '11월 24일65kg ★', '11월 10일62.5kg ★', '11월 3일55kg'])
+})
+
+test('주소에 종목이 있으면 그 종목 추세를 연다', async () => {
+  await seed()
+  renderAt(<StatsPage />, `/stats?ex=${SQUAT}`)
+  const region = await screen.findByRole('region', { name: '종목 추세' })
+  await waitFor(() => expect(within(region).getByLabelText('종목')).toHaveValue(SQUAT))
+  expect(within(region).getByText('최고 무게 80kg')).toBeInTheDocument()
+})
+
+test('유산소를 한 기간에는 합계를 보여 준다', async () => {
+  const s = await seedFinished('2026-11-27', [['cardio-treadmill', [[null, 0]]]])
+  await db.sessions.update(s.id, { items: [{ exerciseId: 'cardio-treadmill', memo: '', sets: [{ weight: null, reps: null, sec: 1800, km: 5, done: true }] }] })
+  renderAt(<StatsPage />, '/stats')
+  expect(await screen.findByText('유산소 합계 5km · 30:00 (1일)')).toBeInTheDocument()
+})

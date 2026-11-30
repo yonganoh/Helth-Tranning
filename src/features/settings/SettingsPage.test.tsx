@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { db } from '@/db/db'
-import { getSettings, listExercises } from '@/db/repo'
+import { getSettings, listBodyMetrics, listExercises } from '@/db/repo'
 import { CalendarPage } from '@/features/calendar/CalendarPage'
 import { BENCH, renderAt, resetDb } from '@/test/fixtures'
 import { SettingsPage } from './SettingsPage'
@@ -184,5 +184,28 @@ describe('스트레칭 설정', () => {
     await userEvent.click(screen.getByRole('button', { name: '스트레칭 추가' }))
     expect(await screen.findByText('스트레칭 이름을 입력하세요.')).toBeInTheDocument()
     expect(await db.stretches.count()).toBe(123)
+  })
+})
+
+describe('신체 항목 설정', () => {
+  test('항목을 추가한다', async () => {
+    renderAt(<SettingsPage />)
+    await userEvent.type(await screen.findByLabelText('새 신체 항목 이름'), '허리둘레')
+    await userEvent.type(screen.getByLabelText('새 신체 항목 단위'), 'cm')
+    await userEvent.click(screen.getByRole('button', { name: '신체 항목 추가' }))
+    await waitFor(async () => expect((await listBodyMetrics()).map(m => [m.name, m.unit])).toContainEqual(['허리둘레', 'cm']))
+  })
+
+  test('이름이 비면 추가하지 않는다', async () => {
+    renderAt(<SettingsPage />)
+    await userEvent.click(await screen.findByRole('button', { name: '신체 항목 추가' }))
+    expect(await screen.findByText('항목 이름을 입력하세요.')).toBeInTheDocument()
+    expect(await listBodyMetrics()).toHaveLength(3)
+  })
+
+  test('항목을 숨긴다', async () => {
+    renderAt(<SettingsPage />)
+    await userEvent.click(await screen.findByRole('button', { name: '체지방률 숨김' }))
+    await waitFor(async () => expect((await listBodyMetrics()).find(m => m.id === 'fat')?.hidden).toBe(true))
   })
 })

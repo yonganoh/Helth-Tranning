@@ -1,0 +1,122 @@
+import { dateKey, parseDateKey } from './date'
+import { PART_IDS } from './parts'
+import { completedItems } from './session'
+import type { Exercise, PartId, Session } from './types'
+
+export type Period = 'week' | 'month' | 'quarter'
+const PERIOD_DAYS: Record<Period, number> = { week: 7, month: 30, quarter: 90 }
+
+/** 오늘을 포함해 최근 7·30·90일의 첫날 */
+export function periodStart(todayKey: string, period: Period): string {
+  const d = parseDateKey(todayKey)
+  d.setDate(d.getDate() - (PERIOD_DAYS[period] - 1))
+  return dateKey(d.getTime())
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+const inRange = (s: Session, fromKey: string, toKey: string) => s.endedAt !== null && s.date >= fromKey && s.date <= toKey
+
+export interface PartCount {
+  part: PartId
+  days: number
+  sets: number
+}
+
+/** 부위별로 운동한 날 수와 완료한 세트 수. 많이 한 순서 */
+export function partCounts(sessions: Session[], exercises: Map<string, Exercise>, fromKey: string, toKey: string): PartCount[] {
+  const days = new Map<PartId, Set<string>>()
+  const sets = new Map<PartId, number>()
+  for (const s of sessions) {
+    if (!inRange(s, fromKey, toKey)) continue
+    for (const it of completedItems(s)) {
+      const part = exercises.get(it.exerciseId)?.part
+      if (!part) continue
+      days.set(part, (days.get(part) ?? new Set()).add(s.date))
+      sets.set(part, (sets.get(part) ?? 0) + it.sets.length)
+    }
+  }
+  return PART_IDS.filter(p => days.has(p))
+    .map(part => ({ part, days: days.get(part)!.size, sets: sets.get(part) ?? 0 }))
+    .sort((a, b) => b.days - a.days || b.sets - a.sets)
+}
+
+export interface TrendPoint {
+  date: string
+  /** 그래프에 그리는 값: 최고 무게(kg), 최고 횟수, 최고 시간(초), 유산소는 거리(km) 또는 시간(분) */
+  value: number
+  /** 그날이 지금까지의 최고를 넘긴 날인가 */
+  record: boolean
+  /** 유산소: 그날 합계 */
+  sec?: number
+  km?: number
+}
+
+/** 종목의 날짜별 추세. 날짜 오름차순 */
+export function exerciseTrend(sessions: Session[], ex: Exercise): TrendPoint[] {
+  const byDate = new Map<string, { best: number; sec: number; km: number }>()
+  for (const s of sessions) {
+    if (s.endedAt === null) continue
+    for (const it of completedItems(s)) {
+      if (it.exerciseId !== ex.id) continue
+      const cur = byDate.get(s.date) ?? { best: 0, sec: 0, km: 0 }
+      for (const set of it.sets) {
+        const v = ex.mode === 'weight_reps' ? (set.weight ?? 0) : ex.mode === 'reps' ? (set.reps ?? 0) : (set.sec ?? 0)
+        cur.best = Math.max(cur.best, v)
+        cur.sec += set.sec ?? 0
+        cur.km += set.km ?? 0
+      }
+      byDate.set(s.date, cur)
+    }
+  }
+  const dates = [...byDate.keys()].sort()
+  const cardio = ex.mode === 'time_distance'
+  const useKm = cardio && dates.some(d => byDate.get(d)!.km > 0)
+  let top = -Infinity
+  return dates.map((date, i) => {
+    const d = byDate.get(date)!
+    const value = cardio ? (useKm ? round2(d.km) : round2(d.sec / 60)) : d.best
+    const record = i > 0 && value > top
+    top = Math.max(top, value)
+    return cardio ? { date, value, record, sec: d.sec, km: round2(d.km) } : { date, value, record }
+  })
+}
+
+/** 추세 그래프의 값이 무엇인지 */
+export function trendUnit(ex: Exercise, points: TrendPoint[]): { label: string; unit: string } {
+  if (ex.mode === 'weight_reps') return { label: '최고 무게', unit: 'kg' }
+  if (ex.mode === 'reps') return { label: '최고 횟수', unit: '회' }
+  if (ex.mode === 'time') return { label: '최고 시간', unit: '초' }
+  return points.some(p => (p.km ?? 0) > 0) ? { label: '거리', unit: ex.distanceUnit ?? 'km' } : { label: '시간', unit: '분' }
+}
+
+/** 기록이 있는 종목만, 최근에 한 순서로 */
+export function recordedExercises(sessions: Session[], exercises: Map<string, Exercise>): Exercise[] {
+  const last = new Map<string, string>()
+  for (const s of sessions) {
+    if (s.endedAt === null) continue
+    for (const it of completedItems(s)) {
+      if ((last.get(it.exerciseId) ?? '') < s.date) last.set(it.exerciseId, s.date)
+    }
+  }
+  return [...last.entries()]
+    .sort((a, b) => b[1].localeCompare(a[1]))
+    .flatMap(([id]) => exercises.get(id) ?? [])
+}
+
+export function cardioTotals(sessions: Session[], exercises: Map<string, Exercise>, fromKey: string, toKey: string) {
+  let sec = 0
+  let km = 0
+  const days = new Set<string>()
+  for (const s of sessions) {
+    if (!inRange(s, fromKey, toKey)) continue
+    for (const it of completedItems(s)) {
+      if (exercises.get(it.exerciseId)?.part !== 'cardio') continue
+      days.add(s.date)
+      for (const set of it.sets) {
+        sec += set.sec ?? 0
+        km += set.km ?? 0
+      }
+    }
+  }
+  return { sec, km: round2(km), days: days.size }
+}

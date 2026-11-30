@@ -3,7 +3,9 @@ import stretchSeed from '@/data/stretches.json'
 import { dateKey } from '@/domain/date'
 import { DEFAULT_SETTINGS } from '@/domain/parts'
 import { completedItems, initialSets } from '@/domain/session'
-import type { Exercise, PartId, RecordMode, Session, SessionItem, Settings, Stretch, StretchWhen } from '@/domain/types'
+import type {
+  BodyEntry, BodyMetric, Exercise, PartId, RecordMode, Session, SessionItem, Settings, Stretch, StretchWhen,
+} from '@/domain/types'
 import { db } from './db'
 
 const LOGGABLE: RecordMode[] = ['weight_reps', 'reps', 'time', 'time_distance']
@@ -12,6 +14,12 @@ type SeedRow = Pick<
   Exercise,
   'id' | 'name' | 'nameEn' | 'part' | 'mode' | 'featured' | 'primaryMuscles' | 'secondaryMuscles' | 'images'
 >
+
+const DEFAULT_BODY_METRICS: BodyMetric[] = [
+  { id: 'weight', name: '몸무게', unit: 'kg', order: 0, hidden: false },
+  { id: 'muscle', name: '골격근량', unit: 'kg', order: 1, hidden: false },
+  { id: 'fat', name: '체지방률', unit: '%', order: 2, hidden: false },
+]
 
 /** 오픈소스 데이터에 없는 유산소 종목 */
 const CARDIO: SeedRow[] = [
@@ -44,6 +52,12 @@ function seedSignature(): string {
  * 사용자가 바꾼 것(이름, 쉬는 시간, 즐겨찾기, 숨김, 사용 기록)과 직접 만든 종목은 건드리지 않는다.
  */
 export async function ensureSeeded(): Promise<void> {
+  // 신체 항목은 처음 한 번만 기본 3개를 넣는다. 그 뒤로는 사용자가 정한 대로 둔다
+  // (동시에 두 번 불려도 한 번만 들어가도록 묶어서 확인한다)
+  await db.transaction('rw', db.bodyMetrics, async () => {
+    if ((await db.bodyMetrics.count()) === 0) await db.bodyMetrics.bulkAdd(DEFAULT_BODY_METRICS)
+  })
+
   const signature = seedSignature()
   if (
     (await db.kv.get('seedSignature'))?.value === signature &&
@@ -294,4 +308,31 @@ export async function addStretch(input: { name: string; part: PartId; when: Stre
   }
   await db.stretches.add(s)
   return s
+}
+
+export async function listBodyMetrics(): Promise<BodyMetric[]> {
+  return (await db.bodyMetrics.toArray()).sort((a, b) => a.order - b.order)
+}
+
+export async function addBodyMetric(input: { name: string; unit: string }): Promise<BodyMetric> {
+  const order = Math.max(-1, ...(await db.bodyMetrics.toArray()).map(m => m.order)) + 1
+  const m: BodyMetric = { id: `custom-${crypto.randomUUID()}`, name: input.name.trim(), unit: input.unit.trim(), order, hidden: false }
+  await db.bodyMetrics.add(m)
+  return m
+}
+
+export async function updateBodyMetric(id: string, patch: Partial<BodyMetric>): Promise<void> {
+  await db.bodyMetrics.update(id, patch)
+}
+
+/** 날짜 오름차순 */
+export async function allBodyEntries(): Promise<BodyEntry[]> {
+  return db.bodyEntries.orderBy('date').toArray()
+}
+
+/** 그날 그 항목의 값을 적는다(이미 있으면 바꾼다). null이면 지운다 */
+export async function setBodyEntry(metricId: string, date: string, value: number | null): Promise<void> {
+  const id = `${metricId}|${date}`
+  if (value === null) await db.bodyEntries.delete(id)
+  else await db.bodyEntries.put({ id, metricId, date, value })
 }

@@ -1,5 +1,5 @@
 import { Settings as SettingsIcon } from 'lucide-react'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { HashRouter, Link, Route, Routes } from 'react-router-dom'
 import { useSettings } from '@/db/hooks'
 import { ensureSeeded } from '@/db/repo'
@@ -9,14 +9,9 @@ import { WorkoutPage } from '@/features/workout/WorkoutPage'
 import { APP_NAME } from './config'
 import { TabBar } from './TabBar'
 
-function ComingSoon({ title }: { title: string }) {
-  return (
-    <div className="p-4">
-      <h1 className="text-xl font-bold">{title}</h1>
-      <p className="mt-6 text-sm text-muted-foreground">다음 단계에서 추가됩니다</p>
-    </div>
-  )
-}
+// 그래프 부품이 커서, 통계·신체 탭은 열 때 받아 온다 (첫 화면을 가볍게)
+const StatsPage = lazy(() => import('@/features/stats/StatsPage').then(m => ({ default: m.StatsPage })))
+const BodyPage = lazy(() => import('@/features/body/BodyPage').then(m => ({ default: m.BodyPage })))
 
 export default function App() {
   const { theme } = useSettings()
@@ -43,13 +38,15 @@ export default function App() {
           </Link>
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto">
+          <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">불러오는 중…</p>}>
           <Routes>
             <Route path="/" element={<CalendarPage />} />
             <Route path="/workout" element={<WorkoutPage />} />
-            <Route path="/stats" element={<ComingSoon title="통계" />} />
-            <Route path="/body" element={<ComingSoon title="신체" />} />
+            <Route path="/stats" element={<StatsPage />} />
+            <Route path="/body" element={<BodyPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Routes>
+          </Suspense>
         </main>
         <TabBar />
       </div>

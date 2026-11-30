@@ -9,8 +9,10 @@ test('하단 탭 4개와 설정 버튼이 보인다', () => {
   expect(screen.getByRole('link', { name: '설정' })).toBeInTheDocument()
 })
 
-test('통계 탭은 준비 중 안내를 보여 준다', async () => {
+test('통계와 신체 탭이 열린다', async () => {
   render(<App />)
   await userEvent.click(screen.getByRole('link', { name: '통계' }))
-  expect(screen.getByText('다음 단계에서 추가됩니다')).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: '통계' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('link', { name: '신체' }))
+  expect(await screen.findByRole('heading', { name: '신체' })).toBeInTheDocument()
 })
