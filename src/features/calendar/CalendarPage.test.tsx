@@ -108,3 +108,10 @@ test('오래됐으면 며칠 됐는지 알려 준다', async () => {
   renderAt(<CalendarPage />)
   expect(await screen.findByRole('link', { name: /마지막 백업이 40일 전입니다/ })).toBeInTheDocument()
 })
+
+test('드라이브에 올리지 못한 기록이 있으면 달력에서 알려 준다', async () => {
+  await db.kv.put({ key: 'lastBackupAt', value: Date.now() })
+  await db.kv.put({ key: 'drive', value: { clientId: 'abc', connected: true, fileId: 'f', lastAt: 1, pending: true, error: 'x' } })
+  renderAt(<CalendarPage />)
+  expect(await screen.findByRole('link', { name: /구글 드라이브에 올리지 못한 기록이 있습니다/ })).toHaveAttribute('href', '/settings')
+})

@@ -1,11 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { exportBackup, importBackup, lastBackupAt, markBackedUp } from '@/db/backup'
-import { useActiveSession } from '@/db/hooks'
+import { exportBackup, lastBackupAt, markBackedUp } from '@/db/backup'
 import { backupFileName, daysSinceBackup, readBackup, type BackupFile } from '@/domain/backup'
-import { completedItems } from '@/domain/session'
+import { dayLabel, RestoreDialog } from './RestoreDialog'
 
 function saveAsFile(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
@@ -22,15 +20,9 @@ function saveAsFile(name: string, text: string) {
 /** 몇 년 치 기록도 수 MB를 넘지 않는다. 이보다 크면 다른 파일이다 */
 const MAX_FILE_BYTES = 50 * 1024 * 1024
 
-const dayLabel = (ts: number) => {
-  const d = new Date(ts)
-  return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`
-}
-
 export function BackupManager() {
   // undefined: 읽는 중, null: 백업한 적 없음
   const last = useLiveQuery(async () => (await lastBackupAt()) ?? null, [])
-  const active = useActiveSession()
   const [pending, setPending] = useState<BackupFile | null>(null)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -63,19 +55,7 @@ export function BackupManager() {
     if (input.current) input.current.value = ''
   }
 
-  const restore = async () => {
-    if (!pending) return
-    try {
-      await importBackup(pending)
-      setMessage('복원했습니다.')
-    } catch {
-      setError('복원하지 못했습니다. 달력에서 기록을 확인하고, 다른 백업 파일로 다시 해 보세요.')
-    }
-    setPending(null)
-  }
-
   const days = last ? daysSinceBackup(last, Date.now()) : null
-  const workouts = pending ? pending.data.sessions.filter(s => s.endedAt !== null && completedItems(s).length > 0).length : 0
 
   return (
     <div className="flex flex-col gap-3">
@@ -93,28 +73,11 @@ export function BackupManager() {
       {message && <p role="status" className="text-sm text-ok">{message}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
-      <Dialog open={pending !== null} onOpenChange={open => !open && setPending(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>이 백업으로 복원할까요?</DialogTitle>
-            <DialogDescription>
-              지금 이 폰에 있는 기록과 설정이 모두 백업의 것으로 바뀝니다. 되돌릴 수 없으니, 필요하면 먼저 지금 기록을 파일로 백업하세요.
-            </DialogDescription>
-          </DialogHeader>
-          {pending && (
-            <p className="text-sm">
-              백업한 날: {dayLabel(pending.exportedAt)}
-              <br />
-              운동 {workouts}건 · 신체 기록 {pending.data.bodyEntries.length}건
-            </p>
-          )}
-          {active && <p className="text-sm font-semibold text-destructive">지금 진행 중인 운동도 함께 사라집니다.</p>}
-          <DialogFooter>
-            <Button variant="outline" className="h-11" onClick={() => setPending(null)}>취소</Button>
-            <Button variant="destructive" className="h-11" onClick={() => void restore()}>복원</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <RestoreDialog
+        file={pending}
+        onClose={() => setPending(null)}
+        onResult={r => (r.ok ? setMessage(r.message) : setError(r.message))}
+      />
     </div>
   )
 }

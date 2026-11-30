@@ -5,6 +5,7 @@ import { TrendChart } from '@/components/TrendChart'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { requestDriveBackup } from '@/db/driveSync'
 import { allBodyEntries, listBodyMetrics, setBodyEntry } from '@/db/repo'
 import { metricSummary } from '@/domain/body'
 import { dateKey, parseDateKey } from '@/domain/date'
@@ -111,6 +112,7 @@ function EntryDialog({ metrics, entries, onClose }: { metrics: BodyMetric[]; ent
       parsed.push([m.id, value])
     }
     for (const [id, value] of parsed) await setBodyEntry(id, date, value)
+    void requestDriveBackup()
     onClose()
   }
 

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { requestDriveBackup } from '@/db/driveSync'
 import { useActiveSession, useExercisesMap, useSettings, useStretches } from '@/db/hooks'
 import { addItem, createSessionOn, deleteSession, finishSession, getSession, startSession, updateSession } from '@/db/repo'
 import { dateKey, daysBetween, parseDateKey } from '@/domain/date'
@@ -139,7 +140,11 @@ export function WorkoutPage() {
     stopRest()
     if (memo !== null) await updateSession(session.id, latest => ({ ...latest, memo }))
     const result = await finishSession(session.id, Date.now())
-    if (result === 'saved') navigate('/')
+    if (result === 'saved') {
+      // 드라이브에 연결돼 있으면 방금 저장한 기록을 올린다. 버튼을 누른 직후라 구글 확인 창이 막히지 않는다
+      void requestDriveBackup()
+      navigate('/')
+    }
     else setView({ kind: 'discarded' })
   }
 

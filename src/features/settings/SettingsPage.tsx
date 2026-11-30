@@ -11,6 +11,7 @@ import { MIN_REST_SEC } from '@/domain/rest'
 import type { PartId, Settings } from '@/domain/types'
 import { BackupManager } from './BackupManager'
 import { BodyMetricManager } from './BodyMetricManager'
+import { DriveManager } from './DriveManager'
 import { ExerciseManager } from './ExerciseManager'
 import { Segmented } from './Segmented'
 import { StretchManager } from './StretchManager'
@@ -78,6 +79,10 @@ export function SettingsPage() {
 
       <Group title="백업">
         <BackupManager />
+      </Group>
+
+      <Group title="구글 드라이브 자동 백업">
+        <DriveManager />
       </Group>
 
       <Group title="쉬는 시간">
