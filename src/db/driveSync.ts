@@ -202,3 +202,12 @@ export async function loadDriveBackup(deps: DriveDeps = realDrive): Promise<Read
   if (text === null) return { ok: false, reason: '구글 드라이브에 이 앱의 백업이 없습니다.' }
   return readBackup(text)
 }
+
+const STALE_MS = 12 * 3_600_000
+
+/** 식단처럼 자주 바뀌는 기록용: 마지막 드라이브 백업이 12시간 넘었을 때만 올린다 (구글 확인 창이 자주 뜨지 않게) */
+export async function backupIfStale(deps: DriveDeps = realDrive): Promise<Outcome> {
+  const state = await getDriveState()
+  if (!state.connected || (state.lastAt !== null && deps.now() - state.lastAt < STALE_MS)) return 'skipped'
+  return backupToDrive(deps)
+}

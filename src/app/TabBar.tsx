@@ -4,13 +4,14 @@ import { cn } from '@/lib/utils'
 const TABS = [
   { to: '/', label: '달력' },
   { to: '/workout', label: '운동' },
+  { to: '/diet', label: '식단' },
   { to: '/stats', label: '통계' },
   { to: '/body', label: '신체' },
 ]
 
 export function TabBar() {
   return (
-    <nav className="grid grid-cols-4 border-t bg-background pb-[env(safe-area-inset-bottom)]">
+    <nav className="grid grid-cols-5 border-t bg-background pb-[env(safe-area-inset-bottom)]">
       {TABS.map(t => (
         <NavLink
           key={t.to}

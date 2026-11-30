@@ -13,6 +13,7 @@ import { TabBar } from './TabBar'
 
 // 그래프 부품이 커서, 통계·신체 탭은 열 때 받아 온다 (첫 화면을 가볍게)
 const StatsPage = lazy(() => import('@/features/stats/StatsPage').then(m => ({ default: m.StatsPage })))
+const DietPage = lazy(() => import('@/features/diet/DietPage').then(m => ({ default: m.DietPage })))
 const BodyPage = lazy(() => import('@/features/body/BodyPage').then(m => ({ default: m.BodyPage })))
 
 export default function App() {
@@ -51,6 +52,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={<CalendarPage />} />
               <Route path="/workout" element={<WorkoutPage />} />
+              <Route path="/diet" element={<DietPage />} />
               <Route path="/stats" element={<StatsPage />} />
               <Route path="/body" element={<BodyPage />} />
               <Route path="/settings" element={<SettingsPage />} />

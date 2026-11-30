@@ -150,3 +150,46 @@ export interface BodyEntry {
   date: string
   value: number
 }
+
+/** 영양 값. 음식에서는 100g(ml)당, 기록에서는 먹은 양의 값이다. 당류·나트륨은 없는 음식도 있다 */
+export interface Nutrients {
+  kcal: number
+  carb: number
+  prot: number
+  fat: number
+  sugar: number | null
+  sodium: number | null
+}
+
+/** 끼니에 넣은 음식 하나. 고른 순간의 100g(ml)당 값을 함께 둬서, 나중에 음식 정보가 바뀌어도 기록은 그대로다 */
+export interface MealItem {
+  /** 식약처 음식 코드 또는 내 음식 id. 음식을 지웠으면 그대로 두되 찾지 못할 수 있다 */
+  foodId: string
+  name: string
+  unit: 'g' | 'ml'
+  /** 먹은 양 (g 또는 ml) */
+  amount: number
+  per100: Nutrients
+}
+
+/** 한 끼. 개수는 정해져 있지 않고, 시각 순으로 보인다 */
+export interface Meal {
+  id: string
+  date: string
+  /** 먹은 시각: 그날 0시부터 지난 분 */
+  at: number
+  /** 비어 있으면 "1끼 · 10:40"처럼 보인다 */
+  name: string
+  items: MealItem[]
+}
+
+/** 직접 만든 음식. 영양 값은 100g(ml)당으로 바꿔 둔다 */
+export interface MyFood extends Nutrients {
+  id: string
+  name: string
+  unit: 'g' | 'ml'
+  /** 1개·1인분의 양 */
+  serving: number | null
+  /** 재료를 묶어 만든 음식이면 그 재료 */
+  ingredients: MealItem[] | null
+}

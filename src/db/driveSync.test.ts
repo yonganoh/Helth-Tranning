@@ -2,7 +2,7 @@ import { resetDb, seedFinished, BENCH } from '@/test/fixtures'
 import { DriveError } from '@/lib/drive'
 import { lastBackupAt } from './backup'
 import {
-  adoptDriveBackup, backupToDrive, connectDrive, disconnectDrive, getDriveState, isUploadStuck, loadDriveBackup, overwriteDriveBackup,
+  adoptDriveBackup, backupIfStale, backupToDrive, connectDrive, disconnectDrive, getDriveState, isUploadStuck, loadDriveBackup, overwriteDriveBackup,
   requestDriveBackup, saveDriveClientId, type DriveDeps,
 } from './driveSync'
 import { sessionsOn } from './repo'
@@ -212,4 +212,14 @@ test('연결을 끊으면 더 올리지 않지만 폰의 기록과 클라이언�
   expect(await getDriveState()).toMatchObject({ clientId: 'abc', connected: false, pending: false })
   expect(await backupToDrive(deps())).toBe('skipped')
   expect(await sessionsOn('2026-11-20')).toHaveLength(1)
+})
+
+test('식단 저장처럼 자주 하는 일은 마지막 드라이브 백업이 12시간 넘었을 때만 올린다', async () => {
+  await saveDriveClientId('abc')
+  await connectDrive(deps())
+  const before = stored!.text
+  expect(await backupIfStale(deps())).toBe('skipped')
+  expect(stored!.text).toBe(before)
+  const later = { ...deps(), now: () => NOW + 13 * 3_600_000 }
+  expect(await backupIfStale(later)).toBe('done')
 })
