@@ -1,44 +1,58 @@
-import { Check, Minus, Plus } from 'lucide-react'
+import { Check, Minus, Plus, Square, Timer } from 'lucide-react'
 import { useState } from 'react'
-import { clampReps, clampWeight } from '@/domain/session'
+import { clampKm, clampReps, clampSec, clampWeight, formatDuration, parseDuration, stepWeight } from '@/domain/session'
+import type { RecordMode, SetEntry } from '@/domain/types'
 import { cn } from '@/lib/utils'
 
-interface FieldProps {
+interface FieldProps<T> {
   label: string
-  value: number
-  inputMode: 'decimal' | 'numeric'
+  value: T
+  format: (value: T) => string
+  normalize: (raw: string) => T
+  onCommit: (value: T) => void
+  onStep?: (dir: 1 | -1) => void
+  inputMode: 'decimal' | 'numeric' | 'text'
   dim: boolean
-  onStep: (dir: 1 | -1) => void
-  normalize: (raw: string) => number
-  onCommit: (value: number) => void
+  readOnly?: boolean
+  placeholder?: string
 }
 
-function NumberField({ label, value, inputMode, dim, onStep, normalize, onCommit }: FieldProps) {
-  const [text, setText] = useState(String(value))
+function Field<T>({ label, value, format, normalize, onCommit, onStep, inputMode, dim, readOnly, placeholder }: FieldProps<T>) {
+  const shown = format(value)
+  const [text, setText] = useState(shown)
   // 저장된 값이 바뀌었을 때만 칸을 맞춘다. 효과(effect)로 맞추면 막 입력한 글자를 덮어쓸 수 있다
-  const [synced, setSynced] = useState(value)
-  if (value !== synced) {
-    setSynced(value)
-    setText(String(value))
+  const [synced, setSynced] = useState(shown)
+  if (shown !== synced) {
+    setSynced(shown)
+    setText(shown)
+  }
+  const input = (
+    <input
+      aria-label={label}
+      inputMode={inputMode}
+      value={text}
+      readOnly={readOnly}
+      placeholder={placeholder}
+      onChange={e => setText(e.target.value)}
+      onFocus={e => e.target.select()}
+      onBlur={() => {
+        if (readOnly) return
+        const next = normalize(text)
+        setText(format(next))
+        if (format(next) !== shown) onCommit(next)
+      }}
+      className="num w-full min-w-0 bg-transparent p-0 text-center text-base font-bold outline-none placeholder:font-normal placeholder:text-muted-foreground"
+    />
+  )
+  if (!onStep) {
+    return <div className={cn('flex h-12 items-center rounded-xl bg-muted px-2', dim && 'opacity-60')}>{input}</div>
   }
   return (
     <div className={cn('grid h-12 grid-cols-[32px_1fr_32px] items-center rounded-xl bg-muted', dim && 'opacity-60')}>
       <button type="button" aria-label={`${label} 줄이기`} className="grid h-12 place-items-center text-muted-foreground" onClick={() => onStep(-1)}>
         <Minus className="size-4" aria-hidden />
       </button>
-      <input
-        aria-label={label}
-        inputMode={inputMode}
-        value={text}
-        onChange={e => setText(e.target.value)}
-        onFocus={e => e.target.select()}
-        onBlur={() => {
-          const next = normalize(text)
-          setText(String(next))
-          if (next !== value) onCommit(next)
-        }}
-        className="num w-full min-w-0 bg-transparent p-0 text-center text-base font-bold outline-none"
-      />
+      {input}
       <button type="button" aria-label={`${label} 늘리기`} className="grid h-12 place-items-center text-muted-foreground" onClick={() => onStep(1)}>
         <Plus className="size-4" aria-hidden />
       </button>
@@ -47,48 +61,107 @@ function NumberField({ label, value, inputMode, dim, onStep, normalize, onCommit
 }
 
 // 무게 칸은 "102.5"까지, 횟수 칸은 세 자리까지 잘리지 않게 폭을 나눈다
-const COLS_WEIGHT = 'grid-cols-[16px_1.15fr_1fr_48px]'
-const COLS_REPS = 'grid-cols-[16px_1fr_48px]'
+const COLS = {
+  weight: 'grid-cols-[16px_1.15fr_1fr_48px]',
+  reps: 'grid-cols-[16px_1fr_48px]',
+  time: 'grid-cols-[16px_1fr_48px_48px]',
+  cardio: 'grid-cols-[16px_1fr_1fr_48px_48px]',
+}
+
+type Layout = keyof typeof COLS
+
+export function layoutFor(mode: RecordMode, withWeight: boolean): Layout {
+  if (mode === 'time') return 'time'
+  if (mode === 'time_distance') return 'cardio'
+  return mode === 'weight_reps' || withWeight ? 'weight' : 'reps'
+}
 
 /** 세트 줄 위에 한 번만 보이는 칸 이름. 단위는 여기에만 적어 숫자 칸을 넓게 쓴다 */
-export function SetHeader({ withWeight }: { withWeight: boolean }) {
+export function SetHeader({ layout, distanceUnit }: { layout: Layout; distanceUnit: string }) {
+  const names: Record<Layout, string[]> = {
+    weight: ['무게 (kg)', '횟수', '완료'],
+    reps: ['횟수', '완료'],
+    time: ['시간 (초)', '재기', '완료'],
+    cardio: ['시간 (분:초)', `거리 (${distanceUnit})`, '재기', '완료'],
+  }
   return (
-    <div className={cn('grid gap-2 text-center text-[11px] text-muted-foreground', withWeight ? COLS_WEIGHT : COLS_REPS)}>
+    <div className={cn('grid gap-2 text-center text-[11px] text-muted-foreground', COLS[layout])}>
       <span />
-      {withWeight && <span>무게 (kg)</span>}
-      <span>횟수</span>
-      <span>완료</span>
+      {names[layout].map(n => <span key={n}>{n}</span>)}
     </div>
   )
 }
 
 interface Props {
   index: number
-  weight: number | null
-  reps: number
-  done: boolean
-  onWeightStep: (dir: 1 | -1) => void
-  onWeightCommit: (value: number) => void
-  onRepsStep: (dir: 1 | -1) => void
-  onRepsCommit: (value: number) => void
+  layout: Layout
+  set: SetEntry
+  weightStep: number
+  /** 이 줄에서 스톱워치가 돌고 있으면 지금까지 흐른 초 */
+  running: number | null
+  onPatch: (change: (set: SetEntry) => Partial<SetEntry>) => void
   onToggle: () => void
+  onStopwatch: () => void
 }
 
-export function SetRow(p: Props) {
-  const n = p.index + 1
+export function SetRow({ index, layout, set, weightStep, running, onPatch, onToggle, onStopwatch }: Props) {
+  const n = index + 1
+  const name = layout === 'cardio' ? `${n}번` : `${n}세트`
+  const num = String
+  const stopwatch = (
+    <button
+      type="button"
+      aria-label={`${name} 스톱워치 ${running === null ? '시작' : '멈춤'}`}
+      onClick={onStopwatch}
+      className={cn('grid size-12 place-items-center rounded-xl border-2', running !== null && 'border-primary bg-primary text-primary-foreground')}
+    >
+      {running === null ? <Timer className="size-5" aria-hidden /> : <Square className="size-4" fill="currentColor" aria-hidden />}
+    </button>
+  )
   return (
-    <div className={cn('grid items-center gap-2', p.weight === null ? COLS_REPS : COLS_WEIGHT)}>
+    <div className={cn('grid items-center gap-2', COLS[layout])}>
       <span className="num text-center text-sm text-muted-foreground">{n}</span>
-      {p.weight !== null && (
-        <NumberField label={`${n}세트 무게`} value={p.weight} inputMode="decimal" dim={p.done} onStep={p.onWeightStep} normalize={clampWeight} onCommit={p.onWeightCommit} />
+      {layout === 'weight' && (
+        <Field
+          label={`${name} 무게`} value={set.weight ?? 0} format={num} normalize={clampWeight} inputMode="decimal" dim={set.done}
+          onStep={dir => onPatch(cur => ({ weight: stepWeight(cur.weight ?? 0, dir, weightStep) }))}
+          onCommit={weight => onPatch(() => ({ weight }))}
+        />
       )}
-      <NumberField label={`${n}세트 횟수`} value={p.reps} inputMode="numeric" dim={p.done} onStep={p.onRepsStep} normalize={clampReps} onCommit={p.onRepsCommit} />
+      {(layout === 'weight' || layout === 'reps') && (
+        <Field
+          label={`${name} 횟수`} value={set.reps ?? 1} format={num} normalize={clampReps} inputMode="numeric" dim={set.done}
+          onStep={dir => onPatch(cur => ({ reps: clampReps((cur.reps ?? 1) + dir) }))}
+          onCommit={reps => onPatch(() => ({ reps }))}
+        />
+      )}
+      {layout === 'time' && (
+        <Field
+          label={`${name} 시간`} value={running ?? set.sec ?? 0} format={num} normalize={clampSec} inputMode="numeric" dim={set.done}
+          readOnly={running !== null}
+          onStep={dir => onPatch(cur => ({ sec: clampSec((cur.sec ?? 0) + dir * 5) }))}
+          onCommit={sec => onPatch(() => ({ sec }))}
+        />
+      )}
+      {layout === 'cardio' && (
+        <>
+          <Field
+            label={`${name} 시간`} value={running ?? set.sec ?? 0} format={formatDuration} normalize={parseDuration} inputMode="text" dim={set.done}
+            readOnly={running !== null} onCommit={sec => onPatch(() => ({ sec }))}
+          />
+          <Field
+            label={`${name} 거리`} value={set.km} format={v => (v === null ? '' : String(v))} normalize={clampKm} inputMode="decimal" dim={set.done}
+            placeholder="-" onCommit={km => onPatch(() => ({ km }))}
+          />
+        </>
+      )}
+      {(layout === 'time' || layout === 'cardio') && stopwatch}
       <button
         type="button"
-        aria-label={`${n}세트 완료`}
-        aria-pressed={p.done}
-        onClick={p.onToggle}
-        className={cn('grid size-12 place-items-center rounded-xl border-2', p.done ? 'border-ok bg-ok text-white' : 'text-transparent')}
+        aria-label={`${name} 완료`}
+        aria-pressed={set.done}
+        onClick={onToggle}
+        className={cn('grid size-12 place-items-center rounded-xl border-2', set.done ? 'border-ok bg-ok text-white' : 'text-transparent')}
       >
         <Check className="size-5" aria-hidden />
       </button>

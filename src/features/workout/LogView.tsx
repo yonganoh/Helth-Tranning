@@ -5,11 +5,11 @@ import { Input } from '@/components/ui/input'
 import { useExercisesMap, useSettings } from '@/db/hooks'
 import { updateExercise, updateSession } from '@/db/repo'
 import { effectiveRest, MIN_REST_SEC } from '@/domain/rest'
-import { clampReps, stepWeight } from '@/domain/session'
 import type { Session, SetEntry } from '@/domain/types'
 import { keepAwake, primeAudio } from '@/lib/alarm'
 import { ExerciseInfo } from './ExerciseInfo'
-import { SetHeader, SetRow } from './SetRow'
+import { layoutFor, SetHeader, SetRow } from './SetRow'
+import { useStopwatch } from './useStopwatch'
 
 interface Props {
   session: Session
@@ -29,6 +29,7 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
   const ex = item ? exercises.get(item.exerciseId) : undefined
   const [memo, setMemo] = useState(item?.memo ?? '')
   const [showInfo, setShowInfo] = useState(false)
+  const stopwatch = useStopwatch(`stopwatch:${session.id}:${itemIndex}`)
 
   useEffect(() => {
     void keepAwake(true)
@@ -48,13 +49,31 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
   const patchSet = (i: number, fn: (set: SetEntry) => Partial<SetEntry>) =>
     patchSets(sets => sets.map((s, k) => (k === i ? { ...s, ...fn(s) } : s)))
 
+  const isCardio = ex.mode === 'time_distance'
+  const withWeight = item.sets.some(s => s.weight !== null)
+  const layout = layoutFor(ex.mode, withWeight)
+
   const toggle = (i: number) => {
     primeAudio()
     const done = !item.sets[i].done
     patchSet(i, () => ({ done }))
-    if (editing) return
+    if (editing || isCardio) return
     if (done) onRestStart(restSec)
     else onRestStop()
+  }
+
+  // 재던 줄을 멈춰 시간을 적고 완료로 표시한다. 다른 줄을 눌렀으면 그 줄을 새로 잰다
+  const toggleStopwatch = (i: number) => {
+    const stopped = stopwatch.stop()
+    if (stopped) {
+      // 재기를 멈추면 그 줄은 끝난 것으로 보고 완료 표시까지 한다
+      patchSet(stopped.index, () => ({ sec: stopped.sec, done: true }))
+      if (!editing && !isCardio) onRestStart(restSec)
+    }
+    if (stopped?.index !== i) {
+      primeAudio()
+      stopwatch.start(i)
+    }
   }
 
   return (
@@ -79,19 +98,18 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
         </div>
         <ExerciseInfo exerciseId={showInfo ? ex.id : null} onClose={() => setShowInfo(false)} />
 
-        <SetHeader withWeight={ex.mode === 'weight_reps'} />
+        <SetHeader layout={layout} distanceUnit={ex.distanceUnit ?? 'km'} />
         {item.sets.map((s, i) => (
           <SetRow
             key={i}
             index={i}
-            weight={ex.mode === 'weight_reps' ? (s.weight ?? 0) : null}
-            reps={s.reps ?? 1}
-            done={s.done}
-            onWeightStep={dir => patchSet(i, cur => ({ weight: stepWeight(cur.weight ?? 0, dir, settings.weightStep) }))}
-            onWeightCommit={weight => patchSet(i, () => ({ weight }))}
-            onRepsStep={dir => patchSet(i, cur => ({ reps: clampReps((cur.reps ?? 1) + dir) }))}
-            onRepsCommit={reps => patchSet(i, () => ({ reps }))}
+            layout={layout}
+            set={s}
+            weightStep={settings.weightStep}
+            running={stopwatch.index === i ? stopwatch.elapsed : null}
+            onPatch={fn => patchSet(i, fn)}
             onToggle={() => toggle(i)}
+            onStopwatch={() => toggleStopwatch(i)}
           />
         ))}
 
@@ -99,7 +117,12 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
           <Button
             variant="outline"
             className="h-11"
-            onClick={() => patchSets(sets => [...sets, { ...(sets.at(-1) ?? { weight: 0, reps: 10, sec: null, km: null }), done: false }])}
+            onClick={() =>
+              patchSets(sets => {
+                const last = sets.at(-1) ?? { weight: 0, reps: 10, sec: null, km: null }
+                return [...sets, isCardio ? { ...last, sec: 0, km: null, done: false } : { ...last, done: false }]
+              })
+            }
           >
             세트 추가
           </Button>
@@ -108,28 +131,40 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
           </Button>
         </div>
 
-        <div className="flex items-center justify-between gap-3 text-sm">
-          <span>이 종목 쉬는 시간</span>
-          <span className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-label="쉬는 시간 줄이기"
-              className="grid size-11 place-items-center rounded-lg bg-muted"
-              onClick={() => void updateExercise(ex.id, { restSec: Math.max(MIN_REST_SEC, restSec - 10) })}
-            >
-              <Minus className="size-4" aria-hidden />
-            </button>
-            <b className="num w-12 text-center">{restSec}초</b>
-            <button
-              type="button"
-              aria-label="쉬는 시간 늘리기"
-              className="grid size-11 place-items-center rounded-lg bg-muted"
-              onClick={() => void updateExercise(ex.id, { restSec: restSec + 10 })}
-            >
-              <Plus className="size-4" aria-hidden />
-            </button>
-          </span>
-        </div>
+        {ex.mode === 'reps' && (
+          <Button
+            variant="outline"
+            className="h-11"
+            onClick={() => patchSets(sets => sets.map(x => ({ ...x, weight: withWeight ? null : 0 })))}
+          >
+            {withWeight ? '추가 중량 빼기' : '추가 중량 쓰기'}
+          </Button>
+        )}
+
+        {!isCardio && (
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span>이 종목 쉬는 시간</span>
+            <span className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="쉬는 시간 줄이기"
+                className="grid size-11 place-items-center rounded-lg bg-muted"
+                onClick={() => void updateExercise(ex.id, { restSec: Math.max(MIN_REST_SEC, restSec - 10) })}
+              >
+                <Minus className="size-4" aria-hidden />
+              </button>
+              <b className="num w-12 text-center">{restSec}초</b>
+              <button
+                type="button"
+                aria-label="쉬는 시간 늘리기"
+                className="grid size-11 place-items-center rounded-lg bg-muted"
+                onClick={() => void updateExercise(ex.id, { restSec: restSec + 10 })}
+              >
+                <Plus className="size-4" aria-hidden />
+              </button>
+            </span>
+          </div>
+        )}
 
         <Input
           aria-label="종목 메모"

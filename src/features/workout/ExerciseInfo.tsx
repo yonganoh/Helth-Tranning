@@ -62,7 +62,7 @@ export function ExerciseInfo({ exerciseId, onClose }: { exerciseId: string | nul
               <DialogDescription>{ex.nameEn ?? settings.partNames[ex.part]}</DialogDescription>
             </DialogHeader>
             {ex.images.length === 0 && ex.primaryMuscles.length === 0 ? (
-              <p className="text-sm text-muted-foreground">직접 만든 종목이라 자세 사진과 근육 정보가 없습니다.</p>
+              <p className="text-sm text-muted-foreground">이 종목은 자세 사진과 근육 정보가 없습니다.</p>
             ) : (
               <div className="flex flex-col gap-4">
                 {ex.images.length > 0 && <Photos key={ex.id} ex={ex} />}

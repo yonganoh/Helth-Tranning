@@ -110,3 +110,26 @@ test('테마와 한 주 시작 요일', async () => {
   await waitFor(async () => expect((await getSettings()).weekStart).toBe(0))
   expect((await getSettings()).theme).toBe('dark')
 })
+
+test('스텝밀 거리 단위를 층으로 바꾼다', async () => {
+  renderAt(<SettingsPage />)
+  const group = await screen.findByRole('radiogroup', { name: '스텝밀 거리 단위' })
+  expect(within(group).getByRole('radio', { name: 'km' })).toBeChecked()
+  await userEvent.click(within(group).getByRole('radio', { name: '층' }))
+  await waitFor(async () => expect((await db.exercises.get('cardio-stepmill'))?.distanceUnit).toBe('층'))
+})
+
+test('유산소 부위의 이름과 색도 바꿀 수 있다', async () => {
+  renderAt(<SettingsPage />)
+  expect(await screen.findByLabelText('유산소 이름')).toHaveValue('유산소')
+  expect(screen.getByLabelText('유산소 색')).toBeInTheDocument()
+})
+
+test('시간으로 기록하는 종목과 유산소 종목을 추가할 수 있다', async () => {
+  renderAt(<SettingsPage />)
+  await userEvent.type(await screen.findByLabelText('새 종목 이름'), '로잉머신')
+  await userEvent.selectOptions(screen.getByLabelText('새 종목 부위'), 'cardio')
+  await userEvent.selectOptions(screen.getByLabelText('새 종목 기록 방식'), 'time_distance')
+  await userEvent.click(screen.getByRole('button', { name: '종목 추가' }))
+  await waitFor(async () => expect((await listExercises('cardio')).some(e => e.name === '로잉머신' && e.mode === 'time_distance')).toBe(true))
+})

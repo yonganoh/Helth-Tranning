@@ -5,13 +5,17 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } f
 import { Input } from '@/components/ui/input'
 import { useSettings } from '@/db/hooks'
 import { addExercise, lastItemsMap, matchExercises, visibleExercises } from '@/db/repo'
-import { formatWeight } from '@/domain/session'
+import { formatDuration, formatWeight } from '@/domain/session'
 import type { Exercise, PartId, RecordMode, SessionItem } from '@/domain/types'
 import { ExerciseInfo } from './ExerciseInfo'
 
 function lastText(ex: Exercise, last: SessionItem | undefined): string {
   const first = last?.sets[0]
   if (!first) return '처음'
+  if (ex.mode === 'time_distance') {
+    return `지난번 ${formatDuration(first.sec ?? 0)}${first.km ? ` · ${first.km}${ex.distanceUnit ?? 'km'}` : ''}`
+  }
+  if (ex.mode === 'time') return `지난번 ${formatDuration(first.sec ?? 0)}`
   if (ex.mode === 'reps') return `지난번 ${first.reps ?? 0}회`
   return `지난번 ${formatWeight(first.weight ?? 0)}kg × ${first.reps ?? 0}`
 }
@@ -23,10 +27,12 @@ interface Props {
   onPick: (exerciseId: string) => void
 }
 
-const ADD_MODES: { mode: RecordMode; label: string }[] = [
+const STRENGTH_MODES: { mode: RecordMode; label: string }[] = [
   { mode: 'weight_reps', label: '무게 × 횟수' },
   { mode: 'reps', label: '횟수만' },
+  { mode: 'time', label: '시간' },
 ]
+const CARDIO_MODES: { mode: RecordMode; label: string }[] = [{ mode: 'time_distance', label: '시간·거리' }]
 
 export function ExerciseSheet({ part, open, onOpenChange, onPick }: Props) {
   const settings = useSettings()
@@ -84,7 +90,7 @@ export function ExerciseSheet({ part, open, onOpenChange, onPick }: Props) {
           {query && rows && rows.length === 0 && <p className="pt-4 text-sm text-muted-foreground">찾는 종목이 없습니다.</p>}
           {query && rows && !exists && (
             <div className="flex flex-col gap-2 pt-4">
-              {ADD_MODES.map(m => (
+              {(part === 'cardio' ? CARDIO_MODES : STRENGTH_MODES).map(m => (
                 <button
                   key={m.mode}
                   type="button"

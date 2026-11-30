@@ -1,4 +1,7 @@
-import { clampReps, clampWeight, completedItems, initialSets, isStaleSession, partRecency, stepWeight, summarizeDay } from './session'
+import {
+  clampKm, clampReps, clampSec, clampWeight, completedItems, formatDuration, initialSets, isStaleSession, parseDuration, partRecency,
+  stepWeight, summarizeDay,
+} from './session'
 import type { Exercise, Session, SetEntry } from './types'
 
 const ex = (id: string, name: string, part: Exercise['part'], mode: Exercise['mode'] = 'weight_reps'): Exercise => ({
@@ -115,4 +118,64 @@ test('자정을 막 넘긴 운동은 끝내지 않은 지난 운동으로 보지
 test('같은 날이면 오래 지나도 지난 운동이 아니다', () => {
   const s = { ...session('2026-11-28', 0, [], false), startedAt: new Date(2026, 10, 28, 7, 0).getTime() }
   expect(isStaleSession(s, new Date(2026, 10, 28, 22, 0).getTime())).toBe(false)
+})
+
+const plank = ex('plank', '플랭크', 'core', 'time')
+const run = ex('run', '러닝머신', 'cardio', 'time_distance')
+const timed = (sec: number, km: number | null = null, done = true): SetEntry => ({ weight: null, reps: null, sec, km, done })
+const map2 = new Map([plank, run, pullup].map(e => [e.id, e]))
+
+test('시간 종목은 처음에 30초 3세트, 유산소는 빈 한 줄로 시작한다', () => {
+  expect(initialSets(plank, undefined).map(s => [s.sec, s.reps, s.weight])).toEqual([[30, null, null], [30, null, null], [30, null, null]])
+  expect(initialSets(run, undefined)).toEqual([{ weight: null, reps: null, sec: 0, km: null, done: false }])
+})
+
+test('유산소는 지난 기록을 깔지 않는다', () => {
+  const last = { exerciseId: 'run', memo: '', sets: [timed(1800, 5)] }
+  expect(initialSets(run, last)).toEqual([{ weight: null, reps: null, sec: 0, km: null, done: false }])
+})
+
+test('시간 입력은 분:초, 분, 시:분:초를 받는다', () => {
+  expect(parseDuration('32:10')).toBe(1930)
+  expect(parseDuration('32')).toBe(1920)
+  expect(parseDuration('1:05:00')).toBe(3900)
+  expect(parseDuration('')).toBe(0)
+  expect(parseDuration('abc')).toBe(0)
+  expect(parseDuration('-5')).toBe(0)
+})
+
+test('시간 표시', () => {
+  expect(formatDuration(1930)).toBe('32:10')
+  expect(formatDuration(45)).toBe('0:45')
+  expect(formatDuration(3900)).toBe('1:05:00')
+})
+
+test('초와 거리 보정', () => {
+  expect(clampSec('45.7')).toBe(45)
+  expect(clampSec(-1)).toBe(0)
+  expect(clampSec('x')).toBe(0)
+  expect(clampKm('5.256')).toBe(5.26)
+  expect(clampKm('')).toBeNull()
+  expect(clampKm(-2)).toBeNull()
+  expect(clampKm('0')).toBeNull()
+})
+
+test('시간 종목과 유산소의 요약', () => {
+  const s = session('2026-11-28', 40, [
+    { exerciseId: 'plank', memo: '', sets: [timed(45), timed(60)] },
+    { exerciseId: 'run', memo: '', sets: [timed(1930, 5.2)] },
+  ])
+  const d = summarizeDay([s], map2)
+  expect(d.parts).toEqual(['core', 'cardio'])
+  expect(d.lines.map(l => l.text)).toEqual(['2세트 · 최고 1:00', '32:10 · 5.2km'])
+})
+
+test('거리를 비운 유산소는 시간만 보여 준다', () => {
+  const s = session('2026-11-28', 20, [{ exerciseId: 'run', memo: '', sets: [timed(900, null)] }])
+  expect(summarizeDay([s], map2).lines[0].text).toBe('15:00')
+})
+
+test('추가 중량을 단 맨몸 운동의 요약', () => {
+  const s = session('2026-11-28', 5, [{ exerciseId: 'pullup', memo: '', sets: [set(10, 8, true), set(10, 6, true)] }])
+  expect(summarizeDay([s], map2).lines[0].text).toBe('2세트 · 최고 8회 (+10kg)')
 })

@@ -216,3 +216,27 @@ test('matchExercises는 읽어 둔 목록에서 한글·영어 이름으로 거�
   expect(matchExercises(rows, '  ')).toEqual([])
   expect(matchExercises(rows, '프레스').length).toBeLessThanOrEqual(50)
 })
+
+describe('유산소와 시간 종목', () => {
+  test('유산소 종목 4개가 기본으로 들어 있다', async () => {
+    const rows = await listExercises('cardio')
+    expect(rows.map(e => e.name).sort()).toEqual(['러닝머신', '사이클', '스텝밀', '야외 러닝'])
+    expect(rows.every(e => e.mode === 'time_distance')).toBe(true)
+  })
+
+  test('플랭크 같은 시간 종목이 목록에 나온다', async () => {
+    expect((await listExercises('core')).find(e => e.id === 'Plank')?.mode).toBe('time')
+  })
+
+  test('이전에 설치된 폰에도 유산소 종목이 추가된다', async () => {
+    await db.exercises.where('part').equals('cardio').delete()
+    await db.kv.delete('seedSignature')
+    await ensureSeeded()
+    expect(await listExercises('cardio')).toHaveLength(4)
+  })
+
+  test('유산소를 고르면 빈 한 줄로 시작한다', async () => {
+    const s = await addItem((await startSession(T0)).id, 'cardio-treadmill')
+    expect(s.items[0].sets).toEqual([{ weight: null, reps: null, sec: 0, km: null, done: false }])
+  })
+})

@@ -20,7 +20,7 @@ test('부위 버튼 6개가 최근 한 날과 함께 보인다', async () => {
   expect(await screen.findByRole('button', { name: /등.*3일 전/ })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /가슴.*8일 전/ })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /하체.*기록 없음/ })).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: /유산소/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /유산소.*기록 없음/ })).toBeInTheDocument()
 })
 
 test('부위 버튼을 누르면 그 부위를 알려 준다', async () => {
@@ -103,7 +103,7 @@ test('직접 만든 종목은 사진이 없다고 알려 준다', async () => {
     hidden: false, custom: true, lastUsedAt: null, primaryMuscles: [], secondaryMuscles: [], images: [], seedName: null,
   })
   renderAt(<ExerciseInfo exerciseId="custom-x" onClose={() => {}} />)
-  expect(await screen.findByText('직접 만든 종목이라 자세 사진과 근육 정보가 없습니다.')).toBeInTheDocument()
+  expect(await screen.findByText('이 종목은 자세 사진과 근육 정보가 없습니다.')).toBeInTheDocument()
 })
 
 test('종목을 누르면 그 종목을 알려 준다', async () => {
@@ -111,4 +111,21 @@ test('종목을 누르면 그 종목을 알려 준다', async () => {
   renderAt(<ExerciseSheet part="chest" open onOpenChange={() => {}} onPick={onPick} />)
   await userEvent.click(await screen.findByRole('button', { name: /^벤치프레스 Barbell Bench Press - Medium/ }))
   expect(onPick).toHaveBeenCalledWith(BENCH)
+})
+
+test('유산소 버튼을 누르면 유산소 종목 4개가 나온다', async () => {
+  const onPick = vi.fn()
+  renderAt(<PartPicker onPick={onPick} />)
+  await userEvent.click(await screen.findByRole('button', { name: /유산소/ }))
+  expect(onPick).toHaveBeenCalledWith('cardio')
+  renderAt(<ExerciseSheet part="cardio" open onOpenChange={() => {}} onPick={() => {}} />)
+  expect(await screen.findByText('유산소 종목 4개')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^러닝머신 Treadmill/ })).toBeInTheDocument()
+})
+
+test('유산소 창에서 새 종목은 시간·거리 방식으로 추가된다', async () => {
+  renderAt(<ExerciseSheet part="cardio" open onOpenChange={() => {}} onPick={() => {}} />)
+  await userEvent.type(await screen.findByRole('searchbox', { name: '종목 검색' }), '로잉머신')
+  await userEvent.click(await screen.findByRole('button', { name: '"로잉머신" 새 종목으로 추가 (시간·거리)' }))
+  expect(await db.exercises.filter(e => e.name === '로잉머신').first()).toMatchObject({ part: 'cardio', mode: 'time_distance' })
 })

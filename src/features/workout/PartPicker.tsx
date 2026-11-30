@@ -37,6 +37,15 @@ export function PartPicker({ onPick }: { onPick: (part: PartId) => void }) {
           </button>
         ))}
       </div>
+      <button
+        type="button"
+        onClick={() => onPick('cardio')}
+        className="flex h-14 items-center justify-center gap-2 rounded-xl border text-sm font-semibold"
+      >
+        <i className="h-1 w-6 rounded-full" style={{ background: settings.partColors.cardio }} />
+        {settings.partNames.cardio}
+        <small className="text-[11px] font-normal text-muted-foreground">{ago(recency.cardio)}</small>
+      </button>
     </div>
   )
 }

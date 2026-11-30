@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { addExercise, manageExercises, updateExercise } from '@/db/repo'
-import { STRENGTH_PARTS } from '@/domain/parts'
+import { PART_IDS } from '@/domain/parts'
 import type { Exercise, PartId, RecordMode, Settings } from '@/domain/types'
 import { cn } from '@/lib/utils'
 
@@ -86,11 +86,13 @@ export function ExerciseManager({ settings }: { settings: Settings }) {
         <Input aria-label="새 종목 이름" placeholder="새 종목 이름" value={name} onChange={e => setName(e.target.value)} className="h-11 bg-background" />
         <div className="flex gap-2">
           <select aria-label="새 종목 부위" value={part} onChange={e => setPart(e.target.value as PartId)} className={selectClass}>
-            {STRENGTH_PARTS.map(p => <option key={p} value={p}>{settings.partNames[p]}</option>)}
+            {PART_IDS.map(p => <option key={p} value={p}>{settings.partNames[p]}</option>)}
           </select>
           <select aria-label="새 종목 기록 방식" value={mode} onChange={e => setMode(e.target.value as RecordMode)} className={selectClass}>
             <option value="weight_reps">무게 × 횟수</option>
             <option value="reps">횟수만</option>
+            <option value="time">시간</option>
+            <option value="time_distance">시간·거리 (유산소)</option>
           </select>
         </div>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

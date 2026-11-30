@@ -5,15 +5,24 @@ import { completedItems, initialSets } from '@/domain/session'
 import type { Exercise, PartId, RecordMode, Session, SessionItem, Settings } from '@/domain/types'
 import { db } from './db'
 
-/** 1단계 화면이 기록할 수 있는 방식. 시간·거리 방식은 2단계에서 연다 */
-const LOGGABLE: RecordMode[] = ['weight_reps', 'reps']
+const LOGGABLE: RecordMode[] = ['weight_reps', 'reps', 'time', 'time_distance']
 
 type SeedRow = Pick<
   Exercise,
   'id' | 'name' | 'nameEn' | 'part' | 'mode' | 'featured' | 'primaryMuscles' | 'secondaryMuscles' | 'images'
 >
 
-const SEED = seed as SeedRow[]
+/** 오픈소스 데이터에 없는 유산소 종목 */
+const CARDIO: SeedRow[] = [
+  ['cardio-treadmill', '러닝머신', 'Treadmill'],
+  ['cardio-cycle', '사이클', 'Stationary Bike'],
+  ['cardio-stepmill', '스텝밀', 'Stair Climber'],
+  ['cardio-outdoor-run', '야외 러닝', 'Outdoor Run'],
+].map(([id, name, nameEn]) => ({
+  id, name, nameEn, part: 'cardio', mode: 'time_distance', featured: true, primaryMuscles: [], secondaryMuscles: [], images: [],
+}))
+
+const SEED = [...(seed as SeedRow[]), ...CARDIO]
 
 /** 종목 데이터가 바뀌었는지 가리는 값 */
 function seedSignature(): string {

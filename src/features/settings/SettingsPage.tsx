@@ -3,8 +3,10 @@ import { useState, type ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useSettings } from '@/db/hooks'
-import { updateSettings } from '@/db/repo'
-import { STRENGTH_PARTS } from '@/domain/parts'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '@/db/db'
+import { updateExercise, updateSettings } from '@/db/repo'
+import { PART_IDS } from '@/domain/parts'
 import { MIN_REST_SEC } from '@/domain/rest'
 import type { PartId, Settings } from '@/domain/types'
 import { ExerciseManager } from './ExerciseManager'
@@ -64,6 +66,7 @@ const stepButton = 'grid size-11 place-items-center rounded-lg bg-muted'
 
 export function SettingsPage() {
   const settings = useSettings()
+  const stepMill = useLiveQuery(() => db.exercises.get('cardio-stepmill'), [])
   const setRest = (sec: number) => void updateSettings({ restDefaultSec: Math.max(MIN_REST_SEC, sec) })
 
   return (
@@ -105,12 +108,23 @@ export function SettingsPage() {
         </Line>
       </Group>
 
+      <Group title="유산소">
+        <Line label="스텝밀 거리 단위">
+          <Segmented
+            label="스텝밀 거리 단위"
+            value={stepMill?.distanceUnit ?? 'km'}
+            options={[{ value: 'km', label: 'km' }, { value: '층', label: '층' }]}
+            onChange={distanceUnit => void updateExercise('cardio-stepmill', { distanceUnit })}
+          />
+        </Line>
+      </Group>
+
       <Group title="운동 종목">
         <ExerciseManager settings={settings} />
       </Group>
 
       <Group title="부위 이름과 색">
-        {STRENGTH_PARTS.map(p => <PartRow key={p} part={p} settings={settings} />)}
+        {PART_IDS.map(p => <PartRow key={p} part={p} settings={settings} />)}
       </Group>
 
       <Group title="화면">

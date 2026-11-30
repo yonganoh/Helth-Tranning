@@ -21,6 +21,8 @@ export interface Exercise {
   images: string[]
   /** 종목 데이터가 준 이름. 사용자가 이름을 고쳤는지 가릴 때 쓴다 */
   seedName: string | null
+  /** 유산소 거리 단위. 없으면 km */
+  distanceUnit?: 'km' | '층'
 }
 
 export interface SetEntry {

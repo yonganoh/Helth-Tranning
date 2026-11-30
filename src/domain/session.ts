@@ -5,17 +5,24 @@ import type { DaySummary, Exercise, PartId, Session, SessionItem, SetEntry } fro
 const FIRST_TIME_SETS = 3
 const FIRST_TIME_REPS = 10
 
-export function initialSets(ex: Exercise, last: SessionItem | undefined): SetEntry[] {
-  const done = last?.sets.filter(s => s.done) ?? []
-  if (done.length > 0) return done.map(s => ({ ...s, done: false }))
-  const blank: SetEntry = {
-    weight: ex.mode === 'weight_reps' ? 0 : null,
-    reps: ex.mode === 'weight_reps' || ex.mode === 'reps' ? FIRST_TIME_REPS : null,
-    sec: null,
+const FIRST_TIME_SEC = 30
+
+function blankSet(mode: Exercise['mode']): SetEntry {
+  return {
+    weight: mode === 'weight_reps' ? 0 : null,
+    reps: mode === 'weight_reps' || mode === 'reps' ? FIRST_TIME_REPS : null,
+    sec: mode === 'time' ? FIRST_TIME_SEC : mode === 'time_distance' ? 0 : null,
     km: null,
     done: false,
   }
-  return Array.from({ length: FIRST_TIME_SETS }, () => ({ ...blank }))
+}
+
+export function initialSets(ex: Exercise, last: SessionItem | undefined): SetEntry[] {
+  // 유산소는 매번 시간·거리가 달라서 지난 값을 깔지 않고 빈 한 줄로 시작한다
+  if (ex.mode === 'time_distance') return [blankSet(ex.mode)]
+  const done = last?.sets.filter(s => s.done) ?? []
+  if (done.length > 0) return done.map(s => ({ ...s, done: false }))
+  return Array.from({ length: FIRST_TIME_SETS }, () => blankSet(ex.mode))
 }
 
 function toNumber(v: unknown): number {
@@ -50,10 +57,47 @@ export function formatWeight(w: number): string {
   return String(round2(w))
 }
 
-function lineText(mode: Exercise['mode'] | undefined, sets: SetEntry[]): string {
+export function clampSec(v: unknown): number {
+  const n = Math.floor(toNumber(v))
+  return Number.isNaN(n) || n < 0 ? 0 : n
+}
+
+/** 거리. 비었거나 0 이하면 기록하지 않은 것으로 본다 */
+export function clampKm(v: unknown): number | null {
+  const n = toNumber(v)
+  return Number.isNaN(n) || n <= 0 ? null : round2(n)
+}
+
+/** "32:10" → 1930초, "32" → 32분, "1:05:00" → 3900초 */
+export function parseDuration(text: string): number {
+  const parts = text.trim().split(':').map(p => Number(p))
+  if (parts.length === 0 || parts.length > 3 || parts.some(n => !Number.isFinite(n) || n < 0)) return 0
+  if (text.trim() === '') return 0
+  if (parts.length === 1) return Math.round(parts[0] * 60)
+  const [h, m, sec] = parts.length === 3 ? parts : [0, ...parts]
+  return Math.round(h * 3600 + m * 60 + sec)
+}
+
+export function formatDuration(sec: number): string {
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  const rest = String(sec % 60).padStart(2, '0')
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${rest}` : `${m}:${rest}`
+}
+
+function lineText(ex: Exercise | undefined, sets: SetEntry[]): string {
+  const mode = ex?.mode
+  if (mode === 'time_distance') {
+    const sec = sets.reduce((a, s) => a + (s.sec ?? 0), 0)
+    const km = round2(sets.reduce((a, s) => a + (s.km ?? 0), 0))
+    return km > 0 ? `${formatDuration(sec)} · ${km}${ex?.distanceUnit ?? 'km'}` : formatDuration(sec)
+  }
   const n = `${sets.length}세트`
+  if (mode === 'time') return `${n} · 최고 ${formatDuration(Math.max(...sets.map(s => s.sec ?? 0)))}`
   if (mode === 'reps') {
-    return `${n} · 최고 ${Math.max(...sets.map(s => s.reps ?? 0))}회`
+    const top = sets.reduce((a, b) => ((b.reps ?? 0) > (a.reps ?? 0) ? b : a))
+    const added = (top.weight ?? 0) > 0 ? ` (+${formatWeight(top.weight ?? 0)}kg)` : ''
+    return `${n} · 최고 ${top.reps ?? 0}회${added}`
   }
   const top = sets.reduce((a, b) => ((b.weight ?? 0) > (a.weight ?? 0) ? b : a))
   return `${n} · 최고 ${formatWeight(top.weight ?? 0)}kg × ${top.reps ?? 0}`
@@ -69,7 +113,7 @@ export function summarizeDay(sessions: Session[], exercises: Map<string, Exercis
     for (const it of completedItems(s)) {
       const ex = exercises.get(it.exerciseId)
       if (ex && !parts.includes(ex.part)) parts.push(ex.part)
-      lines.push({ exerciseId: it.exerciseId, name: ex?.name ?? '삭제된 종목', text: lineText(ex?.mode, it.sets) })
+      lines.push({ exerciseId: it.exerciseId, name: ex?.name ?? '삭제된 종목', text: lineText(ex, it.sets) })
     }
   }
   return { parts, minutes, lines }

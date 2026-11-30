@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom'
 import { useActiveSession, useExercisesMap, useSettings } from '@/db/hooks'
 import { sessionsBetween } from '@/db/repo'
 import { dateKey, parseDateKey } from '@/domain/date'
-import { STRENGTH_PARTS } from '@/domain/parts'
+import { PART_IDS } from '@/domain/parts'
 import { summarizeDay } from '@/domain/session'
 import type { PartId, Session } from '@/domain/types'
 import { cn } from '@/lib/utils'
@@ -115,7 +115,7 @@ export function CalendarPage() {
       </DotsContext.Provider>
 
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-        {STRENGTH_PARTS.map(p => (
+        {PART_IDS.map(p => (
           <span key={p} className="flex items-center gap-1">
             <i className="size-[7px] rounded-full" style={{ background: settings.partColors[p] }} />
             {settings.partNames[p]}
