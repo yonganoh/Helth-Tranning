@@ -38,10 +38,12 @@ function Form({ saved, latestWeight }: { saved: DietTargetSetting; latestWeight:
   const save = async () => {
     setMessage('')
     setError('')
-    for (const [t, label] of [[age, '나이'], [height, '키'], [weight, '몸무게']] as const) {
-      const n = num(t)
-      if (n !== null && !(n > 0)) return setError(`${label}는 0보다 큰 숫자로 적어 주세요.`)
-    }
+    const filled = [sex, age, height, activity, goal].filter(v => v.trim() !== '').length
+    if (filled > 0 && filled < 5) return setError('목표를 계산하려면 성별·나이·키·활동량·목표를 모두 채우거나, 모두 비워 두세요.')
+    const [a, h, w] = [num(age), num(height), num(weight)]
+    if (a !== null && !(a >= 10 && a <= 110)) return setError('나이는 10~110 사이의 숫자로 적어 주세요.')
+    if (h !== null && !(h >= 100 && h <= 250)) return setError('키는 cm로 적어 주세요 (예: 175).')
+    if (w !== null && !(w >= 20 && w <= 400)) return setError('몸무게는 kg로 적어 주세요 (예: 72.5).')
     const values: Record<string, number | null> = {}
     for (const [k, label] of MANUAL) {
       const n = num(manual[k])

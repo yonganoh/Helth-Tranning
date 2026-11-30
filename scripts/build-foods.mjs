@@ -15,11 +15,13 @@ const num = v => {
   const n = parseFloat(String(v ?? '').replace(/,/g, ''))
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null
 }
-/** "70g", "600ml", "1,224 g" → 숫자. 없거나 0이면 null */
+/** "70g", "600ml", "1,224 g", "1개(497g)" → 숫자. 없거나 5보다 작으면 null */
 const size = v => {
-  const m = String(v ?? '').replace(/,/g, '').match(/(\d+(?:\.\d+)?)/)
+  const text = String(v ?? '').replace(/,/g, '')
+  // "1개(497g)"처럼 개수가 먼저 오는 값이 있어, g·ml 바로 앞의 숫자를 쓴다. 단위가 없으면 숫자만 있을 때만 받는다
+  const m = text.match(/(\d+(?:\.\d+)?)\s*(?:g|ml|mL|ML)(?![a-z])/) ?? text.match(/^\s*(\d+(?:\.\d+)?)\s*$/)
   const n = m ? Number(m[1]) : NaN
-  return Number.isFinite(n) && n > 0 ? n : null
+  return Number.isFinite(n) && n >= 5 ? n : null
 }
 const clean = v => String(v ?? '').replace(/해당없음/g, '').trim()
 /** 업체가 없는 음식은 어디서 낸 값인지(외식, 가정식, 급식)를 대신 적어 같은 이름끼리 구별되게 한다 */

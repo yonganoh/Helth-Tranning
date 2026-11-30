@@ -130,3 +130,29 @@ describe('즐겨찾기와 내 음식', () => {
     expect((await mealsOn('2026-11-28'))[0].items[0].per100.kcal).toBe(150)
   })
 })
+
+describe('음식 데이터 받기의 예외', () => {
+  test('폰 저장 공간이 모자라 저장에 실패해도 받은 데이터는 쓴다', async () => {
+    const put = db.kv.put.bind(db.kv)
+    const spy = vi.spyOn(db.kv, 'put').mockImplementation(((row: { key: string }) => {
+      if (row.key === 'foodData') return Promise.reject(new Error('QuotaExceededError'))
+      return put(row as never)
+    }) as never)
+    expect(await getFoods('2026-11-30')).toHaveLength(2)
+    spy.mockRestore()
+  })
+
+  test('받은 파일의 버전이 앱이 기대한 것과 달라도 매번 다시 받지 않는다', async () => {
+    file.version = '2026-10-01'
+    await getFoods('2026-11-30')
+    _resetFoodCache()
+    await getFoods('2026-11-30')
+    expect(fetched).toBe(1)
+    file.version = '2026-11-30'
+  })
+
+  test('주소에 버전을 붙여 옛 파일이 브라우저에 남아 있어도 새 파일을 받는다', async () => {
+    await getFoods('2026-11-30')
+    expect(String(vi.mocked(globalThis.fetch).mock.calls[0][0])).toMatch(/foods\.json\?v=2026-11-30$/)
+  })
+})

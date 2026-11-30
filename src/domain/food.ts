@@ -22,11 +22,14 @@ export interface FoodFile {
   foods: [string, string, string, number, number, number, number, number | null, number | null, number, number | null, number | null][]
 }
 
+const MIN_PORTION = 5
 const KIND_BY_CODE: Record<string, FoodKind> = { D: 'dish', R: 'raw', P: 'processed' }
 
 export function decodeFoods(file: FoodFile): Food[] {
+  // 원본에 "1개(497g)"처럼 적혀 1g이 된 값이 있다. 5보다 작은 제공량·중량은 믿지 않는다
+  const sane = (n: number | null) => (n !== null && n >= MIN_PORTION ? n : null)
   return file.foods.map(([id, name, maker, kcal, carb, prot, fat, sugar, sodium, liquid, serving, pack]) => ({
-    id, name, maker, kcal, carb, prot, fat, sugar, sodium, unit: liquid ? 'ml' : 'g', serving, pack,
+    id, name, maker, kcal, carb, prot, fat, sugar, sodium, unit: liquid ? 'ml' : 'g', serving: sane(serving), pack: sane(pack),
     kind: KIND_BY_CODE[id[0]] ?? 'processed',
   }))
 }
@@ -41,7 +44,8 @@ const keys = new WeakMap<Food, string>()
 const keyOf = (f: Food) => {
   let k = keys.get(f)
   if (k === undefined) {
-    k = `${f.name} ${f.maker}`.replace(/_/g, ' ').toLowerCase()
+    // 업체명의 (주)·주식회사는 빼고 찾는다. 남겨 두면 '주' 한 글자에 수만 개가 걸린다
+    k = `${f.name} ${f.maker.replace(/\(주\)|㈜|주식회사/g, '')}`.replace(/_/g, ' ').toLowerCase()
     keys.set(f, k)
   }
   return k
@@ -59,10 +63,15 @@ export function searchFoods(foods: Food[], mine: Food[], query: string, limit = 
     return words.every(w => k.includes(w))
   }
   const rank = (f: Food) => (keyOf(f).startsWith(first) ? 0 : 1)
-  const sorted = (list: Food[]) =>
-    list.filter(hit).sort((a, b) => rank(a) - rank(b) || a.name.length - b.name.length || a.name.localeCompare(b.name, 'ko'))
+  // 걸린 것이 많아도 빠르게: 먼저 숫자(순위, 길이)로만 줄 세워 필요한 만큼 자르고, 그 안에서만 글자 순으로 정리한다
+  const sorted = (list: Food[]) => {
+    const hits = list.filter(hit).sort((a, b) => rank(a) - rank(b) || a.name.length - b.name.length)
+    return hits.slice(0, limit).sort((a, b) => rank(a) - rank(b) || a.name.length - b.name.length || collator.compare(a.name, b.name))
+  }
   return [...sorted(mine), ...sorted(foods)].slice(0, limit)
 }
+
+const collator = new Intl.Collator('ko')
 
 const r2 = (n: number) => Math.round(n * 100) / 100
 

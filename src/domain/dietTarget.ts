@@ -45,7 +45,11 @@ export function suggestTarget(p: DietProfile): Target | null {
 
 /** 실제로 쓰는 목표: 직접 적은 칸이 먼저, 나머지는 자동 계산. 둘 다 없으면 null */
 export function effectiveTarget(profile: DietProfile | null, manual: ManualTarget): { [K in keyof Target]: number | null } | null {
-  const s = profile ? suggestTarget(profile) : null
+  const base = profile ? suggestTarget(profile) : null
+  // 칼로리만 직접 정했으면, 지방(25%)과 탄수화물을 그 칼로리에 맞춰 다시 나눈다 (단백질은 몸무게 기준 그대로)
+  const s = base && manual.kcal !== null
+    ? { ...base, kcal: manual.kcal, fat: Math.round((manual.kcal * 0.25) / 9), carb: Math.max(0, Math.round((manual.kcal - base.prot * 4 - Math.round((manual.kcal * 0.25) / 9) * 9) / 4)) }
+    : base
   const pick = (k: keyof Target) => manual[k] ?? s?.[k] ?? null
   const out = { kcal: pick('kcal'), prot: pick('prot'), fat: pick('fat'), carb: pick('carb') }
   return Object.values(out).every(v => v === null) ? null : out

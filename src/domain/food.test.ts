@@ -81,3 +81,19 @@ describe('양과 영양', () => {
     expect(mealTotals([])).toEqual({ kcal: 0, carb: 0, prot: 0, fat: 0, sugar: 0, sodium: 0 })
   })
 })
+
+test('1g처럼 말이 안 되는 제공량·중량은 버린다 (원본에 "1개(497g)"처럼 적힌 것)', () => {
+  const [f] = decodeFoods({ version: 'v', source: 's', foods: [['P9', '도시락', '', 150, 20, 6, 4, null, null, 0, 1, 497]] as never })
+  expect(f.serving).toBeNull()
+  expect(f.pack).toBe(497)
+  expect(defaultAmount(f, undefined)).toBe(100)
+  expect(portionsOf(f).map(p => p.grams)).toEqual([1, 497])
+})
+
+test('한 글자 검색도 업체명의 (주)에 걸리지 않는다', () => {
+  const list = decodeFoods({ version: 'v', source: 's', foods: [
+    ['P8', '고추장', '(주)대상', 200, 40, 5, 1, null, null, 0, null, null],
+    ['P7', '주스', '', 40, 10, 0, 0, null, null, 1, null, null],
+  ] as never })
+  expect(searchFoods(list, [], '주').map(f => f.id)).toEqual(['P7'])
+})

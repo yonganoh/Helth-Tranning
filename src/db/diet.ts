@@ -19,22 +19,30 @@ export function _resetFoodCache() {
   loading = null
 }
 
+/**
+ * 음식 데이터를 준다. 폰에 저장한 것이 이 앱 버전용이면 그것을 쓰고, 아니면 받아 온다.
+ * 받은 파일의 버전이 달라도(브라우저에 남은 옛 파일 등) "이 앱 버전용으로 받았다"고 기억해, 매번 다시 받지 않는다.
+ */
 export function getFoods(version: string = FOOD_DATA_VERSION): Promise<Food[]> {
   if (cache?.version === version) return Promise.resolve(cache.foods)
   loading ??= (async () => {
     try {
-      const stored = (await db.kv.get(FOOD_KEY))?.value as FoodFile | undefined
-      let file = stored?.version === version ? stored : null
+      const stored = (await db.kv.get(FOOD_KEY))?.value as { wanted?: string; file?: FoodFile } | undefined
+      let file = stored?.wanted === version ? (stored.file ?? null) : null
       if (!file) {
         let res: Response
         try {
-          res = await fetch(`${import.meta.env.BASE_URL}foods.json`)
+          res = await fetch(`${import.meta.env.BASE_URL}foods.json?v=${encodeURIComponent(version)}`)
         } catch {
           throw new Error('음식 데이터를 받지 못했습니다. 인터넷 연결을 확인하고 다시 해 보세요.')
         }
         if (!res.ok) throw new Error(`음식 데이터를 받지 못했습니다 (${res.status}). 잠시 뒤 다시 해 보세요.`)
         file = (await res.json()) as FoodFile
-        await db.kv.put({ key: FOOD_KEY, value: file })
+        try {
+          await db.kv.put({ key: FOOD_KEY, value: { wanted: version, file } })
+        } catch {
+          // 폰 저장 공간이 모자라도 이번에 받은 것은 쓴다 (다음에 열 때 다시 받는다)
+        }
       }
       cache = { version, foods: decodeFoods(file) }
       return cache.foods

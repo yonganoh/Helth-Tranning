@@ -336,6 +336,27 @@ describe('식단 목표', () => {
     await waitFor(async () => expect((await getDietTarget()).manual).toEqual({ kcal: 2300, prot: 150, carb: null, fat: null }))
   })
 
+  test('몸 정보를 일부만 채우면 저장하지 않고 알려 준다', async () => {
+    renderAt(<SettingsPage />)
+    const group = await screen.findByRole('region', { name: '식단 목표' })
+    await userEvent.type(await within(group).findByLabelText('나이'), '35')
+    await userEvent.click(within(group).getByRole('button', { name: '목표 저장' }))
+    expect(await within(group).findByText('목표를 계산하려면 성별·나이·키·활동량·목표를 모두 채우거나, 모두 비워 두세요.')).toBeInTheDocument()
+    expect((await getDietTarget()).profile).toBeNull()
+  })
+
+  test('키를 m로 적으면 cm로 적으라고 알려 준다', async () => {
+    renderAt(<SettingsPage />)
+    const group = await screen.findByRole('region', { name: '식단 목표' })
+    await userEvent.selectOptions(await within(group).findByLabelText('성별'), 'male')
+    await userEvent.type(within(group).getByLabelText('나이'), '35')
+    await userEvent.type(within(group).getByLabelText('키 (cm)'), '1.75')
+    await userEvent.selectOptions(within(group).getByLabelText('활동량'), '2')
+    await userEvent.selectOptions(within(group).getByLabelText('목표'), 'keep')
+    await userEvent.click(within(group).getByRole('button', { name: '목표 저장' }))
+    expect(await within(group).findByText('키는 cm로 적어 주세요 (예: 175).')).toBeInTheDocument()
+  })
+
   test('숫자가 아닌 값은 저장하지 않고 알려 준다', async () => {
     renderAt(<SettingsPage />)
     const group = await screen.findByRole('region', { name: '식단 목표' })

@@ -136,3 +136,27 @@ describe('식단이 들어간 백업', () => {
     expect(readBackup(withDiet({ myFoods: [{ id: 'my-1', name: 3 }] })).ok).toBe(false)
   })
 })
+
+describe('식단 백업 다듬기', () => {
+  const meal = { id: 'm1', date: '2026-11-28', at: 640, name: '', items: [{ foodId: 'R1', name: '닭', unit: 'g', amount: 150, per100: { kcal: 106, carb: 0, prot: 23, fat: 1.2, sugar: null, sodium: 50 } }] }
+  const withDiet = (data: object) => JSON.stringify({ ...file(), data: { ...file().data, ...data } })
+
+  test('터무니없는 양이나 칼로리는 받지 않는다', () => {
+    expect(readBackup(withDiet({ meals: [{ ...meal, items: [{ ...meal.items[0], amount: -5 }] }] })).ok).toBe(false)
+    expect(readBackup(withDiet({ meals: [{ ...meal, items: [{ ...meal.items[0], amount: 1e9 }] }] })).ok).toBe(false)
+    expect(readBackup(withDiet({ meals: [{ ...meal, items: [{ ...meal.items[0], per100: { ...meal.items[0].per100, kcal: 99999 } }] }] })).ok).toBe(false)
+  })
+
+  test('목표·즐겨찾기 중 모양이 틀린 부분은 버리고 나머지는 받는다', () => {
+    const r = readBackup(withDiet({ diet: {
+      target: { profile: { sex: 'male', age: 35, height: 175, weight: null, activity: 9, goal: 'lose' }, manual: { kcal: 2100, prot: 'x', carb: null, fat: null } },
+      prefs: { favorites: 'R1', lastAmount: { R1: 150, R2: 'x' } },
+    } }))
+    expect(r.ok).toBe(true)
+    const diet = r.ok ? normalizeBackup(r.file).data.diet : null
+    expect(diet).toEqual({
+      target: { profile: null, manual: { kcal: 2100, prot: null, carb: null, fat: null } },
+      prefs: { favorites: [], lastAmount: { R1: 150 } },
+    })
+  })
+})

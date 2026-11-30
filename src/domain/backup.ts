@@ -52,10 +52,14 @@ const sessionOk = (s: Row) =>
   isDateKey(s.date) && isNum(s.startedAt) && (s.endedAt === null || isNum(s.endedAt)) &&
   Array.isArray(s.items) && s.items.every(it => isRecord(it) && isText(it.exerciseId) && Array.isArray(it.sets) && it.sets.every(isRecord))
 
-const nutrientsOk = (n: unknown) => isRecord(n) && isNum(n.kcal) && isNum(n.carb) && isNum(n.prot) && isNum(n.fat)
+const inRange = (v: unknown, max: number) => isNum(v) && v >= 0 && v <= max
+const nutrientsOk = (n: unknown) =>
+  isRecord(n) && inRange(n.kcal, 2000) && inRange(n.carb, 1000) && inRange(n.prot, 1000) && inRange(n.fat, 1000)
+const itemOk = (it: unknown) =>
+  isRecord(it) && isText(it.foodId) && isText(it.name) && isNum(it.amount) && it.amount > 0 && it.amount <= 100_000 && nutrientsOk(it.per100)
 const mealOk = (m: Row) =>
   isDateKey(m.date) && isNum(m.at) && (m.name === undefined || isText(m.name)) && Array.isArray(m.items) &&
-  m.items.every(it => isRecord(it) && isText(it.foodId) && isText(it.name) && isNum(it.amount) && nutrientsOk(it.per100))
+  m.items.every(itemOk)
 
 export type ReadResult = { ok: true; file: BackupFile } | { ok: false; reason: string }
 
@@ -84,7 +88,8 @@ export function readBackup(text: string): ReadResult {
     rows(data.bodyEntries, e => isText(e.metricId) && isDateKey(e.date) && isNum(e.value)) &&
     (data.settings === null || isRecord(data.settings)) &&
     (data.meals === undefined || rows(data.meals, mealOk)) &&
-    (data.myFoods === undefined || rows(data.myFoods, f => isText(f.name) && nutrientsOk(f))) &&
+    (data.myFoods === undefined ||
+      rows(data.myFoods, f => isText(f.name) && nutrientsOk(f) && (f.ingredients == null || (Array.isArray(f.ingredients) && f.ingredients.every(itemOk))))) &&
     (data.diet === undefined || data.diet === null || isRecord(data.diet))
   if (!ok) return { ok: false, reason: BROKEN }
   return { ok: true, file: parsed as unknown as BackupFile }
@@ -139,7 +144,7 @@ export function normalizeBackup(file: BackupFile): BackupFile {
         ...f, unit: f.unit === 'ml' ? 'ml' : 'g', serving: numOrNull(f.serving), ingredients: Array.isArray(f.ingredients) ? f.ingredients : null,
         sugar: numOrNull(f.sugar), sodium: numOrNull(f.sodium),
       })),
-      diet: d.diet ?? null,
+      diet: d.diet ? cleanDiet(d.diet) : null,
       bodyMetrics: d.bodyMetrics.map((m, i) => ({
         ...m, unit: isText(m.unit) ? m.unit : '', order: isNum(m.order) ? m.order : i, hidden: Boolean(m.hidden),
       })),
@@ -151,4 +156,27 @@ export function normalizeBackup(file: BackupFile): BackupFile {
 export function daysSinceBackup(lastAt: number | null, now: number): number | null {
   if (lastAt === null) return null
   return Math.max(0, Math.floor((now - lastAt) / 86_400_000))
+}
+
+const SEXES = ['male', 'female']
+const GOALS = ['lose', 'keep', 'gain']
+const posOrNull = (v: unknown) => (isNum(v) && v > 0 ? v : null)
+
+/** 식단 목표·즐겨찾기에서 모양이 틀린 부분만 버린다 (앱이 읽다가 멈추지 않게) */
+function cleanDiet(diet: { target: unknown; prefs: unknown }): { target: unknown; prefs: unknown } {
+  const t = isRecord(diet.target) ? diet.target : null
+  const p = t && isRecord(t.profile) ? t.profile : null
+  const profileOk =
+    p && SEXES.includes(p.sex as string) && GOALS.includes(p.goal as string) && isNum(p.age) && isNum(p.height) &&
+    (p.weight === null || isNum(p.weight)) && Number.isInteger(p.activity) && (p.activity as number) >= 0 && (p.activity as number) <= 4
+  const m = t && isRecord(t.manual) ? t.manual : {}
+  const prefs = isRecord(diet.prefs) ? diet.prefs : {}
+  const amounts = isRecord(prefs.lastAmount) ? prefs.lastAmount : {}
+  return {
+    target: t ? { profile: profileOk ? p : null, manual: { kcal: posOrNull(m.kcal), prot: posOrNull(m.prot), carb: posOrNull(m.carb), fat: posOrNull(m.fat) } } : null,
+    prefs: {
+      favorites: Array.isArray(prefs.favorites) ? prefs.favorites.filter(isText) : [],
+      lastAmount: Object.fromEntries(Object.entries(amounts).filter(([, v]) => isNum(v) && v > 0)),
+    },
+  }
 }

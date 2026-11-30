@@ -96,7 +96,7 @@ export function FoodSheet({ open, onClose, onPick }: Props) {
               <Button variant="outline" className="h-11" onClick={load}>다시 받기</Button>
             </div>
           ) : !foods ? (
-            <p className="pt-4 text-sm text-muted-foreground">음식 데이터를 불러오는 중입니다. 처음 한 번은 2MB쯤 받느라 시간이 걸립니다.</p>
+            <p className="pt-4 text-sm text-muted-foreground">음식 데이터를 불러오는 중입니다. 처음 한 번은 약 2MB(압축)를 받느라 시간이 걸립니다.</p>
           ) : query.trim() ? (
             <>
               <ul>{results.map(row)}</ul>

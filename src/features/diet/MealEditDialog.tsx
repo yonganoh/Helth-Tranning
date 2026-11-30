@@ -20,7 +20,7 @@ export function MealEditDialog({ meal, onClose }: { meal: Meal; onClose: () => v
 
   const save = async () => {
     const at = parseClock(time)
-    if (at === null) return setError('시각은 9:30처럼 적어 주세요.')
+    if (at === null) return setError('시각은 0:00~23:59 사이로, 9:30이나 0930처럼 적어 주세요.')
     await updateMeal(meal.id, { name: name.trim(), at })
     onClose()
   }
@@ -33,9 +33,14 @@ export function MealEditDialog({ meal, onClose }: { meal: Meal; onClose: () => v
     const total = meal.items.reduce((a, it) => a + it.amount, 0)
     const t = mealTotals(meal.items)
     const per100 = (v: number) => Math.round((v / total) * 100 * 100) / 100
+    // 당류·나트륨을 모르는 재료가 하나라도 있으면 0으로 치지 않고 비워 둔다
+    const known = (k: 'sugar' | 'sodium') => meal.items.every(it => it.per100[k] !== null)
     await saveMyFood({
-      name: foodName, unit: 'g', serving: Math.round((total / n) * 10) / 10, ingredients: meal.items.map(it => ({ ...it })),
-      kcal: per100(t.kcal), carb: per100(t.carb), prot: per100(t.prot), fat: per100(t.fat), sugar: per100(t.sugar), sodium: per100(t.sodium),
+      // g와 ml가 섞이면 1ml를 1g으로 보고 g으로 둔다 (물·음료 기준. 기름처럼 가벼운 것은 조금 다르다)
+      name: foodName, unit: meal.items.every(it => it.unit === 'ml') ? 'ml' : 'g', serving: Math.round((total / n) * 10) / 10,
+      ingredients: meal.items.map(it => ({ ...it })),
+      kcal: per100(t.kcal), carb: per100(t.carb), prot: per100(t.prot), fat: per100(t.fat),
+      sugar: known('sugar') ? per100(t.sugar) : null, sodium: known('sodium') ? per100(t.sodium) : null,
     })
     onClose()
   }

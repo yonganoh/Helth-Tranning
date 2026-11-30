@@ -24,7 +24,8 @@ test('값이 빠졌거나 말이 안 되면 계산하지 않는다', () => {
 })
 
 test('직접 적은 값이 제안보다 먼저다. 비운 칸은 제안을 쓴다', () => {
-  expect(effectiveTarget(me, { kcal: 2300, prot: null, carb: null, fat: null })).toEqual({ kcal: 2300, prot: 144, fat: 57, carb: 240 })
+  // 칼로리만 직접 정하면 지방(25%)과 탄수화물을 그 칼로리에 맞춰 다시 나눈다
+  expect(effectiveTarget(me, { kcal: 2300, prot: null, carb: null, fat: null })).toEqual({ kcal: 2300, prot: 144, fat: 64, carb: 287 })
   expect(effectiveTarget(null, { kcal: 2300, prot: 150, carb: null, fat: null })).toEqual({ kcal: 2300, prot: 150, fat: null, carb: null })
   expect(effectiveTarget(null, { kcal: null, prot: null, carb: null, fat: null })).toBeNull()
 })

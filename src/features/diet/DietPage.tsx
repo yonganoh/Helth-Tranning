@@ -85,6 +85,13 @@ export function DietPage() {
   const [sheetFor, setSheetFor] = useState<string | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
   const [mealEdit, setMealEdit] = useState<Meal | null>(null)
+  // 빠르게 두 번 눌러 끼니가 둘 생기지 않게 한다
+  const [busy, setBusy] = useState(false)
+  const once = (work: () => Promise<unknown>) => {
+    if (busy) return
+    setBusy(true)
+    void work().finally(() => setBusy(false))
+  }
 
   const go = (key: string) => setParams(key === today ? {} : { date: key }, { replace: true })
 
@@ -161,7 +168,7 @@ export function DietPage() {
             <div className="flex gap-2">
               <Button variant="outline" className="h-11 flex-1 bg-background" onClick={() => setSheetFor(m.id)}>음식 추가</Button>
               {date !== today && m.items.length > 0 && (
-                <Button variant="outline" className="h-11 flex-1 bg-background" onClick={() => void copyMealTo(m.id, today, nowMinutes())}>
+                <Button variant="outline" className="h-11 flex-1 bg-background" disabled={busy} onClick={() => once(() => copyMealTo(m.id, today, nowMinutes()))}>
                   오늘 다시 먹기
                 </Button>
               )}
@@ -170,7 +177,7 @@ export function DietPage() {
         )
       })}
 
-      <Button className="h-14 text-base font-bold" onClick={() => void addMeal(date, nowMinutes())}>끼니 추가</Button>
+      <Button className="h-14 text-base font-bold" disabled={busy} onClick={() => once(() => addMeal(date, nowMinutes()))}>끼니 추가</Button>
 
       <FoodSheet open={sheetFor !== null} onClose={() => setSheetFor(null)} onPick={f => void pick(f)} />
       {editing && (

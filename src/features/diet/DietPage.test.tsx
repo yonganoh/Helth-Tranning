@@ -226,3 +226,25 @@ test('끼니를 내 음식으로 저장하면 재료 합계를 인분으로 나�
   // 400g에 324kcal → 100g당 81kcal, 1인분 200g
   expect(mine).toMatchObject({ name: '운동 후 세트', serving: 200, kcal: 81, ingredients: [{ foodId: 'R1' }, { foodId: 'P1' }] })
 })
+
+test('당류·나트륨을 모르는 재료가 있으면 내 음식의 당류·나트륨은 비워 둔다', async () => {
+  const m = await addMeal('2026-11-28', 640)
+  await addMealItem(m.id, chicken)
+  await addMealItem(m.id, { ...chicken, foodId: 'P1', name: '바나나우유', unit: 'ml', amount: 250, per100: { kcal: 66, carb: 11, prot: 2.5, fat: 1.4, sugar: 10, sodium: 50 } })
+  renderAt(<DietPage />, '/diet')
+  await userEvent.click(within(await screen.findByRole('region', { name: '1끼 · 10:40' })).getByRole('button', { name: '끼니 고치기' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '내 음식으로 저장' }))
+  const dialog = await screen.findByRole('dialog', { name: '내 음식으로 저장' })
+  await userEvent.type(within(dialog).getByLabelText('이름'), '세트')
+  await userEvent.click(within(dialog).getByRole('button', { name: '저장' }))
+  await waitFor(async () => expect(await db.myFoods.count()).toBe(1))
+  expect((await db.myFoods.toArray())[0]).toMatchObject({ sugar: null, sodium: 75 * 100 / 400 + 125 * 100 / 400 })
+})
+
+test('끼니 추가를 빠르게 두 번 눌러도 끼니는 하나만 생긴다', async () => {
+  renderAt(<DietPage />, '/diet')
+  const add = await screen.findByRole('button', { name: '끼니 추가' })
+  await Promise.all([userEvent.click(add), userEvent.click(add)])
+  await screen.findByRole('region', { name: '1끼 · 10:40' })
+  expect(await mealsOn('2026-11-28')).toHaveLength(1)
+})
