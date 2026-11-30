@@ -76,7 +76,7 @@ console.log(`종목 ${out.length}개, 자주 쓰는 종목 ${out.filter(e => e.f
 // 스트레칭 목록: 움직이는 동작과 폼롤러는 운동 전, 나머지는 운동 후
 const preRule = new RegExp(stretchTerms.pre, 'i')
 const noSuffix = new RegExp(stretchTerms.noSuffix)
-const missingStretch = stretchTerms.featured.filter(id => !ids.has(id))
+const missingStretch = [...stretchTerms.featured, ...stretchTerms.pinned].filter(id => !ids.has(id))
 if (missingStretch.length) {
   console.error('ko-stretch-terms.json의 featured에 원본에 없는 id가 있습니다:', missingStretch.join(', '))
   process.exit(1)
@@ -93,6 +93,8 @@ const stretches = raw
       id: e.id, name, nameEn: e.name, part: MUSCLE_TO_PART[e.primaryMuscles[0]], when, sec: 30, images: e.images ?? [],
       // 흔한 동작이 먼저 나오게 하는 순서. 목록에 없으면 뒤로 간다
       order: rank === -1 ? 999 : rank,
+      // 부위와 상관없이 항상 보여 주는 동작 (무릎 관리 묶음). 설정에서 끄고 켠다
+      pinned: stretchTerms.pinned.includes(e.id),
     }
   })
   .sort((a, b) => a.id.localeCompare(b.id))

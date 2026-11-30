@@ -64,7 +64,7 @@ export interface Settings {
   partColors: Record<PartId, string>
 }
 
-export type StretchWhen = 'pre' | 'post'
+export type StretchWhen = 'pre' | 'post' | 'both'
 
 export interface Stretch {
   id: string
@@ -72,13 +72,15 @@ export interface Stretch {
   nameEn: string | null
   /** 어느 부위를 한 날 보여 줄지 */
   part: PartId
-  /** 운동 전 준비용인지, 운동 후 마무리용인지 */
+  /** 운동 전 준비용인지, 운동 후 마무리용인지, 둘 다인지 */
   when: StretchWhen
   /** 타이머 기본 시간(초) */
   sec: number
   images: string[]
   /** 흔한 동작이 먼저 나오게 하는 순서 (작을수록 먼저) */
   order: number
+  /** 그날 부위와 상관없이 항상 보여 준다 (예: 무릎 관리) */
+  pinned: boolean
   custom: boolean
   hidden: boolean
   seedName: string | null

@@ -169,5 +169,13 @@
   "Quadriceps-SMR",
   "Hamstring-SMR"
  ],
- "noSuffix": "포즈|슈퍼맨|배큠|매달리기|브릿지|로커스트|피라미드|스트래들|껴안기|틸트|컬|스트레칭|천장 보기"
+ "noSuffix": "포즈|슈퍼맨|배큠|매달리기|브릿지|로커스트|피라미드|스트래들|껴안기|틸트|컬|스트레칭|천장 보기",
+ "pinned": [
+  "Quadriceps-SMR",
+  "Iliotibial_Tract-SMR",
+  "Quad_Stretch",
+  "Kneeling_Hip_Flexor",
+  "Standing_Hamstring_and_Calf_Stretch",
+  "IT_Band_and_Glute_Stretch"
+ ]
 }

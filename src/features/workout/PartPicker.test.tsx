@@ -129,3 +129,9 @@ test('유산소 창에서 새 종목은 시간·거리 방식으로 추가된다
   await userEvent.click(await screen.findByRole('button', { name: '"로잉머신" 새 종목으로 추가 (시간·거리)' }))
   expect(await db.exercises.filter(e => e.name === '로잉머신').first()).toMatchObject({ part: 'cardio', mode: 'time_distance' })
 })
+
+test('종목 상세에서 유튜브 영상 찾기로 갈 수 있다', async () => {
+  renderAt(<ExerciseInfo exerciseId={BENCH} onClose={() => {}} />)
+  const link = await screen.findByRole('link', { name: '영상 찾기 (유튜브)' })
+  expect(decodeURIComponent(link.getAttribute('href')!)).toContain('Barbell Bench Press')
+})

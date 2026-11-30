@@ -156,6 +156,21 @@ describe('스트레칭 설정', () => {
     await waitFor(async () => expect((await db.stretches.get('Arm_Circles'))?.hidden).toBe(true))
   })
 
+  test('전·후 둘 다로 바꿀 수 있다', async () => {
+    await openShoulder()
+    await userEvent.click(within(await screen.findByRole('radiogroup', { name: '팔 돌리기 언제' })).getByRole('radio', { name: '둘 다' }))
+    await waitFor(async () => expect((await db.stretches.get('Arm_Circles'))?.when).toBe('both'))
+  })
+
+  test('처음에는 항상 보여 주는 동작(무릎 관리) 목록이 보이고, 끄고 켤 수 있다', async () => {
+    renderAt(<SettingsPage />)
+    expect(await screen.findByLabelText('스트레칭 부위')).toHaveValue('pinned')
+    const pin = await screen.findByRole('button', { name: '대퇴사두 스트레칭 항상 보여 주기' })
+    expect(pin).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(pin)
+    await waitFor(async () => expect((await db.stretches.get('Quad_Stretch'))?.pinned).toBe(false))
+  })
+
   test('스트레칭을 직접 추가한다', async () => {
     await openShoulder()
     await userEvent.type(screen.getByLabelText('새 스트레칭 이름'), '문틀 어깨 스트레칭')

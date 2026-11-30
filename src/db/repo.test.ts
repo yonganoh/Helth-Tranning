@@ -217,6 +217,19 @@ test('matchExercises는 읽어 둔 목록에서 한글·영어 이름으로 거�
   expect(matchExercises(rows, '프레스').length).toBeLessThanOrEqual(50)
 })
 
+test('이전에 설치된 스트레칭에도 무릎 관리 고정이 켜지고, 사용자가 끈 것은 그대로다', async () => {
+  const legacy = await db.stretches.toArray()
+  await db.stretches.clear()
+  await db.stretches.bulkAdd(legacy.map(({ pinned: _pinned, ...rest }) => rest as never))
+  await db.kv.delete('seedSignature')
+  await ensureSeeded()
+  expect((await db.stretches.get('Quad_Stretch'))?.pinned).toBe(true)
+  await updateStretch('Quad_Stretch', { pinned: false })
+  await db.kv.delete('seedSignature')
+  await ensureSeeded()
+  expect((await db.stretches.get('Quad_Stretch'))?.pinned).toBe(false)
+})
+
 describe('유산소와 시간 종목', () => {
   test('유산소 종목 4개가 기본으로 들어 있다', async () => {
     const rows = await listExercises('cardio')

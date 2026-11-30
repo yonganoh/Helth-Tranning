@@ -1,4 +1,4 @@
-import type { PartId, Stretch, StretchWhen } from './types'
+import type { PartId, Stretch } from './types'
 
 /** 동작이 적은 부위는 가까운 부위 동작으로 채운다 */
 const FALLBACK: Partial<Record<PartId, PartId>> = { chest: 'shoulder', arm: 'shoulder' }
@@ -14,11 +14,15 @@ export function stretchPartsOf(parts: PartId[]): PartId[] {
   return out
 }
 
-/** 그날 한 부위에 맞는 스트레칭을 부위마다 perPart개까지 고른다. 직접 만든 동작, 흔한 동작 순서다 */
-export function pickStretches(all: Stretch[], parts: PartId[], when: StretchWhen, perPart: number): Stretch[] {
-  const usable = all.filter(s => !s.hidden && s.when === when)
-  const of = (part: PartId) => usable.filter(s => s.part === part).sort((a, b) => Number(b.custom) - Number(a.custom) || a.order - b.order)
-  const out: Stretch[] = []
+/**
+ * 운동 전(pre) 또는 후(post)에 보여 줄 스트레칭을 고른다.
+ * 항상 보여 주는 동작이 맨 위, 그다음 그날 부위마다 perPart개까지. 직접 만든 동작, 흔한 동작 순서다.
+ */
+export function pickStretches(all: Stretch[], parts: PartId[], when: 'pre' | 'post', perPart: number): Stretch[] {
+  const usable = all.filter(s => !s.hidden && (s.when === when || s.when === 'both'))
+  const byOrder = (a: Stretch, b: Stretch) => Number(b.custom) - Number(a.custom) || a.order - b.order
+  const out: Stretch[] = usable.filter(s => s.pinned).sort(byOrder)
+  const of = (part: PartId) => usable.filter(s => s.part === part && !s.pinned).sort(byOrder)
   const add = (list: Stretch[], limit: number) => {
     let added = 0
     for (const s of list) {

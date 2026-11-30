@@ -25,7 +25,7 @@ const CARDIO: SeedRow[] = [
 
 const SEED = [...(seed as SeedRow[]), ...CARDIO]
 
-type StretchSeedRow = Pick<Stretch, 'id' | 'name' | 'nameEn' | 'part' | 'when' | 'sec' | 'images' | 'order'>
+type StretchSeedRow = Pick<Stretch, 'id' | 'name' | 'nameEn' | 'part' | 'when' | 'sec' | 'images' | 'order' | 'pinned'>
 const STRETCH_SEED = stretchSeed as StretchSeedRow[]
 
 /** 종목·스트레칭 데이터가 바뀌었는지 가리는 값 */
@@ -35,7 +35,7 @@ function seedSignature(): string {
     for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0
   }
   for (const e of SEED) add(`${e.id}|${e.name}|${e.part}|${e.mode}|${e.featured}|${e.primaryMuscles.length}|${e.images.length}`)
-  for (const s of STRETCH_SEED) add(`${s.id}|${s.name}|${s.part}|${s.when}|${s.sec}|${s.order}`)
+  for (const s of STRETCH_SEED) add(`${s.id}|${s.name}|${s.part}|${s.when}|${s.sec}|${s.order}|${s.pinned}`)
   return `${SEED.length}:${STRETCH_SEED.length}:${h}`
 }
 
@@ -81,7 +81,12 @@ export async function ensureSeeded(): Promise<void> {
         const old = had.get(s.id)
         if (!old) return { ...s, custom: false, hidden: false, seedName: s.name }
         const renamedByUser = old.name !== (old.seedName ?? old.name) && old.name !== s.name
-        return { ...old, nameEn: s.nameEn, images: s.images, order: s.order, name: renamedByUser ? old.name : s.name, seedName: s.name }
+        return {
+          ...old, nameEn: s.nameEn, images: s.images, order: s.order,
+          // 이 칸이 생기기 전에 설치된 동작만 데이터의 값을 받는다. 사용자가 끄고 켠 것은 그대로 둔다
+          pinned: old.pinned ?? s.pinned,
+          name: renamedByUser ? old.name : s.name, seedName: s.name,
+        }
       }),
     )
     await db.kv.put({ key: 'seedSignature', value: signature })
@@ -285,7 +290,7 @@ export async function updateStretch(id: string, patch: Partial<Stretch>): Promis
 export async function addStretch(input: { name: string; part: PartId; when: StretchWhen }): Promise<Stretch> {
   const s: Stretch = {
     id: `custom-${crypto.randomUUID()}`, name: input.name.trim(), nameEn: null, part: input.part, when: input.when,
-    sec: 30, images: [], order: 0, custom: true, hidden: false, seedName: null,
+    sec: 30, images: [], order: 0, pinned: false, custom: true, hidden: false, seedName: null,
   }
   await db.stretches.add(s)
   return s

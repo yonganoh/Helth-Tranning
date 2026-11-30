@@ -24,3 +24,6 @@ export const exerciseImageUrls = (path: string): [string, string] => [
   `https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/${path}`,
   `https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises/${path}`,
 ]
+
+/** 유튜브에서 그 동작을 검색한 주소 */
+export const videoSearchUrl = (query: string) => `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`

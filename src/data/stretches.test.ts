@@ -42,3 +42,12 @@ test('흔한 동작이 앞 순서를 받고, 부위 이름만 남는 운동 후 
   expect(get('Adductor_Groin').name).toBe('내전근 사타구니 스트레칭')
   expect(get('Childs_Pose').name).toBe('차일드 포즈')
 })
+
+test('무릎 관리 동작 6개가 항상 보여 주기로 켜져 있다', () => {
+  const pinned = list.filter(s => s.pinned)
+  expect(pinned.map(s => s.id).sort()).toEqual([
+    'IT_Band_and_Glute_Stretch', 'Iliotibial_Tract-SMR', 'Kneeling_Hip_Flexor', 'Quad_Stretch', 'Quadriceps-SMR',
+    'Standing_Hamstring_and_Calf_Stretch',
+  ])
+  expect(pinned.filter(s => s.when === 'pre')).toHaveLength(2)
+})

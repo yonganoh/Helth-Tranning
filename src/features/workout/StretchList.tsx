@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useSettings } from '@/db/hooks'
 import { updateStretch } from '@/db/repo'
-import { exerciseImageUrls } from '@/domain/muscles'
+import { exerciseImageUrls, videoSearchUrl } from '@/domain/muscles'
 import { formatClock, MIN_REST_SEC, remainingSec } from '@/domain/rest'
 import type { Stretch } from '@/domain/types'
 import { keepAwake, playBeep, primeAudio, vibrate } from '@/lib/alarm'
@@ -84,6 +84,14 @@ function StretchTimer({ stretch, onDone, onClose }: { stretch: Stretch; onDone: 
           <DialogDescription>{stretch.nameEn ?? '직접 만든 스트레칭'}</DialogDescription>
         </DialogHeader>
         <Photos stretch={stretch} />
+        <a
+          href={videoSearchUrl(`${stretch.nameEn ?? stretch.name} stretch 스트레칭`)}
+          target="_blank"
+          rel="noreferrer"
+          className="flex h-11 items-center justify-center rounded-lg border text-sm font-semibold text-primary"
+        >
+          영상 찾기 (유튜브)
+        </a>
         <div className="flex items-center justify-center gap-4">
           <button type="button" aria-label="시간 줄이기" className={step} disabled={endAt !== null || paused !== null} onClick={() => change(-10)}>
             <Minus className="size-4" aria-hidden />

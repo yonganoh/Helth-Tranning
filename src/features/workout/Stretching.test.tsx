@@ -39,7 +39,7 @@ describe('준비 스트레칭', () => {
     expect(await screen.findByRole('heading', { name: '하체 준비 스트레칭' })).toBeInTheDocument()
     const checks = screen.getAllByRole('button', { name: / 완료$/ })
     expect(checks.length).toBeGreaterThanOrEqual(2)
-    expect(checks.length).toBeLessThanOrEqual(4)
+    expect(checks.length).toBeLessThanOrEqual(6) // 그 부위 4개까지 + 항상 보여 주는 동작
   })
 
   test('체크한 동작은 종목을 고른 뒤 그날 운동에 남는다', async () => {
@@ -114,7 +114,7 @@ describe('마무리 스트레칭', () => {
     const section = await screen.findByRole('region', { name: '마무리 스트레칭' })
     const checks = within(section).getAllByRole('button', { name: / 완료$/ })
     expect(checks.length).toBeGreaterThanOrEqual(2)
-    expect(checks.length).toBeLessThanOrEqual(3)
+    expect(checks.length).toBeLessThanOrEqual(7) // 부위당 3개까지 + 항상 보여 주는 동작
     await userEvent.click(checks[0])
     await userEvent.click(checks[1])
     await userEvent.click(screen.getByRole('button', { name: '저장하고 달력 보기' }))
@@ -126,7 +126,7 @@ describe('스트레칭 타이머', () => {
   function Harness() {
     const [checked, setChecked] = useState<string[]>([])
     const stretches = [
-      { id: 'Arm_Circles', name: '팔 돌리기', nameEn: 'Arm Circles', part: 'shoulder' as const, when: 'pre' as const, sec: 30, images: ['Arm_Circles/0.jpg'], order: 1, custom: false, hidden: false, seedName: null },
+      { id: 'Arm_Circles', name: '팔 돌리기', nameEn: 'Arm Circles', part: 'shoulder' as const, when: 'pre' as const, sec: 30, images: ['Arm_Circles/0.jpg'], order: 1, pinned: false, custom: false, hidden: false, seedName: null },
     ]
     return <StretchList stretches={stretches} checked={checked} onToggle={id => setChecked(c => (c.includes(id) ? c.filter(x => x !== id) : [...c, id]))} />
   }
@@ -174,7 +174,7 @@ describe('스트레칭 타이머', () => {
 describe('스트레칭 타이머 멈춤과 화면 유지', () => {
   function One() {
     const stretches = [
-      { id: 'Arm_Circles', name: '팔 돌리기', nameEn: 'Arm Circles', part: 'shoulder' as const, when: 'pre' as const, sec: 30, images: [], order: 1, custom: false, hidden: false, seedName: null },
+      { id: 'Arm_Circles', name: '팔 돌리기', nameEn: 'Arm Circles', part: 'shoulder' as const, when: 'pre' as const, sec: 30, images: [], order: 1, pinned: false, custom: false, hidden: false, seedName: null },
     ]
     return <StretchList stretches={stretches} checked={[]} onToggle={() => {}} />
   }
@@ -201,5 +201,25 @@ describe('스트레칭 타이머 멈춤과 화면 유지', () => {
     expect(alarm.keepAwake).toHaveBeenLastCalledWith(true)
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(alarm.keepAwake).toHaveBeenLastCalledWith(false))
+  })
+})
+
+describe('무릎 관리와 영상 찾기', () => {
+  test('가슴 운동을 해도 준비 스트레칭 맨 위에 무릎 관리 동작이 나온다', async () => {
+    renderAt(<WorkoutPage />, '/workout')
+    await userEvent.click(await screen.findByRole('button', { name: /^가슴/ }))
+    await screen.findByRole('heading', { name: '가슴 준비 스트레칭' })
+    const names = screen.getAllByRole('button', { name: / 완료$/ }).map(b => b.getAttribute('aria-label'))
+    expect(names.slice(0, 2)).toEqual(['대퇴사두 폼롤러 완료', '장경인대 폼롤러 완료'])
+  })
+
+  test('타이머 창에서 유튜브 영상 찾기로 갈 수 있다', async () => {
+    renderAt(<WorkoutPage />, '/workout')
+    await userEvent.click(await screen.findByRole('button', { name: /^가슴/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^대퇴사두 폼롤러 30초/ }))
+    const link = within(await screen.findByRole('dialog')).getByRole('link', { name: '영상 찾기 (유튜브)' })
+    expect(link).toHaveAttribute('href', expect.stringContaining('youtube.com/results?search_query='))
+    expect(decodeURIComponent(link.getAttribute('href')!)).toContain('Quadriceps-SMR')
+    expect(link).toHaveAttribute('target', '_blank')
   })
 })

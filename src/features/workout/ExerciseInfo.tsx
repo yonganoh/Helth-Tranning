@@ -4,7 +4,7 @@ import Model, { type IExerciseData, type Muscle } from 'react-body-highlighter'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { db } from '@/db/db'
 import { useSettings } from '@/db/hooks'
-import { exerciseImageUrls, MUSCLE_ON_MAP, musclesKo } from '@/domain/muscles'
+import { exerciseImageUrls, MUSCLE_ON_MAP, musclesKo, videoSearchUrl } from '@/domain/muscles'
 import type { Exercise } from '@/domain/types'
 
 function Photos({ ex }: { ex: Exercise }) {
@@ -61,6 +61,14 @@ export function ExerciseInfo({ exerciseId, onClose }: { exerciseId: string | nul
               <DialogTitle>{ex.name}</DialogTitle>
               <DialogDescription>{ex.nameEn ?? settings.partNames[ex.part]}</DialogDescription>
             </DialogHeader>
+            <a
+              href={videoSearchUrl(`${ex.nameEn ?? ex.name} 운동 자세`)}
+              target="_blank"
+              rel="noreferrer"
+              className="flex h-11 items-center justify-center rounded-lg border text-sm font-semibold text-primary"
+            >
+              영상 찾기 (유튜브)
+            </a>
             {ex.images.length === 0 && ex.primaryMuscles.length === 0 ? (
               <p className="text-sm text-muted-foreground">이 종목은 자세 사진과 근육 정보가 없습니다.</p>
             ) : (
