@@ -3,7 +3,7 @@ import type { Session } from '@/domain/types'
 import { db } from './db'
 import {
   addExercise, addItem, allExercisesMap, deleteSession, ensureSeeded, finishSession, getActiveSession, getSettings,
-  lastItemFor, lastItemsMap, listExercises, saveSession, searchExercises, sessionsBetween, sessionsOn, startSession, updateExercise,
+  lastItemFor, lastItemsMap, listExercises, matchExercises, saveSession, searchExercises, sessionsBetween, sessionsOn, startSession, updateExercise,
   updateSettings,
 } from './repo'
 
@@ -207,4 +207,12 @@ describe('종목 데이터 갱신', () => {
     await ensureSeeded()
     expect((await db.exercises.get(BENCH))?.name).toBe('바뀐 이름')
   })
+})
+
+test('matchExercises는 읽어 둔 목록에서 한글·영어 이름으로 거르고 50개까지만 준다', async () => {
+  const rows = await listExercises('chest')
+  expect(matchExercises(rows, 'bench press').some(e => e.id === BENCH)).toBe(true)
+  expect(matchExercises(rows, '벤치').some(e => e.id === BENCH)).toBe(true)
+  expect(matchExercises(rows, '  ')).toEqual([])
+  expect(matchExercises(rows, '프레스').length).toBeLessThanOrEqual(50)
 })

@@ -1,10 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Info, Plus, Search } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
 import { Input } from '@/components/ui/input'
 import { useSettings } from '@/db/hooks'
-import { addExercise, lastItemsMap, listExercises, searchExercises } from '@/db/repo'
+import { addExercise, lastItemsMap, matchExercises, visibleExercises } from '@/db/repo'
 import { formatWeight } from '@/domain/session'
 import type { Exercise, PartId, RecordMode, SessionItem } from '@/domain/types'
 import { ExerciseInfo } from './ExerciseInfo'
@@ -33,8 +33,11 @@ export function ExerciseSheet({ part, open, onOpenChange, onPick }: Props) {
   const [q, setQ] = useState('')
   const [infoId, setInfoId] = useState<string | null>(null)
   const query = q.trim()
-  const rows = useLiveQuery(() => (query ? searchExercises(query) : listExercises(part)), [part, query])
-  const partCount = useLiveQuery(async () => (await listExercises(part)).length, [part])
+  // 목록은 한 번만 읽고, 검색은 그 안에서 바로 거른다
+  const all = useLiveQuery(visibleExercises, [])
+  const inPart = useMemo(() => all?.filter(e => e.part === part), [all, part])
+  const rows = useMemo(() => (query ? all && matchExercises(all, query) : inPart), [all, inPart, query])
+  const partCount = inPart?.length
   const last = useLiveQuery(lastItemsMap, [])
   const exists = rows?.some(e => e.name === query)
 

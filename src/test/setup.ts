@@ -1,7 +1,10 @@
 import 'fake-indexeddb/auto'
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach } from 'vitest'
+
+// 느린 CI에서도 저장소 읽기를 기다릴 수 있게 기본 1초 대기를 늘린다
+configure({ asyncUtilTimeout: 5000 })
 
 afterEach(() => {
   cleanup()

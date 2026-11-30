@@ -71,13 +71,23 @@ export async function listExercises(part: PartId): Promise<Exercise[]> {
   return rows.filter(visible).sort(byUse)
 }
 
-export async function searchExercises(q: string): Promise<Exercise[]> {
+/** 이미 읽어 둔 목록에서 이름(한글·영어)으로 거른다. 글자를 칠 때마다 저장소를 다시 읽지 않기 위해 쓴다 */
+export function matchExercises(rows: Exercise[], q: string): Exercise[] {
   const needle = q.trim().toLowerCase()
   if (!needle) return []
-  const rows = await db.exercises
-    .filter(e => visible(e) && (e.name.toLowerCase().includes(needle) || (e.nameEn ?? '').toLowerCase().includes(needle)))
-    .toArray()
-  return rows.sort(byUse).slice(0, 50)
+  return rows
+    .filter(e => e.name.toLowerCase().includes(needle) || (e.nameEn ?? '').toLowerCase().includes(needle))
+    .slice(0, 50)
+}
+
+/** 기록할 수 있고 숨기지 않은 모든 종목, 쓰는 순서대로 */
+export async function visibleExercises(): Promise<Exercise[]> {
+  return (await db.exercises.toArray()).filter(visible).sort(byUse)
+}
+
+export async function searchExercises(q: string): Promise<Exercise[]> {
+  if (!q.trim()) return []
+  return matchExercises(await visibleExercises(), q)
 }
 
 export async function allExercisesMap(): Promise<Map<string, Exercise>> {
