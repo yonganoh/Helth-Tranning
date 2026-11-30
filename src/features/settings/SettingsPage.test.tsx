@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { exportBackup, lastBackupAt } from '@/db/backup'
 import { db } from '@/db/db'
-import { getSettings, listBodyMetrics, listExercises, sessionsOn, updateSettings } from '@/db/repo'
+import { addItem, getSettings, listBodyMetrics, listExercises, sessionsOn, startSession, updateSettings } from '@/db/repo'
 import { CalendarPage } from '@/features/calendar/CalendarPage'
 import { BENCH, renderAt, resetDb, seedFinished } from '@/test/fixtures'
 import { SettingsPage } from './SettingsPage'
@@ -232,8 +232,8 @@ describe('백업과 복원', () => {
     expect(await screen.findByText('아직 백업한 적이 없습니다.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '파일로 백업' }))
     await waitFor(() => expect(saved?.name).toMatch(/^운동기록-백업-\d{4}-\d{2}-\d{2}\.json$/))
-    expect(await lastBackupAt()).not.toBeNull()
     expect(await screen.findByText(/마지막 백업: 오늘/)).toBeInTheDocument()
+    expect(await lastBackupAt()).not.toBeNull()
   })
 
   test('백업 파일을 고르면 무엇이 바뀌는지 보여 주고, 확인해야 복원한다', async () => {
@@ -270,5 +270,40 @@ describe('백업과 복원', () => {
     expect(await screen.findByText('백업 파일이 아닙니다. 이 앱에서 내보낸 .json 파일을 골라 주세요.')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(await sessionsOn('2026-11-21')).toHaveLength(1)
+  })
+})
+
+describe('백업과 복원의 안전장치', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  test('파일 저장에 실패하면 알려 주고 백업한 것으로 치지 않는다', async () => {
+    URL.createObjectURL = vi.fn(() => {
+      throw new Error('blocked')
+    })
+    renderAt(<SettingsPage />)
+    await userEvent.click(await screen.findByRole('button', { name: '파일로 백업' }))
+    expect(await screen.findByText('백업 파일을 저장하지 못했습니다. 다시 해 보세요.')).toBeInTheDocument()
+    expect(await lastBackupAt()).toBeNull()
+  })
+
+  test('진행 중인 운동이 있으면 복원 전에 따로 경고한다', async () => {
+    const file = new File([JSON.stringify(await exportBackup(Date.now()))], 'backup.json', { type: 'application/json' })
+    await addItem((await startSession(Date.now())).id, BENCH)
+    localStorage.setItem('stopwatch:live:abc:0', '{"index":0,"startAt":1}')
+    renderAt(<SettingsPage />)
+    await userEvent.upload(await screen.findByLabelText('백업 파일 고르기'), file)
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('지금 진행 중인 운동도 함께 사라집니다.')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: '복원' }))
+    await screen.findByText('복원했습니다.')
+    expect(localStorage.getItem('stopwatch:live:abc:0')).toBeNull()
+  })
+
+  test('터무니없이 큰 파일은 읽지 않는다', async () => {
+    const big = new File(['x'], 'big.json', { type: 'application/json' })
+    Object.defineProperty(big, 'size', { value: 60 * 1024 * 1024 })
+    renderAt(<SettingsPage />)
+    await userEvent.upload(await screen.findByLabelText('백업 파일 고르기'), big)
+    expect(await screen.findByText('파일이 너무 큽니다. 이 앱에서 내보낸 백업 파일이 맞는지 확인해 주세요.')).toBeInTheDocument()
   })
 })

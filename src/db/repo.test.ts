@@ -1,6 +1,6 @@
 import { dateKey } from '@/domain/date'
 import type { Session } from '@/domain/types'
-import { exportBackup, importBackup, lastBackupAt } from './backup'
+import { exportBackup, importBackup, lastBackupAt, markBackedUp } from './backup'
 import { db } from './db'
 import {
   addExercise, addItem, allExercisesMap, deleteSession, ensureSeeded, finishSession, getActiveSession, getSettings,
@@ -328,15 +328,37 @@ describe('백업과 복원', () => {
     await updateStretch('Arm_Circles', { sec: 45 })
   }
 
-  test('내보낸 백업에 기록과 설정이 모두 들어 있고, 마지막 백업 시각이 남는다', async () => {
+  test('내보낸 백업에 기록과 설정이 모두 들어 있다', async () => {
     await makeData()
-    expect(await lastBackupAt()).toBeNull()
     const file = await exportBackup(T0 + 1000)
     expect(file.data.sessions).toHaveLength(1)
     expect(file.data.bodyEntries).toHaveLength(1)
     expect(file.data.settings?.restDefaultSec).toBe(120)
     expect(file.data.exercises.length).toBeGreaterThan(700)
-    expect(await lastBackupAt()).toBe(T0 + 1000)
+  })
+
+  test('백업 시각은 파일을 만든 때가 아니라 저장을 마쳤다고 알린 때에 남는다', async () => {
+    await exportBackup(T0 + 1000)
+    expect(await lastBackupAt()).toBeNull()
+    await markBackedUp(T0 + 2000)
+    expect(await lastBackupAt()).toBe(T0 + 2000)
+  })
+
+  test('복원하면 그 백업을 만든 때가 마지막 백업 시각이 된다', async () => {
+    await makeData()
+    const file = JSON.parse(JSON.stringify(await exportBackup(T0 + 5000)))
+    await importBackup(file)
+    expect(await lastBackupAt()).toBe(T0 + 5000)
+  })
+
+  test('백업에 들어 있던 끝내지 않은 운동은 복원하지 않는다', async () => {
+    await makeData()
+    await addItem((await startSession(T0 + 90_000)).id, SQUAT)
+    const file = JSON.parse(JSON.stringify(await exportBackup(T0)))
+    expect(file.data.sessions).toHaveLength(2)
+    await importBackup(file)
+    expect(await getActiveSession()).toBeUndefined()
+    expect(await db.sessions.count()).toBe(1)
   })
 
   test('지운 뒤 복원하면 기록·설정·직접 바꾼 것이 그대로 돌아온다', async () => {

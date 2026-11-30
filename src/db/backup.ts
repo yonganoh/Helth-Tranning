@@ -1,21 +1,25 @@
-import { BACKUP_APP, BACKUP_VERSION, type BackupFile } from '@/domain/backup'
+import { BACKUP_APP, BACKUP_VERSION, normalizeBackup, type BackupFile } from '@/domain/backup'
 import type { Settings } from '@/domain/types'
 import { db } from './db'
 import { ensureSeeded } from './repo'
 
 const LAST_BACKUP = 'lastBackupAt'
 
-/** 폰에 있는 기록과 설정 전부를 백업 파일 모양으로 만든다 */
+/** 폰에 있는 기록과 설정 전부를 백업 파일 모양으로 만든다. 저장을 마친 뒤 markBackedUp을 따로 부른다 */
 export async function exportBackup(now: number): Promise<BackupFile> {
   const [exercises, sessions, stretches, bodyMetrics, bodyEntries, settings] = await Promise.all([
     db.exercises.toArray(), db.sessions.toArray(), db.stretches.toArray(), db.bodyMetrics.toArray(), db.bodyEntries.toArray(),
     db.kv.get('settings'),
   ])
-  await db.kv.put({ key: LAST_BACKUP, value: now })
   return {
     app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: now,
     data: { exercises, sessions, stretches, bodyMetrics, bodyEntries, settings: (settings?.value as Settings | undefined) ?? null },
   }
+}
+
+/** 백업을 실제로 저장한 뒤에 부른다 (파일 저장, 드라이브 올리기 등) */
+export async function markBackedUp(now: number): Promise<void> {
+  await db.kv.put({ key: LAST_BACKUP, value: now })
 }
 
 export async function lastBackupAt(): Promise<number | null> {
@@ -28,7 +32,7 @@ export async function lastBackupAt(): Promise<number | null> {
  * 끝난 뒤 종목·스트레칭 데이터를 다시 맞춰, 백업 이후에 추가된 종목도 들어가게 한다.
  */
 export async function importBackup(file: BackupFile): Promise<void> {
-  const { exercises, sessions, stretches, bodyMetrics, bodyEntries, settings } = file.data
+  const { exercises, sessions, stretches, bodyMetrics, bodyEntries, settings } = normalizeBackup(file).data
   await db.transaction('rw', [db.exercises, db.sessions, db.stretches, db.bodyMetrics, db.bodyEntries, db.kv], async () => {
     await Promise.all([db.exercises.clear(), db.sessions.clear(), db.stretches.clear(), db.bodyMetrics.clear(), db.bodyEntries.clear()])
     await db.exercises.bulkAdd(exercises)
@@ -39,6 +43,19 @@ export async function importBackup(file: BackupFile): Promise<void> {
     if (settings) await db.kv.put({ key: 'settings', value: settings })
     else await db.kv.delete('settings')
     await db.kv.delete('seedSignature')
+    // 이 폰의 기록은 이제 그 백업과 같으므로, 백업한 때를 그대로 물려받는다
+    await db.kv.put({ key: LAST_BACKUP, value: file.exportedAt })
   })
+  clearTimerKeys()
   await ensureSeeded()
+}
+
+/** 복원 전 운동에 딸려 있던 스톱워치·휴식 타이머 표시를 지운다 */
+function clearTimerKeys() {
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith('stopwatch:')) localStorage.removeItem(key)
+    sessionStorage.removeItem('restEndAt')
+  } catch {
+    // 저장소를 못 쓰는 환경이면 지울 것도 없다
+  }
 }

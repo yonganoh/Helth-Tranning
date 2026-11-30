@@ -11,8 +11,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      // 새 버전이 올라오면 다음에 앱을 열 때 자동으로 바뀐다
-      registerType: 'autoUpdate',
+      // 새 버전은 받아만 두고, 바꾸는 때는 앱이 정한다 (src/main.tsx: 화면이 가려졌을 때)
+      registerType: 'prompt',
       includeAssets: ['favicon.svg'],
       manifest: {
         name: '운동 기록',
@@ -22,6 +22,7 @@ export default defineConfig({
         // GitHub Pages의 하위 주소에서도 맞도록 상대 경로로 둔다
         start_url: '.',
         scope: '.',
+        id: './',
         display: 'standalone',
         orientation: 'portrait',
         background_color: '#ffffff',
@@ -45,7 +46,7 @@ export default defineConfig({
             handler: 'CacheFirst',
             options: {
               cacheName: 'exercise-photos',
-              expiration: { maxEntries: 800, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              expiration: { maxEntries: 800, maxAgeSeconds: 60 * 60 * 24 * 365, purgeOnQuotaError: true },
               cacheableResponse: { statuses: [200] },
             },
           },

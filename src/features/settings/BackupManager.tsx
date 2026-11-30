@@ -2,7 +2,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { exportBackup, importBackup, lastBackupAt } from '@/db/backup'
+import { exportBackup, importBackup, lastBackupAt, markBackedUp } from '@/db/backup'
+import { useActiveSession } from '@/db/hooks'
 import { backupFileName, daysSinceBackup, readBackup, type BackupFile } from '@/domain/backup'
 import { completedItems } from '@/domain/session'
 
@@ -14,8 +15,12 @@ function saveAsFile(name: string, text: string) {
   document.body.append(a)
   a.click()
   a.remove()
-  URL.revokeObjectURL(url)
+  // 저장이 시작되기 전에 주소를 없애지 않도록 조금 기다렸다가 정리한다
+  setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
+
+/** 몇 년 치 기록도 수 MB를 넘지 않는다. 이보다 크면 다른 파일이다 */
+const MAX_FILE_BYTES = 50 * 1024 * 1024
 
 const dayLabel = (ts: number) => {
   const d = new Date(ts)
@@ -25,22 +30,33 @@ const dayLabel = (ts: number) => {
 export function BackupManager() {
   // undefined: 읽는 중, null: 백업한 적 없음
   const last = useLiveQuery(async () => (await lastBackupAt()) ?? null, [])
+  const active = useActiveSession()
   const [pending, setPending] = useState<BackupFile | null>(null)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const input = useRef<HTMLInputElement>(null)
 
   const backup = async () => {
-    const now = Date.now()
-    saveAsFile(backupFileName(now), JSON.stringify(await exportBackup(now)))
+    setMessage('')
     setError('')
-    setMessage('백업 파일을 저장했습니다. 다운로드 폴더를 확인하세요.')
+    try {
+      const now = Date.now()
+      saveAsFile(backupFileName(now), JSON.stringify(await exportBackup(now)))
+      await markBackedUp(now)
+      setMessage('백업 파일을 저장했습니다. 다운로드 폴더를 확인하세요.')
+    } catch {
+      setError('백업 파일을 저장하지 못했습니다. 다시 해 보세요.')
+    }
   }
 
   const choose = async (file: File | undefined) => {
     setMessage('')
     setError('')
     if (!file) return
+    if (file.size > MAX_FILE_BYTES) {
+      setError('파일이 너무 큽니다. 이 앱에서 내보낸 백업 파일이 맞는지 확인해 주세요.')
+      return
+    }
     const result = readBackup(await file.text())
     if (result.ok) setPending(result.file)
     else setError(result.reason)
@@ -53,7 +69,7 @@ export function BackupManager() {
       await importBackup(pending)
       setMessage('복원했습니다.')
     } catch {
-      setError('복원하지 못했습니다. 기록은 바뀌지 않았습니다. 다른 백업 파일로 해 보세요.')
+      setError('복원하지 못했습니다. 달력에서 기록을 확인하고, 다른 백업 파일로 다시 해 보세요.')
     }
     setPending(null)
   }
@@ -92,6 +108,7 @@ export function BackupManager() {
               운동 {workouts}건 · 신체 기록 {pending.data.bodyEntries.length}건
             </p>
           )}
+          {active && <p className="text-sm font-semibold text-destructive">지금 진행 중인 운동도 함께 사라집니다.</p>}
           <DialogFooter>
             <Button variant="outline" className="h-11" onClick={() => setPending(null)}>취소</Button>
             <Button variant="destructive" className="h-11" onClick={() => void restore()}>복원</Button>

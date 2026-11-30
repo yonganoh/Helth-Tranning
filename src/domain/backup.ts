@@ -29,11 +29,29 @@ const TOO_NEW = '이 백업은 더 새 버전의 앱에서 만든 것입니다. 
 const BROKEN = '백업 파일의 내용이 손상되었습니다. 다른 백업 파일로 해 보세요.'
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-const rowsWithId = (v: unknown): boolean => Array.isArray(v) && v.every(r => isRecord(r) && typeof r.id === 'string')
+const isText = (v: unknown): v is string => typeof v === 'string'
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const isDateKey = (v: unknown) => isText(v) && /^\d{4}-\d{2}-\d{2}$/.test(v)
+
+const PARTS = ['chest', 'back', 'shoulder', 'arm', 'core', 'leg', 'cardio']
+const MODES = ['weight_reps', 'reps', 'time', 'time_distance']
+const WHENS = ['pre', 'post', 'both']
+
+type Row = Record<string, unknown>
+/** 목록이고, 줄마다 id가 있고, 줄마다 check를 통과하는가 */
+const rows = (v: unknown, check: (r: Row) => boolean): boolean =>
+  Array.isArray(v) && v.every(r => isRecord(r) && isText(r.id) && check(r))
+
+const sessionOk = (s: Row) =>
+  isDateKey(s.date) && isNum(s.startedAt) && (s.endedAt === null || isNum(s.endedAt)) &&
+  Array.isArray(s.items) && s.items.every(it => isRecord(it) && isText(it.exerciseId) && Array.isArray(it.sets) && it.sets.every(isRecord))
 
 export type ReadResult = { ok: true; file: BackupFile } | { ok: false; reason: string }
 
-/** 파일의 글을 읽어 백업인지 확인한다. 받아들일 수 없으면 이유를 돌려준다 */
+/**
+ * 파일의 글을 읽어 백업인지 확인한다. 받아들일 수 없으면 이유를 돌려준다.
+ * 복원은 되돌릴 수 없으므로, 앱이 읽다가 멈출 만한 줄이 하나라도 있으면 받지 않는다.
+ */
 export function readBackup(text: string): ReadResult {
   let parsed: unknown
   try {
@@ -44,14 +62,64 @@ export function readBackup(text: string): ReadResult {
   if (!isRecord(parsed) || parsed.app !== BACKUP_APP || typeof parsed.version !== 'number') return { ok: false, reason: NOT_BACKUP }
   if (parsed.version > BACKUP_VERSION) return { ok: false, reason: TOO_NEW }
   const data = parsed.data
-  if (!isRecord(data)) return { ok: false, reason: BROKEN }
-  const lists = ['exercises', 'sessions', 'stretches', 'bodyMetrics', 'bodyEntries'] as const
-  if (!lists.every(k => rowsWithId(data[k]))) return { ok: false, reason: BROKEN }
-  const sessionsOk = (data.sessions as Record<string, unknown>[]).every(
-    s => typeof s.date === 'string' && typeof s.startedAt === 'number' && Array.isArray(s.items),
-  )
-  if (!sessionsOk || (data.settings !== null && !isRecord(data.settings))) return { ok: false, reason: BROKEN }
+  if (!Number.isInteger(parsed.version) || parsed.version < 1 || !isNum(parsed.exportedAt) || !isRecord(data)) {
+    return { ok: false, reason: BROKEN }
+  }
+  const ok =
+    rows(data.exercises, e => isText(e.name) && PARTS.includes(e.part as string) && MODES.includes(e.mode as string)) &&
+    rows(data.sessions, sessionOk) &&
+    rows(data.stretches, s => isText(s.name) && PARTS.includes(s.part as string) && WHENS.includes(s.when as string)) &&
+    rows(data.bodyMetrics, m => isText(m.name)) &&
+    rows(data.bodyEntries, e => isText(e.metricId) && isDateKey(e.date) && isNum(e.value)) &&
+    (data.settings === null || isRecord(data.settings))
+  if (!ok) return { ok: false, reason: BROKEN }
   return { ok: true, file: parsed as unknown as BackupFile }
+}
+
+const numOrNull = (v: unknown) => (isNum(v) ? v : null)
+const texts = (v: unknown) => (Array.isArray(v) ? v.filter(isText) : [])
+
+/**
+ * 복원하기 전에 백업을 다듬는다: 이전 버전 백업에 없는 칸을 기본값으로 채우고, 끝내지 않은 운동은 뺀다.
+ * (끝내지 않은 운동을 되살리면 몇 주 뒤에 "이어서 하기"가 되어 운동 시간이 엉뚱하게 길어진다)
+ */
+export function normalizeBackup(file: BackupFile): BackupFile {
+  const d = file.data
+  return {
+    ...file,
+    data: {
+      ...d,
+      exercises: d.exercises.map(e => ({
+        ...e,
+        nameEn: e.nameEn ?? null, restSec: numOrNull(e.restSec), lastUsedAt: numOrNull(e.lastUsedAt),
+        featured: Boolean(e.featured), favorite: Boolean(e.favorite), hidden: Boolean(e.hidden), custom: Boolean(e.custom),
+        primaryMuscles: texts(e.primaryMuscles), secondaryMuscles: texts(e.secondaryMuscles), images: texts(e.images),
+        seedName: e.seedName ?? null,
+      })),
+      sessions: d.sessions
+        .filter(s => s.endedAt !== null)
+        .map(s => ({
+          ...s,
+          memo: isText(s.memo) ? s.memo : '', stretchPre: texts(s.stretchPre), stretchPost: texts(s.stretchPost),
+          items: s.items.map(it => ({
+            ...it,
+            memo: isText(it.memo) ? it.memo : '',
+            sets: it.sets.map(x => ({
+              weight: numOrNull(x.weight), reps: numOrNull(x.reps), sec: numOrNull(x.sec), km: numOrNull(x.km), done: Boolean(x.done),
+            })),
+          })),
+        })),
+      stretches: d.stretches.map(s => ({
+        ...s,
+        nameEn: s.nameEn ?? null, sec: isNum(s.sec) && s.sec > 0 ? s.sec : 30, images: texts(s.images),
+        order: isNum(s.order) ? s.order : 999, pinned: Boolean(s.pinned), hidden: Boolean(s.hidden),
+        custom: s.custom === undefined ? true : Boolean(s.custom), seedName: s.seedName ?? null,
+      })),
+      bodyMetrics: d.bodyMetrics.map((m, i) => ({
+        ...m, unit: isText(m.unit) ? m.unit : '', order: isNum(m.order) ? m.order : i, hidden: Boolean(m.hidden),
+      })),
+    },
+  }
 }
 
 /** 마지막 백업 뒤 지난 날 수. 백업한 적이 없으면 null */

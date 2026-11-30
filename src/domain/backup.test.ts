@@ -1,4 +1,4 @@
-import { BACKUP_APP, BACKUP_VERSION, backupFileName, daysSinceBackup, readBackup, type BackupFile } from './backup'
+import { BACKUP_APP, BACKUP_VERSION, backupFileName, daysSinceBackup, normalizeBackup, readBackup, type BackupFile } from './backup'
 
 const file = (over: Partial<BackupFile> = {}): BackupFile => ({
   app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: 1_800_000_000_000,
@@ -43,4 +43,63 @@ test('마지막 백업 뒤 며칠 지났는지', () => {
   expect(daysSinceBackup(null, now)).toBeNull()
   expect(daysSinceBackup(new Date(2026, 10, 28, 1).getTime(), now)).toBe(0)
   expect(daysSinceBackup(new Date(2026, 9, 20, 23).getTime(), now)).toBe(38)
+})
+
+describe('내용 검사', () => {
+  const ex = { id: 'e1', name: '벤치', part: 'chest', mode: 'weight_reps' }
+  const session = { id: 's1', date: '2026-11-28', startedAt: 1, endedAt: 2, items: [{ exerciseId: 'e1', sets: [{ weight: 60, reps: 10, done: true }] }] }
+  const withData = (data: object) => JSON.stringify({ ...file(), data: { ...file().data, ...data } })
+  const rejects = (data: object) => expect(readBackup(withData(data)).ok).toBe(false)
+
+  test('제대로 된 줄은 받는다', () => {
+    expect(readBackup(withData({ exercises: [ex], sessions: [session] })).ok).toBe(true)
+  })
+
+  test('이름·부위·기록 방식이 틀린 종목은 받지 않는다', () => {
+    rejects({ exercises: [{ ...ex, name: 5 }] })
+    rejects({ exercises: [{ ...ex, part: 'wing' }] })
+    rejects({ exercises: [{ ...ex, mode: 'magic' }] })
+  })
+
+  test('세트 목록이 틀렸거나 끝난 시각이 숫자·null이 아닌 운동은 받지 않는다', () => {
+    rejects({ sessions: [{ ...session, items: [{ exerciseId: 'e1', sets: 'x' }] }] })
+    rejects({ sessions: [{ ...session, items: [null] }] })
+    rejects({ sessions: [{ ...session, endedAt: undefined }] })
+    rejects({ sessions: [{ ...session, endedAt: 'soon' }] })
+    rejects({ sessions: [{ ...session, date: '28일' }] })
+  })
+
+  test('값이 숫자가 아닌 신체 기록, 구분이 틀린 스트레칭은 받지 않는다', () => {
+    rejects({ bodyEntries: [{ id: 'a', metricId: 'weight', date: '2026-11-28', value: '72' }] })
+    rejects({ stretches: [{ id: 'x', name: '팔', part: 'arm', when: 'sometimes' }] })
+    rejects({ bodyMetrics: [{ id: 'm', name: null }] })
+  })
+
+  test('버전이 정수가 아니거나 백업 시각이 없으면 받지 않는다', () => {
+    expect(readBackup(JSON.stringify(file({ version: 0.5 }))).ok).toBe(false)
+    expect(readBackup(JSON.stringify({ ...file(), exportedAt: 'now' })).ok).toBe(false)
+  })
+})
+
+describe('복원 전 다듬기', () => {
+  test('이전 버전 백업에 없는 칸을 기본값으로 채운다', () => {
+    const old = file()
+    old.data.exercises = [{ id: 'custom-1', name: '내 운동', part: 'chest', mode: 'reps', custom: true } as never]
+    old.data.stretches = [{ id: 'custom-2', name: '내 스트레칭', part: 'leg', when: 'post' } as never]
+    old.data.sessions = [{ id: 's', date: '2026-11-28', startedAt: 1, endedAt: 2, items: [{ exerciseId: 'custom-1', sets: [{ reps: 8, done: true }] }] } as never]
+    const out = normalizeBackup(old)
+    expect(out.data.exercises[0]).toMatchObject({ primaryMuscles: [], images: [], favorite: false, hidden: false, restSec: null, lastUsedAt: null })
+    expect(out.data.stretches[0]).toMatchObject({ sec: 30, images: [], pinned: false, hidden: false, custom: true })
+    expect(out.data.sessions[0]).toMatchObject({ memo: '', stretchPre: [], stretchPost: [] })
+    expect(out.data.sessions[0].items[0]).toMatchObject({ memo: '', sets: [{ weight: null, reps: 8, sec: null, km: null, done: true }] })
+  })
+
+  test('끝내지 않은 운동은 복원하지 않는다', () => {
+    const f = file()
+    f.data.sessions = [
+      { id: 'a', date: '2026-11-27', startedAt: 1, endedAt: 2, items: [], memo: '', stretchPre: [], stretchPost: [] },
+      { id: 'b', date: '2026-11-28', startedAt: 3, endedAt: null, items: [], memo: '', stretchPre: [], stretchPost: [] },
+    ]
+    expect(normalizeBackup(f).data.sessions.map(s => s.id)).toEqual(['a'])
+  })
 })
