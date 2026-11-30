@@ -6,6 +6,7 @@ import { db } from '@/db/db'
 import * as alarm from '@/lib/alarm'
 import { BENCH, resetDb, seedFinished } from '@/test/fixtures'
 import { LogView } from './LogView'
+import { useRestDock } from './RestDock'
 
 vi.mock('@/lib/alarm', () => ({ primeAudio: vi.fn(), playBeep: vi.fn(), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
 
@@ -13,8 +14,17 @@ const START = new Date(2026, 10, 28, 9, 0).getTime()
 
 function Harness({ editing = false, onNext = () => {}, onFinish = () => {} }) {
   const session = useActiveSession()
+  const dock = useRestDock()
   if (!session) return null
-  return <LogView session={session} itemIndex={0} editing={editing} onNext={onNext} onFinish={onFinish} />
+  return (
+    <>
+      {dock.bar}
+      <LogView
+        session={session} itemIndex={0} editing={editing}
+        onRestStart={dock.start} onRestStop={dock.stop} onNext={onNext} onFinish={onFinish}
+      />
+    </>
+  )
 }
 
 beforeEach(async () => {

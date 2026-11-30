@@ -1,4 +1,4 @@
-import { clampReps, clampWeight, completedItems, initialSets, partRecency, stepWeight, summarizeDay } from './session'
+import { clampReps, clampWeight, completedItems, initialSets, isStaleSession, partRecency, stepWeight, summarizeDay } from './session'
 import type { Exercise, Session, SetEntry } from './types'
 
 const ex = (id: string, name: string, part: Exercise['part'], mode: Exercise['mode'] = 'weight_reps'): Exercise => ({
@@ -103,4 +103,15 @@ test('partRecency: 한 적 없으면 null, 오늘 했으면 0', () => {
   expect(r.chest).toBe(3)
   expect(r.back).toBe(0)
   expect(r.leg).toBeNull()
+})
+
+test('자정을 막 넘긴 운동은 끝내지 않은 지난 운동으로 보지 않는다', () => {
+  const s = { ...session('2026-11-27', 0, [], false), startedAt: new Date(2026, 10, 27, 23, 40).getTime() }
+  expect(isStaleSession(s, new Date(2026, 10, 28, 0, 2).getTime())).toBe(false)
+  expect(isStaleSession(s, new Date(2026, 10, 28, 9, 0).getTime())).toBe(true)
+})
+
+test('같은 날이면 오래 지나도 지난 운동이 아니다', () => {
+  const s = { ...session('2026-11-28', 0, [], false), startedAt: new Date(2026, 10, 28, 7, 0).getTime() }
+  expect(isStaleSession(s, new Date(2026, 10, 28, 22, 0).getTime())).toBe(false)
 })

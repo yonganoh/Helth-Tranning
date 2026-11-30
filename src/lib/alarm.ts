@@ -36,16 +36,29 @@ export function vibrate(): void {
 }
 
 let lock: WakeLockSentinel | null = null
+let wanted = false
 
-export async function keepAwake(on: boolean): Promise<void> {
+async function acquire(): Promise<void> {
   try {
-    if (on) {
-      lock ??= (await navigator.wakeLock?.request('screen')) ?? null
-    } else {
-      await lock?.release()
-      lock = null
-    }
+    if (lock && !lock.released) return
+    lock = (await navigator.wakeLock?.request('screen')) ?? null
   } catch {
     lock = null
   }
+}
+
+// 화면이 가려지면 브라우저가 잠금을 풀어 버리므로, 돌아왔을 때 다시 요청한다
+document.addEventListener('visibilitychange', () => {
+  if (wanted && document.visibilityState === 'visible') void acquire()
+})
+
+export async function keepAwake(on: boolean): Promise<void> {
+  wanted = on
+  if (on) return acquire()
+  try {
+    await lock?.release()
+  } catch {
+    // 이미 풀린 잠금
+  }
+  lock = null
 }

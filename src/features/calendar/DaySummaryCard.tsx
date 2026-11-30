@@ -53,10 +53,10 @@ export function DaySummaryCard({ date, todayKey, sessions, exercises, settings }
                 ))}
                 {s.memo && <p className="text-xs text-muted-foreground">{s.memo}</p>}
                 <div className="mt-1 flex gap-2">
-                  <Button asChild variant="outline" size="sm" className="h-9 flex-1">
+                  <Button asChild variant="outline" className="h-11 flex-1">
                     <Link to={`/workout?edit=${s.id}`}>수정</Link>
                   </Button>
-                  <Button variant="outline" size="sm" className="h-9 flex-1" onClick={() => setDeleting(s)}>
+                  <Button variant="outline" className="h-11 flex-1" onClick={() => setDeleting(s)}>
                     삭제
                   </Button>
                 </div>

@@ -1,7 +1,8 @@
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { db } from '@/db/db'
 import { addItem, getActiveSession, getSession, saveSession, sessionsOn, startSession } from '@/db/repo'
+import * as alarm from '@/lib/alarm'
 import { BENCH, renderAt, resetDb, seedFinished, SQUAT } from '@/test/fixtures'
 import { WorkoutPage } from './WorkoutPage'
 
@@ -86,6 +87,9 @@ test('어제 운동을 버릴 수도 있다', async () => {
   await saveSession(withItem)
   renderAt(<WorkoutPage />, '/workout')
   await userEvent.click(await screen.findByRole('button', { name: '버리기' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(await db.sessions.count()).toBe(1)
+  await userEvent.click(within(dialog).getByRole('button', { name: '버리기' }))
   expect(await screen.findByRole('button', { name: /^가슴/ })).toBeInTheDocument()
   expect(await db.sessions.count()).toBe(0)
 })
@@ -127,4 +131,41 @@ test('운동 전체 메모가 저장된다', async () => {
   await userEvent.click(screen.getByRole('button', { name: '저장하고 달력 보기' }))
   await waitFor(() => expect(where()).toBe('/'))
   expect((await sessionsOn('2026-11-28'))[0].memo).toBe('컨디션 좋음')
+})
+
+test('자정을 넘겨도 하던 운동은 끊기지 않는다', async () => {
+  const s = await startSession(new Date(2026, 10, 27, 23, 40).getTime())
+  await addItem(s.id, BENCH)
+  vi.setSystemTime(new Date(2026, 10, 28, 0, 2))
+  renderAt(<WorkoutPage />, '/workout')
+  expect(await screen.findByRole('heading', { name: '벤치프레스' })).toBeInTheDocument()
+  expect(screen.queryByText(/운동을 저장할까요/)).not.toBeInTheDocument()
+  expect(await getActiveSession()).toBeDefined()
+})
+
+test('휴식 중에 다음 종목을 눌러도 휴식 표시와 알람이 이어진다', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  vi.setSystemTime(NOW)
+  vi.mocked(alarm.playBeep).mockClear()
+  renderAt(<WorkoutPage />, '/workout')
+  await pickBench()
+  await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
+  await screen.findByText('휴식 중')
+  await userEvent.click(screen.getByRole('button', { name: '다음 종목' }))
+  expect(await screen.findByText('오늘 한 종목')).toBeInTheDocument()
+  expect(screen.getByText('휴식 중')).toBeInTheDocument()
+  act(() => {
+    vi.setSystemTime(Date.now() + 90_000)
+    vi.advanceTimersByTime(300)
+  })
+  expect(screen.getByText('휴식 끝')).toBeInTheDocument()
+  expect(alarm.playBeep).toHaveBeenCalledTimes(1)
+})
+
+test('이전 운동에서 남은 휴식 표시는 새 운동에 나오지 않는다', async () => {
+  sessionStorage.setItem('restEndAt', String(NOW - 600_000))
+  renderAt(<WorkoutPage />, '/workout')
+  await pickBench()
+  expect(screen.queryByText('휴식 끝')).not.toBeInTheDocument()
+  expect(screen.queryByText('휴식 중')).not.toBeInTheDocument()
 })

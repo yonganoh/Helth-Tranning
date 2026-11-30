@@ -2,14 +2,16 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useActiveSession, useExercisesMap } from '@/db/hooks'
 import { addItem, createSessionOn, deleteSession, finishSession, getSession, startSession, updateSession } from '@/db/repo'
 import { dateKey, daysBetween, parseDateKey } from '@/domain/date'
-import { completedItems } from '@/domain/session'
+import { completedItems, isStaleSession } from '@/domain/session'
 import type { PartId, Session } from '@/domain/types'
 import { ExerciseSheet } from './ExerciseSheet'
 import { LogView } from './LogView'
 import { PartPicker } from './PartPicker'
+import { useRestDock } from './RestDock'
 
 type View = { kind: 'pick' } | { kind: 'log'; index: number } | { kind: 'finish' } | { kind: 'discarded' }
 
@@ -33,15 +35,24 @@ export function WorkoutPage() {
   const [view, setView] = useState<View | null>(null)
   const [part, setPart] = useState<PartId | null>(null)
   const [memo, setMemo] = useState<string | null>(null)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const dock = useRestDock()
+  const stopRest = dock.stop
 
   const todayKey = dateKey(Date.now())
-  const stale = live && !!session && session.date < todayKey
+  const stale = live && !!session && isStaleSession(session, Date.now())
   const staleHasWork = stale && completedItems(session).length > 0
 
   // 어제 이전에 시작해 완료한 세트가 없는 운동은 묻지 않고 치운다
   useEffect(() => {
     if (stale && session && !staleHasWork) void deleteSession(session.id)
   }, [stale, staleHasWork, session])
+
+  // 진행 중인 운동이 없으면 남아 있던 휴식 표시를 치운다
+  const idle = live && (session === null || stale)
+  useEffect(() => {
+    if (idle) stopRest()
+  }, [idle, stopRest])
 
   if (session === undefined) return null
 
@@ -53,9 +64,30 @@ export function WorkoutPage() {
         <h1 className="text-xl font-bold">{when} 운동을 저장할까요?</h1>
         <p className="text-sm text-muted-foreground">끝내지 않은 운동이 남아 있습니다. 완료한 세트만 {dayLabel(session.date)} 기록으로 저장합니다.</p>
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" className="h-12" onClick={() => void deleteSession(session.id)}>버리기</Button>
+          <Button variant="outline" className="h-12" onClick={() => setConfirmDiscard(true)}>버리기</Button>
           <Button className="h-12" onClick={() => void finishSession(session.id, session.startedAt)}>저장</Button>
         </div>
+        <Dialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>이 운동 기록을 버릴까요?</DialogTitle>
+              <DialogDescription>완료한 세트도 함께 지워지고 되돌릴 수 없습니다.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" className="h-11" onClick={() => setConfirmDiscard(false)}>취소</Button>
+              <Button
+                variant="destructive"
+                className="h-11"
+                onClick={() => {
+                  setConfirmDiscard(false)
+                  void deleteSession(session.id)
+                }}
+              >
+                버리기
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     )
   }
@@ -73,6 +105,7 @@ export function WorkoutPage() {
 
   const finish = async () => {
     if (!session) return
+    stopRest()
     if (memo !== null) await updateSession(session.id, latest => ({ ...latest, memo }))
     const result = await finishSession(session.id, Date.now())
     if (result === 'saved') navigate('/')
@@ -111,8 +144,11 @@ export function WorkoutPage() {
     return (
       <div className="flex flex-col gap-3 p-4">
         <h1 className="text-xl font-bold">{live ? '운동 중' : `${dayLabel(session.date)} 기록`}</h1>
+        {live && dock.bar}
         <LogView
           key={`${session.id}-${current.index}`}
+          onRestStart={dock.start}
+          onRestStop={dock.stop}
           session={session}
           itemIndex={current.index}
           editing={!live}
@@ -127,6 +163,7 @@ export function WorkoutPage() {
   return (
     <div className="flex flex-col gap-4 p-4">
       <h1 className="text-xl font-bold">{heading}</h1>
+      {live && dock.bar}
       {session && session.items.length > 0 && (
         <section className="flex flex-col gap-1 rounded-2xl bg-muted p-4">
           <h2 className="text-sm font-semibold">{live ? '오늘 한 종목' : '기록한 종목'}</h2>

@@ -7,7 +7,7 @@ interface Props {
   onStop: () => void
 }
 
-const chip = 'h-10 rounded-lg border border-current px-3 text-sm font-semibold whitespace-nowrap'
+const chip = 'h-11 rounded-lg border border-current px-3 text-sm font-semibold whitespace-nowrap'
 
 export function RestBar({ remaining, done, onAdd, onStop }: Props) {
   if (done) {

@@ -1,4 +1,4 @@
-import { daysBetween } from './date'
+import { dateKey, daysBetween } from './date'
 import { PART_IDS } from './parts'
 import type { DaySummary, Exercise, PartId, Session, SessionItem, SetEntry } from './types'
 
@@ -94,4 +94,11 @@ export function partRecency(
     }
   }
   return out
+}
+
+const STALE_AFTER_MS = 6 * 60 * 60 * 1000
+
+/** 끝내지 않은 채 다음 날까지 남은 운동인가. 자정을 막 넘긴 운동은 아니다 */
+export function isStaleSession(s: Session, now: number): boolean {
+  return s.endedAt === null && daysBetween(s.date, dateKey(now)) > 0 && now - s.startedAt > STALE_AFTER_MS
 }

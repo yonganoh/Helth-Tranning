@@ -7,31 +7,26 @@ import { updateExercise, updateSession } from '@/db/repo'
 import { effectiveRest, MIN_REST_SEC } from '@/domain/rest'
 import { clampReps, clampWeight, stepWeight } from '@/domain/session'
 import type { Session, SetEntry } from '@/domain/types'
-import { keepAwake, playBeep, primeAudio, vibrate } from '@/lib/alarm'
-import { RestBar } from './RestBar'
+import { keepAwake, primeAudio } from '@/lib/alarm'
 import { SetRow } from './SetRow'
-import { useRestTimer } from './useRestTimer'
 
 interface Props {
   session: Session
   itemIndex: number
   /** 끝난 운동을 고치는 중이면 휴식 타이머를 띄우지 않는다 */
   editing: boolean
+  onRestStart: (sec: number) => void
+  onRestStop: () => void
   onNext: () => void
   onFinish: () => void
 }
 
-export function LogView({ session, itemIndex, editing, onNext, onFinish }: Props) {
+export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, onNext, onFinish }: Props) {
   const settings = useSettings()
   const exercises = useExercisesMap()
   const item = session.items[itemIndex]
   const ex = item ? exercises.get(item.exerciseId) : undefined
   const [memo, setMemo] = useState(item?.memo ?? '')
-
-  const rest = useRestTimer(() => {
-    if (settings.sound) playBeep()
-    if (settings.vibrate) vibrate()
-  })
 
   useEffect(() => {
     void keepAwake(true)
@@ -56,8 +51,8 @@ export function LogView({ session, itemIndex, editing, onNext, onFinish }: Props
     const done = !item.sets[i].done
     patchSet(i, () => ({ done }))
     if (editing) return
-    if (done) rest.start(restSec)
-    else rest.stop()
+    if (done) onRestStart(restSec)
+    else onRestStop()
   }
 
   return (
@@ -104,7 +99,7 @@ export function LogView({ session, itemIndex, editing, onNext, onFinish }: Props
             <button
               type="button"
               aria-label="쉬는 시간 줄이기"
-              className="grid size-10 place-items-center rounded-lg bg-muted"
+              className="grid size-11 place-items-center rounded-lg bg-muted"
               onClick={() => void updateExercise(ex.id, { restSec: Math.max(MIN_REST_SEC, restSec - 10) })}
             >
               <Minus className="size-4" aria-hidden />
@@ -113,7 +108,7 @@ export function LogView({ session, itemIndex, editing, onNext, onFinish }: Props
             <button
               type="button"
               aria-label="쉬는 시간 늘리기"
-              className="grid size-10 place-items-center rounded-lg bg-muted"
+              className="grid size-11 place-items-center rounded-lg bg-muted"
               onClick={() => void updateExercise(ex.id, { restSec: restSec + 10 })}
             >
               <Plus className="size-4" aria-hidden />
@@ -136,8 +131,6 @@ export function LogView({ session, itemIndex, editing, onNext, onFinish }: Props
           className="h-11"
         />
       </section>
-
-      {!editing && rest.endAt !== null && <RestBar remaining={rest.remaining} done={rest.done} onAdd={rest.add} onStop={rest.stop} />}
 
       <div className="grid grid-cols-2 gap-2">
         <Button variant="outline" className="h-12 font-semibold" onClick={onNext}>다음 종목</Button>

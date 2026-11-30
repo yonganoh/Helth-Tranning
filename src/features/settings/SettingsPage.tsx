@@ -56,7 +56,7 @@ function PartRow({ part, settings }: { part: PartId; settings: Settings }) {
   )
 }
 
-const stepButton = 'grid size-10 place-items-center rounded-lg bg-muted'
+const stepButton = 'grid size-11 place-items-center rounded-lg bg-muted'
 
 export function SettingsPage() {
   const settings = useSettings()
