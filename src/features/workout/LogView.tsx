@@ -9,7 +9,7 @@ import { clampReps, stepWeight } from '@/domain/session'
 import type { Session, SetEntry } from '@/domain/types'
 import { keepAwake, primeAudio } from '@/lib/alarm'
 import { ExerciseInfo } from './ExerciseInfo'
-import { SetRow } from './SetRow'
+import { SetHeader, SetRow } from './SetRow'
 
 interface Props {
   session: Session
@@ -59,7 +59,7 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
 
   return (
     <div className="flex flex-col gap-3">
-      <section className="flex flex-col gap-3 rounded-2xl border p-4">
+      <section className="flex flex-col gap-3 rounded-2xl border p-3">
         <div>
           <span className="rounded-full px-2.5 py-0.5 text-xs font-medium text-white" style={{ background: settings.partColors[ex.part] }}>
             {settings.partNames[ex.part]}
@@ -79,6 +79,7 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
         </div>
         <ExerciseInfo exerciseId={showInfo ? ex.id : null} onClose={() => setShowInfo(false)} />
 
+        <SetHeader withWeight={ex.mode === 'weight_reps'} />
         {item.sets.map((s, i) => (
           <SetRow
             key={i}
