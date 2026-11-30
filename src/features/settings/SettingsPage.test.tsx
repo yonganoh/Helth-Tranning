@@ -81,13 +81,14 @@ test('관리 목록에서 영어 이름으로 다른 종목을 찾는다', async
 
 test('부위 이름과 색을 바꾸면 달력 범례에 반영된다', async () => {
   const view = renderAt(<SettingsPage />)
-  const name = await screen.findByLabelText('가슴 이름')
+  fireEvent.change(await screen.findByLabelText('가슴 색'), { target: { value: '#112233' } })
+  await waitFor(async () => expect((await getSettings()).partColors.chest).toBe('#112233'))
+  const name = screen.getByLabelText('가슴 이름')
   await userEvent.clear(name)
   await userEvent.type(name, '흉부')
   await userEvent.tab()
-  fireEvent.change(screen.getByLabelText('가슴 색'), { target: { value: '#112233' } })
-  await waitFor(async () => expect((await getSettings()).partColors.chest).toBe('#112233'))
-  expect((await getSettings()).partNames.chest).toBe('흉부')
+  await waitFor(async () => expect((await getSettings()).partNames.chest).toBe('흉부'))
+  expect((await getSettings()).partColors.chest).toBe('#112233')
   view.unmount()
   renderAt(<CalendarPage />)
   expect(await screen.findByText('흉부')).toBeInTheDocument()
