@@ -3,6 +3,7 @@ import type { Exercise, Session, SetEntry } from './types'
 
 const ex = (id: string, name: string, part: Exercise['part'], mode: Exercise['mode'] = 'weight_reps'): Exercise => ({
   id, name, nameEn: null, part, mode, restSec: null, featured: true, favorite: false, hidden: false, custom: false, lastUsedAt: null,
+  primaryMuscles: [], secondaryMuscles: [], images: [], seedName: null,
 })
 const bench = ex('bench', '벤치프레스', 'chest')
 const row = ex('row', '바벨로우', 'back')

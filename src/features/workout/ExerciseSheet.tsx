@@ -1,11 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { Info, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
 import { Input } from '@/components/ui/input'
 import { useSettings } from '@/db/hooks'
-import { lastItemsMap, listExercises, searchExercises } from '@/db/repo'
+import { addExercise, lastItemsMap, listExercises, searchExercises } from '@/db/repo'
 import { formatWeight } from '@/domain/session'
-import type { Exercise, PartId, SessionItem } from '@/domain/types'
+import type { Exercise, PartId, RecordMode, SessionItem } from '@/domain/types'
+import { ExerciseInfo } from './ExerciseInfo'
 
 function lastText(ex: Exercise, last: SessionItem | undefined): string {
   const first = last?.sets[0]
@@ -21,47 +23,81 @@ interface Props {
   onPick: (exerciseId: string) => void
 }
 
+const ADD_MODES: { mode: RecordMode; label: string }[] = [
+  { mode: 'weight_reps', label: '무게 × 횟수' },
+  { mode: 'reps', label: '횟수만' },
+]
+
 export function ExerciseSheet({ part, open, onOpenChange, onPick }: Props) {
   const settings = useSettings()
   const [q, setQ] = useState('')
-  const searching = q.trim() !== ''
-  const rows = useLiveQuery(() => (searching ? searchExercises(q) : listExercises(part)), [part, q, searching])
+  const [infoId, setInfoId] = useState<string | null>(null)
+  const query = q.trim()
+  const rows = useLiveQuery(() => (query ? searchExercises(query) : listExercises(part)), [part, query])
+  const partCount = useLiveQuery(async () => (await listExercises(part)).length, [part])
   const last = useLiveQuery(lastItemsMap, [])
+  const exists = rows?.some(e => e.name === query)
+
+  const addNew = async (mode: RecordMode) => {
+    const ex = await addExercise({ name: query, part, mode })
+    onPick(ex.id)
+  }
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="max-h-[85dvh]">
+      <DrawerContent className="h-[88dvh]">
         <DrawerHeader className="text-left">
-          <DrawerTitle>{settings.partNames[part]} 종목</DrawerTitle>
-          <DrawerDescription>최근에 한 순서로 보입니다. 다른 부위 종목은 검색으로 찾습니다.</DrawerDescription>
+          <DrawerTitle>
+            {settings.partNames[part]} 종목 {partCount ?? 0}개
+          </DrawerTitle>
+          <DrawerDescription>검색하면 모든 부위에서 찾습니다. 없는 종목은 검색어로 바로 추가할 수 있습니다.</DrawerDescription>
         </DrawerHeader>
-        <div className="px-4">
+        <div className="relative px-4">
+          <Search className="pointer-events-none absolute left-7 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
             type="search"
             aria-label="종목 검색"
-            placeholder="종목 검색 (한글·영어)"
+            placeholder="종목 검색 (예: 스쿼트, 케틀벨, curl)"
             value={q}
             onChange={e => setQ(e.target.value)}
-            className="h-11"
+            className="h-12 border-2 border-primary pl-11 text-base"
           />
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
-          {rows && rows.length === 0 && (
-            <p className="py-6 text-sm text-muted-foreground">찾는 종목이 없습니다. 설정에서 직접 추가할 수 있습니다.</p>
-          )}
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-1">
           {rows?.map(ex => (
-            <button
-              key={ex.id}
-              type="button"
-              onClick={() => onPick(ex.id)}
-              className="flex min-h-12 w-full items-center justify-between gap-3 border-b py-3 text-left"
-            >
-              <span>{ex.name}</span>
-              <span className="num shrink-0 text-sm text-muted-foreground">{lastText(ex, last?.get(ex.id))}</span>
-            </button>
+            <div key={ex.id} className="flex items-stretch border-b">
+              <button type="button" onClick={() => onPick(ex.id)} className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-3 py-2 text-left">
+                <span className="min-w-0">
+                  <span className="block">{ex.name}</span>{' '}
+                  {ex.nameEn && <span className="block truncate text-xs text-muted-foreground">{ex.nameEn}</span>}
+                </span>{' '}
+                <span className="num shrink-0 text-sm text-muted-foreground">{lastText(ex, last?.get(ex.id))}</span>
+              </button>
+              <button type="button" aria-label={`${ex.name} 자세 보기`} onClick={() => setInfoId(ex.id)} className="grid w-11 shrink-0 place-items-center text-muted-foreground">
+                <Info className="size-5" aria-hidden />
+              </button>
+            </div>
           ))}
+          {query && rows && rows.length === 0 && <p className="pt-4 text-sm text-muted-foreground">찾는 종목이 없습니다.</p>}
+          {query && rows && !exists && (
+            <div className="flex flex-col gap-2 pt-4">
+              {ADD_MODES.map(m => (
+                <button
+                  key={m.mode}
+                  type="button"
+                  onClick={() => void addNew(m.mode)}
+                  className="flex min-h-12 items-center gap-2 rounded-xl border border-dashed px-3 text-left text-sm font-semibold text-primary"
+                >
+                  <Plus className="size-4 shrink-0" aria-hidden />
+                  <span>"{query}" 새 종목으로 추가 ({m.label})</span>
+                </button>
+              ))}
+              <p className="text-xs text-muted-foreground">{settings.partNames[part]} 부위 종목으로 추가됩니다.</p>
+            </div>
+          )}
         </div>
       </DrawerContent>
+      <ExerciseInfo exerciseId={infoId} onClose={() => setInfoId(null)} />
     </Drawer>
   )
 }

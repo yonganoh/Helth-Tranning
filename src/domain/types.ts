@@ -14,6 +14,13 @@ export interface Exercise {
   hidden: boolean
   custom: boolean
   lastUsedAt: number | null
+  /** 오픈소스 데이터의 근육 이름 (직접 만든 종목은 비어 있다) */
+  primaryMuscles: string[]
+  secondaryMuscles: string[]
+  /** 자세 사진 경로 (오픈소스 저장소 기준) */
+  images: string[]
+  /** 종목 데이터가 준 이름. 사용자가 이름을 고쳤는지 가릴 때 쓴다 */
+  seedName: string | null
 }
 
 export interface SetEntry {

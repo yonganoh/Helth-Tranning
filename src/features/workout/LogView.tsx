@@ -1,4 +1,4 @@
-import { Minus, Plus } from 'lucide-react'
+import { Info, Minus, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,6 +8,7 @@ import { effectiveRest, MIN_REST_SEC } from '@/domain/rest'
 import { clampReps, stepWeight } from '@/domain/session'
 import type { Session, SetEntry } from '@/domain/types'
 import { keepAwake, primeAudio } from '@/lib/alarm'
+import { ExerciseInfo } from './ExerciseInfo'
 import { SetRow } from './SetRow'
 
 interface Props {
@@ -27,6 +28,7 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
   const item = session.items[itemIndex]
   const ex = item ? exercises.get(item.exerciseId) : undefined
   const [memo, setMemo] = useState(item?.memo ?? '')
+  const [showInfo, setShowInfo] = useState(false)
 
   useEffect(() => {
     void keepAwake(true)
@@ -63,7 +65,19 @@ export function LogView({ session, itemIndex, editing, onRestStart, onRestStop, 
             {settings.partNames[ex.part]}
           </span>
         </div>
-        <h2 className="text-lg font-bold">{ex.name}</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">{ex.name}</h2>
+          <button
+            type="button"
+            aria-label={`${ex.name} 자세 보기`}
+            onClick={() => setShowInfo(true)}
+            className="flex h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm text-primary"
+          >
+            <Info className="size-4" aria-hidden />
+            자세
+          </button>
+        </div>
+        <ExerciseInfo exerciseId={showInfo ? ex.id : null} onClose={() => setShowInfo(false)} />
 
         {item.sets.map((s, i) => (
           <SetRow

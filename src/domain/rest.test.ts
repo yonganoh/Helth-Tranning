@@ -5,6 +5,7 @@ import type { Exercise } from './types'
 const bench: Exercise = {
   id: 'bench', name: '벤치프레스', nameEn: null, part: 'chest', mode: 'weight_reps', restSec: null,
   featured: true, favorite: false, hidden: false, custom: false, lastUsedAt: null,
+  primaryMuscles: [], secondaryMuscles: [], images: [], seedName: null,
 }
 
 test('종목 값이 없으면 기본값을 쓴다', () => {

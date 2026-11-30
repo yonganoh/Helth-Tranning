@@ -22,7 +22,7 @@ const where = () => screen.getByTestId('location').textContent
 
 async function pickBench() {
   await userEvent.click(await screen.findByRole('button', { name: /^가슴/ }))
-  await userEvent.click(await screen.findByRole('button', { name: /^벤치프레스/ }))
+  await userEvent.click(await screen.findByRole('button', { name: /^벤치프레스 Barbell Bench Press - Medium/ }))
   await screen.findByRole('heading', { name: '벤치프레스' })
 }
 

@@ -206,3 +206,9 @@ test('세트를 빠르게 연달아 체크해도 모두 저장된다', async () 
   fireEvent.click(screen.getByRole('button', { name: '2세트 완료' }))
   await waitFor(async () => expect((await getActiveSession())?.items[0].sets.map(x => x.done)).toEqual([true, true, false]))
 })
+
+test('기록 중에 자세 보기를 열 수 있다', async () => {
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '벤치프레스 자세 보기' }))
+  expect(await screen.findByRole('img', { name: '벤치프레스 자세 1' })).toBeInTheDocument()
+})

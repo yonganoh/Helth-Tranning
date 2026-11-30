@@ -75,7 +75,7 @@ test('종목 이름 수정', async () => {
 test('관리 목록에서 영어 이름으로 다른 종목을 찾는다', async () => {
   renderAt(<SettingsPage />)
   await userEvent.type(await screen.findByRole('searchbox', { name: '관리할 종목 검색' }), 'zottman')
-  expect(await screen.findByRole('button', { name: 'Zottman Curl 숨김' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: '조트만 컬 숨김' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '벤치프레스 숨김' })).not.toBeInTheDocument()
 })
 

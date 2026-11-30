@@ -35,3 +35,25 @@ test('id는 중복이 없다', () => {
 test('영어 이름이 남아 있어 검색에 쓸 수 있다', () => {
   expect(list.find(e => e.id === 'Barbell_Bench_Press_-_Medium_Grip')?.nameEn).toBe('Barbell Bench Press - Medium Grip')
 })
+
+test('거의 모든 종목에 한글 이름이 있고 영어 이름이 그대로 섞인 종목은 드물다', () => {
+  const korean = list.filter(e => /[가-힣]/.test(e.name))
+  expect(korean.length / list.length).toBeGreaterThan(0.99)
+  const pure = list.filter(e => !/[A-Za-z]{3,}/.test(e.name))
+  expect(pure.length / list.length).toBeGreaterThan(0.85)
+})
+
+test('사전으로 옮긴 이름 예시', () => {
+  const name = (id: string) => list.find(e => e.id === id)?.name
+  expect(name('Incline_Dumbbell_Flyes')).toBe('인클라인 덤벨 플라이')
+  expect(name('One-Arm_Kettlebell_Row')).toBe('원암 케틀벨 로우')
+  expect(name('Barbell_Bench_Press_-_Medium_Grip')).toBe('벤치프레스')
+})
+
+test('종목마다 쓰는 근육과 자세 사진 경로가 있다', () => {
+  const bench = list.find(e => e.id === 'Barbell_Bench_Press_-_Medium_Grip')!
+  expect(bench.primaryMuscles).toEqual(['chest'])
+  expect(bench.secondaryMuscles).toEqual(expect.arrayContaining(['shoulders', 'triceps']))
+  expect(bench.images).toEqual(['Barbell_Bench_Press_-_Medium_Grip/0.jpg', 'Barbell_Bench_Press_-_Medium_Grip/1.jpg'])
+  expect(list.every(e => e.primaryMuscles.length > 0 && Array.isArray(e.images))).toBe(true)
+})

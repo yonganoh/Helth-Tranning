@@ -157,3 +157,54 @@ test('lastItemsMap은 종목마다 가장 최근 기록을 한 번에 준다', a
   expect(m.get(SQUAT)?.sets[0].weight).toBe(80)
   expect(m.has('Cable_Crossover')).toBe(false)
 })
+
+describe('종목 데이터 갱신', () => {
+  const legacy = {
+    id: 'Incline_Dumbbell_Flyes', name: 'Incline Dumbbell Flyes', nameEn: 'Incline Dumbbell Flyes', part: 'chest', mode: 'weight_reps',
+    restSec: 120, featured: false, favorite: true, hidden: false, custom: false, lastUsedAt: 123,
+  }
+  // 이전 버전이 저장해 둔 모양(근육·사진·seedName 없음)으로 되돌린다
+  async function installLegacy(rows: object[]) {
+    await db.exercises.clear()
+    await db.kv.delete('seedSignature')
+    await db.exercises.bulkAdd(rows as never[])
+  }
+
+  test('이전에 설치된 영어 이름 종목이 한글 이름과 근육·사진 정보를 받는다', async () => {
+    await installLegacy([legacy])
+    await ensureSeeded()
+    const e = await db.exercises.get('Incline_Dumbbell_Flyes')
+    expect(e?.name).toBe('인클라인 덤벨 플라이')
+    expect(e?.primaryMuscles).toEqual(['chest'])
+    expect(e?.images).toHaveLength(2)
+  })
+
+  test('쉬는 시간·즐겨찾기·숨김·사용 기록은 그대로 둔다', async () => {
+    await installLegacy([{ ...legacy, hidden: true }])
+    await ensureSeeded()
+    const e = await db.exercises.get('Incline_Dumbbell_Flyes')
+    expect([e?.restSec, e?.favorite, e?.hidden, e?.lastUsedAt]).toEqual([120, true, true, 123])
+  })
+
+  test('사용자가 고친 이름은 바꾸지 않는다', async () => {
+    await installLegacy([{ ...legacy, name: '내 플라이' }])
+    await ensureSeeded()
+    expect((await db.exercises.get('Incline_Dumbbell_Flyes'))?.name).toBe('내 플라이')
+  })
+
+  test('직접 만든 종목은 남고 빠진 칸만 채워진다', async () => {
+    await installLegacy([{ ...legacy, id: 'custom-1', name: '머신 플라이', nameEn: null, custom: true }])
+    await ensureSeeded()
+    const e = await db.exercises.get('custom-1')
+    expect(e?.name).toBe('머신 플라이')
+    expect(e?.images).toEqual([])
+    expect(await db.exercises.count()).toBeGreaterThan(700)
+  })
+
+  test('데이터가 그대로면 다시 쓰지 않는다', async () => {
+    await updateExercise(BENCH, { name: '바뀐 이름' })
+    await db.exercises.update(BENCH, { seedName: '바뀐 이름' }) // 갱신이 다시 돌면 한글 이름으로 되돌아갈 상태
+    await ensureSeeded()
+    expect((await db.exercises.get(BENCH))?.name).toBe('바뀐 이름')
+  })
+})

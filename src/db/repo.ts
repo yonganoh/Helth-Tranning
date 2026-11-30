@@ -8,14 +8,53 @@ import { db } from './db'
 /** 1단계 화면이 기록할 수 있는 방식. 시간·거리 방식은 2단계에서 연다 */
 const LOGGABLE: RecordMode[] = ['weight_reps', 'reps']
 
-type SeedRow = Pick<Exercise, 'id' | 'name' | 'nameEn' | 'part' | 'mode' | 'featured'>
+type SeedRow = Pick<
+  Exercise,
+  'id' | 'name' | 'nameEn' | 'part' | 'mode' | 'featured' | 'primaryMuscles' | 'secondaryMuscles' | 'images'
+>
 
+const SEED = seed as SeedRow[]
+
+/** 종목 데이터가 바뀌었는지 가리는 값 */
+function seedSignature(): string {
+  let h = 5381
+  for (const e of SEED) {
+    const text = `${e.id}|${e.name}|${e.part}|${e.mode}|${e.featured}|${e.primaryMuscles.length}|${e.images.length}`
+    for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0
+  }
+  return `${SEED.length}:${h}`
+}
+
+/**
+ * 종목 데이터를 폰에 넣거나, 데이터가 바뀌었으면 맞춘다.
+ * 사용자가 바꾼 것(이름, 쉬는 시간, 즐겨찾기, 숨김, 사용 기록)과 직접 만든 종목은 건드리지 않는다.
+ */
 export async function ensureSeeded(): Promise<void> {
-  if ((await db.exercises.count()) > 0) return
-  const rows = (seed as SeedRow[]).map<Exercise>(e => ({
-    ...e, restSec: null, favorite: false, hidden: false, custom: false, lastUsedAt: null,
-  }))
-  await db.exercises.bulkPut(rows)
+  const signature = seedSignature()
+  if ((await db.kv.get('seedSignature'))?.value === signature && (await db.exercises.count()) > 0) return
+
+  await db.transaction('rw', db.exercises, db.kv, async () => {
+    const existing = new Map((await db.exercises.toArray()).map(e => [e.id, e]))
+    const rows: Exercise[] = SEED.map(e => {
+      const old = existing.get(e.id)
+      existing.delete(e.id)
+      if (!old) {
+        return { ...e, seedName: e.name, restSec: null, favorite: false, hidden: false, custom: false, lastUsedAt: null }
+      }
+      const renamedByUser = old.name !== (old.seedName ?? old.nameEn) && old.name !== e.name
+      return { ...old, ...e, name: renamedByUser ? old.name : e.name, seedName: e.name }
+    })
+    // 직접 만든 종목 등 데이터에 없는 것은 그대로 두고 빠진 칸만 채운다
+    for (const old of existing.values()) {
+      rows.push({
+        ...old,
+        primaryMuscles: old.primaryMuscles ?? [], secondaryMuscles: old.secondaryMuscles ?? [],
+        images: old.images ?? [], seedName: old.seedName ?? null,
+      })
+    }
+    await db.exercises.bulkPut(rows)
+    await db.kv.put({ key: 'seedSignature', value: signature })
+  })
 }
 
 function byUse(a: Exercise, b: Exercise): number {
@@ -50,6 +89,7 @@ export async function addExercise(input: { name: string; part: PartId; mode: Rec
     id: `custom-${crypto.randomUUID()}`,
     name: input.name.trim(), nameEn: null, part: input.part, mode: input.mode,
     restSec: null, featured: true, favorite: false, hidden: false, custom: true, lastUsedAt: null,
+    primaryMuscles: [], secondaryMuscles: [], images: [], seedName: null,
   }
   await db.exercises.add(ex)
   return ex
