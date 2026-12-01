@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { db } from '@/db/db'
 import { addItem, getActiveSession, startSession, updateSettings } from '@/db/repo'
 import * as alarm from '@/lib/alarm'
 import { BENCH, resetDb, seedFinished } from '@/test/fixtures'
@@ -179,4 +180,37 @@ test('종류 칸을 누르면 메뉴에서 세트 종류를 고른다', async ()
   await userEvent.click(screen.getByRole('button', { name: '1세트 종류: 워밍업' }))
   await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '일반' }))
   await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0].kind).toBeUndefined())
+})
+
+test('휴식 칸을 고치고 바로 완료를 눌러도 고친 휴식으로 돈다', async () => {
+  render(<Harness />)
+  const rest = await screen.findByLabelText('1세트 휴식')
+  await userEvent.click(rest)
+  // 고치는 동안에는 초로 보인다 (숫자 키패드에 콜론이 없어서)
+  expect(rest).toHaveValue('90')
+  await userEvent.clear(rest)
+  await userEvent.type(rest, '60')
+  await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
+  expect(await screen.findByRole('timer')).toHaveTextContent('1:00')
+})
+
+test('휴식 칸을 비우면 이전 값으로 돌아간다', async () => {
+  render(<Harness />)
+  const rest = await screen.findByLabelText('1세트 휴식')
+  await userEvent.clear(rest)
+  await userEvent.tab()
+  expect(rest).toHaveValue('1:30')
+  expect((await getActiveSession())?.items[0].sets[0].restSec).toBeUndefined()
+})
+
+test('메뉴에서 이 종목의 기본 휴식을 바꾼다', async () => {
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '벤치프레스 메뉴' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /기본 휴식/ }))
+  const box = await screen.findByLabelText('기본 휴식 (초)')
+  await userEvent.clear(box)
+  await userEvent.type(box, '120')
+  await userEvent.click(screen.getByRole('button', { name: '저장' }))
+  await waitFor(async () => expect((await db.exercises.get(BENCH))?.restSec).toBe(120))
+  expect(await screen.findByLabelText('2세트 휴식')).toHaveValue('2:00')
 })

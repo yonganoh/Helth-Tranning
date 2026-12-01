@@ -239,3 +239,13 @@ test('이전 운동에서 남은 휴식 표시는 새 운동에 나오지 않는
   expect(screen.queryByText('휴식 끝')).not.toBeInTheDocument()
   expect(screen.queryByText('휴식 중')).not.toBeInTheDocument()
 })
+
+test('끝난 운동을 고치다 마지막 종목을 지우면 그 날 기록이 지워지고 달력으로 간다', async () => {
+  const s = await seedFinished('2026-11-25', [[SQUAT, [[80, 8]]]], 45)
+  renderAt(<WorkoutPage />, `/workout?edit=${s.id}`)
+  await userEvent.click(await screen.findByRole('button', { name: '스쿼트 메뉴' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '종목 삭제' }))
+  await userEvent.click(within(await screen.findByRole('dialog', { name: /지울까요/ })).getByRole('button', { name: '지우기' }))
+  await waitFor(() => expect(where()).toBe('/'))
+  expect(await getSession(s.id)).toBeUndefined()
+})

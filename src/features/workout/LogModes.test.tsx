@@ -184,3 +184,19 @@ test('재는 중에 종목 순서를 바꿔도 잰 시간은 그 종목에 들�
   await waitFor(async () => expect((await getActiveSession())?.items[1].sets[0]).toMatchObject({ sec: 40, done: true }))
   expect((await getActiveSession())?.items[0].sets[0].done).toBe(false)
 })
+
+test('재는 중인 종목을 지우면 스톱워치도 그만두고 다른 종목에 시간이 들어가지 않는다', async () => {
+  const s = await startSession(START)
+  await addItem(s.id, 'Plank')
+  await addItem(s.id, 'cardio-cycle')
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '1세트 스톱워치 시작' }))
+  await pass(30_000)
+  await userEvent.click(screen.getByRole('button', { name: '플랭크 메뉴' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '종목 삭제' }))
+  await waitFor(() => expect(screen.queryByRole('region', { name: '플랭크' })).not.toBeInTheDocument())
+  const left = (await getActiveSession())!.items
+  expect(left.map(i => i.exerciseId)).toEqual(['cardio-cycle'])
+  expect(left[0].sets[0]).toMatchObject({ sec: 0, done: false })
+  expect(screen.queryByRole('button', { name: /스톱워치 멈춤/ })).not.toBeInTheDocument()
+})

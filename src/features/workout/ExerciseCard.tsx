@@ -4,11 +4,11 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useExercisesMap, useSettings } from '@/db/hooks'
-import { setMainItem, updateSession } from '@/db/repo'
+import { getSession, setMainItem, updateExercise, updateSession } from '@/db/repo'
 import { DEFAULT_METHOD_CONFIG, KIND_NAMES, syncBackoffs } from '@/domain/method'
 import { exerciseImageUrls } from '@/domain/muscles'
-import { effectiveRest } from '@/domain/rest'
-import { applyKind, restAfter } from '@/domain/session'
+import { effectiveRest, MIN_REST_SEC } from '@/domain/rest'
+import { applyKind, formatDuration, restAfter } from '@/domain/session'
 import type { Exercise, Session, SetEntry, SetKind } from '@/domain/types'
 import { primeAudio } from '@/lib/alarm'
 import { cn } from '@/lib/utils'
@@ -74,6 +74,13 @@ export function ExerciseCard({
   const item = session.items[itemIndex]
   const ex = item ? exercises.get(item.exerciseId) : undefined
   const [memo, setMemo] = useState(item?.memo ?? '')
+  // 저장된 메모가 바뀌면(순서를 바꿔 다른 기록이 이 자리에 오면) 칸을 맞춘다
+  const [syncedMemo, setSyncedMemo] = useState(item?.memo ?? '')
+  if (item && item.memo !== syncedMemo) {
+    setSyncedMemo(item.memo)
+    setMemo(item.memo)
+  }
+  const [restDraft, setRestDraft] = useState<string | null>(null)
   const [showInfo, setShowInfo] = useState(false)
   const [menu, setMenu] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -93,7 +100,7 @@ export function ExerciseCard({
 
   // 화면에 보이는 값이 아니라 저장된 최신 값에서 고친다 (연달아 눌러도 누락이 없다)
   const patchSets = (fn: (sets: SetEntry[]) => SetEntry[]) =>
-    void updateSession(session.id, latest => ({
+    updateSession(session.id, latest => ({
       ...latest,
       // 탑세트를 마친 상태면, 무게·횟수를 고칠 때마다 손대지 않은 백오프 무게를 다시 맞춘다
       items: latest.items.map((it, i) =>
@@ -105,8 +112,11 @@ export function ExerciseCard({
 
   const allDoneAfter = (i: number) => item.sets.every((s, k) => (k === i ? true : s.done))
 
-  const restFor = (i: number) => {
-    const sec = restAfter(item.sets, i, exRest)
+  /** 저장이 끝난 뒤의 최신 세트. 방금 고친 휴식·완료가 들어 있다 */
+  const latestSets = async () => (await getSession(session.id))?.items[itemIndex]?.sets ?? item.sets
+
+  const restFor = (i: number, sets = item.sets) => {
+    const sec = restAfter(sets, i, exRest)
     if (sec === null) onRestStop()
     else onRestStart(sec)
   }
@@ -121,11 +131,15 @@ export function ExerciseCard({
       return
     }
     const done = !item.sets[i].done
-    patchSet(i, () => ({ done }))
-    if (done && allDoneAfter(i)) onAllDone()
-    if (editing || isCardio) return
-    if (!done) return onRestStop()
-    restFor(i)
+    void (async () => {
+      // 저장이 끝난 최신 값으로 판단한다. 휴식 칸을 고치자마자 눌러도, 두 세트를 빠르게 눌러도 맞다
+      await patchSet(i, () => ({ done }))
+      const sets = await latestSets()
+      if (done && sets.every(x => x.done)) onAllDone()
+      if (editing || isCardio) return
+      if (!done) return onRestStop()
+      restFor(i, sets)
+    })()
   }
 
   // 재던 줄을 멈춰 시간을 적고 완료로 표시한다. 다른 줄을 눌렀으면 그 줄을 새로 잰다
@@ -303,6 +317,11 @@ export function ExerciseCard({
                 메인으로 지정
               </Button>
             )}
+            {!isCardio && (
+              <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => setRestDraft(String(exRest)))}>
+                이 종목 기본 휴식 ({formatDuration(exRest)})
+              </Button>
+            )}
             <Button variant="outline" className="h-12 justify-start" disabled={isFirst} onClick={menuAction(() => onMove(-1))}>위로</Button>
             <Button variant="outline" className="h-12 justify-start" disabled={isLast} onClick={menuAction(() => onMove(1))}>아래로</Button>
             <Button
@@ -313,6 +332,32 @@ export function ExerciseCard({
               종목 삭제
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={restDraft !== null} onOpenChange={open => !open && setRestDraft(null)}>
+        <DialogContent>
+          <DialogHeader className="text-left">
+            <DialogTitle>{ex.name} 기본 휴식</DialogTitle>
+            <DialogDescription>휴식을 따로 적지 않은 세트에 씁니다. 다음 운동에도 이어집니다.</DialogDescription>
+          </DialogHeader>
+          <label className="flex flex-col gap-1 text-sm">
+            기본 휴식 (초)
+            <Input inputMode="numeric" value={restDraft ?? ''} onChange={e => setRestDraft(e.target.value)} className="num h-11" />
+          </label>
+          <DialogFooter>
+            <Button variant="outline" className="h-11" onClick={() => setRestDraft(null)}>취소</Button>
+            <Button
+              className="h-11"
+              onClick={() => {
+                const n = Math.round(Number(restDraft))
+                if (Number.isFinite(n) && n > 0) void updateExercise(ex.id, { restSec: Math.min(3600, Math.max(MIN_REST_SEC, n)) })
+                setRestDraft(null)
+              }}
+            >
+              저장
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

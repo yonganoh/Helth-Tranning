@@ -20,9 +20,12 @@ describe('parseRest', () => {
     expect(parseRest('1:30')).toBe(90)
     expect(parseRest('2:5')).toBe(125)
   })
-  test('잘못 적거나 음수면 0, 한 시간이 넘으면 한 시간', () => {
-    expect(parseRest('abc')).toBe(0)
-    expect(parseRest('-5')).toBe(0)
+  test('비었거나 잘못 적으면 null(이전 값 유지), 10초보다 짧으면 10초, 한 시간이 넘으면 한 시간', () => {
+    expect(parseRest('')).toBeNull()
+    expect(parseRest('abc')).toBeNull()
+    expect(parseRest('1:')).toBeNull()
+    expect(parseRest('-5')).toBeNull()
+    expect(parseRest('0')).toBe(10)
     expect(parseRest('99999')).toBe(3600)
   })
 })

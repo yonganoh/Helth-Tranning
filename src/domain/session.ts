@@ -1,5 +1,6 @@
 import { dateKey, daysBetween } from './date'
 import { PART_IDS } from './parts'
+import { MIN_REST_SEC } from './rest'
 import type { DaySummary, Exercise, PartId, Session, SessionItem, SetEntry, SetKind } from './types'
 
 const FIRST_TIME_SETS = 3
@@ -168,14 +169,14 @@ export function restAfter(sets: SetEntry[], i: number, exerciseRest: number): nu
   return sets[i]?.restSec ?? exerciseRest
 }
 
-/** 휴식 칸 입력. 숫자만 적으면 초("90"), 콜론이 있으면 분:초("1:30"). 0~3600초 */
-export function parseRest(text: string): number {
+/** 휴식 칸 입력. 숫자만 적으면 초("90"), 콜론이 있으면 분:초("1:30"). 10~3600초. 비었거나 잘못 적으면 null */
+export function parseRest(text: string): number | null {
   const parts = text.trim().split(':')
-  if (parts.length > 2 || parts.some(p => p.trim() === '')) return 0
+  if (parts.length > 2 || parts.some(p => p.trim() === '')) return null
   const nums = parts.map(Number)
-  if (nums.some(n => !Number.isFinite(n) || n < 0)) return 0
+  if (nums.some(n => !Number.isFinite(n) || n < 0)) return null
   const sec = nums.length === 2 ? nums[0] * 60 + nums[1] : nums[0]
-  return Math.min(3600, Math.round(sec))
+  return Math.min(3600, Math.max(MIN_REST_SEC, Math.round(sec)))
 }
 
 /** i번 세트의 종류를 바꾼다. null은 일반 세트. 탑세트는 하나뿐이고, 손으로 고른 백오프는 자동 계산하지 않는다 */

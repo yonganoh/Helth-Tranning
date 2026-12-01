@@ -218,6 +218,12 @@ export function WorkoutPage() {
 
   const remove = async (i: number) => {
     if (!session) return
+    // 끝난 운동을 고치다 마지막 종목까지 지우면 그 날 기록을 통째로 지운다
+    if (!live && session.items.length <= 1) {
+      await deleteSession(session.id)
+      navigate('/')
+      return
+    }
     await removeItem(session.id, i)
     const shift = (k: number) => (k === i ? null : k > i ? k - 1 : k)
     stopwatch.remap(shift)

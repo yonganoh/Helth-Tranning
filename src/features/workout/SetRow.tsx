@@ -9,7 +9,10 @@ interface FieldProps<T> {
   label: string
   value: T
   format: (value: T) => string
-  normalize: (raw: string) => T
+  /** 잘못 적었으면 null을 돌려주고, 칸은 이전 값으로 돌아간다 */
+  normalize: (raw: string) => T | null
+  /** 고치는 동안 칸에 보일 글자 (없으면 format) */
+  editFormat?: (value: T) => string
   onCommit: (value: T) => void
   inputMode: 'decimal' | 'numeric' | 'text'
   dim: boolean
@@ -18,7 +21,7 @@ interface FieldProps<T> {
   small?: boolean
 }
 
-function Field<T>({ label, value, format, normalize, onCommit, inputMode, dim, readOnly, placeholder, small }: FieldProps<T>) {
+function Field<T>({ label, value, format, normalize, editFormat, onCommit, inputMode, dim, readOnly, placeholder, small }: FieldProps<T>) {
   const shown = format(value)
   const [text, setText] = useState(shown)
   // 저장된 값이 바뀌었을 때만 칸을 맞춘다. 효과(effect)로 맞추면 막 입력한 글자를 덮어쓸 수 있다
@@ -36,10 +39,18 @@ function Field<T>({ label, value, format, normalize, onCommit, inputMode, dim, r
         readOnly={readOnly}
         placeholder={placeholder}
         onChange={e => setText(e.target.value)}
-        onFocus={e => e.target.select()}
+        onFocus={e => {
+          const el = e.target
+          if (editFormat && !readOnly) {
+            el.value = editFormat(value)
+            setText(el.value)
+          }
+          el.select()
+        }}
         onBlur={() => {
           if (readOnly) return
           const next = normalize(text)
+          if (next === null) return setText(shown)
           setText(format(next))
           if (format(next) !== shown) onCommit(next)
         }}
@@ -165,7 +176,7 @@ export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, 
       )}
       {layout !== 'cardio' && (
         <Field
-          label={`${name} 휴식`} value={restSec} format={formatDuration} normalize={parseRest} inputMode="numeric" dim={set.done} small
+          label={`${name} 휴식`} value={restSec} format={formatDuration} editFormat={String} normalize={parseRest} inputMode="numeric" dim={set.done} small
           onCommit={sec => onPatch(() => ({ restSec: sec }))}
         />
       )}
