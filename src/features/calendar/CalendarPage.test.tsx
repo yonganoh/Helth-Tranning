@@ -136,21 +136,26 @@ describe('날짜를 두 번 눌러 기록 추가', () => {
 
   test('오늘은 운동이 지금 하는 운동으로 간다', async () => {
     renderAt(<CalendarPage />)
-    const day = await screen.findByRole('button', { name: '11월 28일' })
-    await userEvent.click(day)
-    await userEvent.click(day)
+    await userEvent.click(await screen.findByRole('button', { name: '11월 28일' }))
     const dialog = await screen.findByRole('dialog', { name: '11월 28일 기록 추가' })
     expect(within(dialog).getByRole('link', { name: '운동 기록' })).toHaveAttribute('href', '/workout')
     expect(within(dialog).getByRole('link', { name: '식단' })).toHaveAttribute('href', '/diet?date=2026-11-28')
   })
 
-  test('사이를 두고 두 번 누르면 창이 뜨지 않는다', async () => {
+  test('간격이 길어도, 선택된 날짜를 한 번 더 누르면 창이 뜬다', async () => {
     renderAt(<CalendarPage />)
     const day = await screen.findByRole('button', { name: '11월 27일' })
     await userEvent.click(day)
-    vi.setSystemTime(Date.now() + 2000)
-    await userEvent.click(day)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    vi.setSystemTime(Date.now() + 5000)
+    await userEvent.click(day)
+    expect(await screen.findByRole('dialog', { name: '11월 27일 기록 추가' })).toBeInTheDocument()
+  })
+
+  test('처음 열었을 때 선택돼 있는 오늘은 한 번만 눌러도 창이 뜬다', async () => {
+    renderAt(<CalendarPage />)
+    await userEvent.click(await screen.findByRole('button', { name: '11월 28일' }))
+    expect(await screen.findByRole('dialog', { name: '11월 28일 기록 추가' })).toBeInTheDocument()
   })
 
   test('다른 날짜를 이어서 누르면 창이 뜨지 않는다', async () => {
