@@ -1,32 +1,15 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
-import { useActiveSession } from '@/db/hooks'
 import { addItem, getActiveSession, startSession, updateSettings } from '@/db/repo'
-import { db } from '@/db/db'
 import * as alarm from '@/lib/alarm'
 import { BENCH, resetDb, seedFinished } from '@/test/fixtures'
-import { LogView } from './LogView'
-import { useRestDock } from './RestDock'
+import { WorkoutHarness } from './testHarness'
 
 vi.mock('@/lib/alarm', () => ({ primeAudio: vi.fn(), playBeep: vi.fn(), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
 
 const START = new Date(2026, 10, 28, 9, 0).getTime()
 
-function Harness({ editing = false, onNext = () => {}, onFinish = () => {} }) {
-  const session = useActiveSession()
-  const dock = useRestDock()
-  if (!session) return null
-  return (
-    <MemoryRouter>
-      {dock.bar}
-      <LogView
-        session={session} itemIndex={0} editing={editing}
-        onRestStart={dock.start} onRestStop={dock.stop} onNext={onNext} onFinish={onFinish}
-      />
-    </MemoryRouter>
-  )
-}
+const Harness = WorkoutHarness
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
@@ -116,21 +99,6 @@ test('체크를 풀면 휴식이 멈춘다', async () => {
   expect((await getActiveSession())?.items[0].sets[0].done).toBe(false)
 })
 
-test('무게 +는 설정 단위만큼 오르고 바로 저장된다', async () => {
-  await updateSettings({ weightStep: 5 })
-  render(<Harness />)
-  await userEvent.click(await screen.findByRole('button', { name: '1세트 무게 늘리기' }))
-  await waitFor(() => expect(screen.getByLabelText('1세트 무게')).toHaveValue('65'))
-  expect((await getActiveSession())?.items[0].sets[0].weight).toBe(65)
-})
-
-test('횟수 -는 1 아래로 내려가지 않는다', async () => {
-  render(<Harness />)
-  const minus = await screen.findByRole('button', { name: '3세트 횟수 줄이기' })
-  for (let i = 0; i < 9; i++) await userEvent.click(minus)
-  await waitFor(() => expect(screen.getByLabelText('3세트 횟수')).toHaveValue('1'))
-})
-
 test('무게 칸에 직접 입력하고 빈 값이면 0이 된다', async () => {
   render(<Harness />)
   const input = await screen.findByLabelText('1세트 무게')
@@ -152,13 +120,6 @@ test('세트 추가는 마지막 세트 값을 복사하고, 마지막 세트를
   await waitFor(() => expect(screen.queryByLabelText('4세트 횟수')).not.toBeInTheDocument())
 })
 
-test('종목 쉬는 시간을 바꾸면 그 종목에 저장된다', async () => {
-  render(<Harness />)
-  await userEvent.click(await screen.findByRole('button', { name: '쉬는 시간 늘리기' }))
-  expect(await screen.findByText('100초')).toBeInTheDocument()
-  expect((await db.exercises.get(BENCH))?.restSec).toBe(100)
-})
-
 test('종목 메모가 저장된다', async () => {
   render(<Harness />)
   await userEvent.type(await screen.findByLabelText('종목 메모'), '어깨 조심')
@@ -174,33 +135,6 @@ test('운동 중에는 화면이 꺼지지 않게 요청한다', async () => {
   expect(alarm.keepAwake).toHaveBeenLastCalledWith(false)
 })
 
-test('수정 중에는 세트를 체크해도 휴식이 뜨지 않는다', async () => {
-  render(<Harness editing />)
-  await userEvent.click(await screen.findByRole('button', { name: '1세트 완료' }))
-  await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0].done).toBe(true))
-  expect(screen.queryByText('휴식 중')).not.toBeInTheDocument()
-})
-
-test('다음 종목과 운동 끝내기 버튼', async () => {
-  const onNext = vi.fn()
-  const onFinish = vi.fn()
-  render(<Harness onNext={onNext} onFinish={onFinish} />)
-  await userEvent.click(await screen.findByRole('button', { name: '다음 종목' }))
-  await userEvent.click(screen.getByRole('button', { name: '운동 끝내기' }))
-  expect(onNext).toHaveBeenCalledTimes(1)
-  expect(onFinish).toHaveBeenCalledTimes(1)
-})
-
-test('+를 빠르게 연달아 눌러도 누른 만큼 오른다', async () => {
-  render(<Harness />)
-  const plus = await screen.findByRole('button', { name: '1세트 무게 늘리기' })
-  fireEvent.click(plus)
-  fireEvent.click(plus)
-  fireEvent.click(plus)
-  await waitFor(() => expect(screen.getByLabelText('1세트 무게')).toHaveValue('67.5'))
-  expect((await getActiveSession())?.items[0].sets[0].weight).toBe(67.5)
-})
-
 test('세트를 빠르게 연달아 체크해도 모두 저장된다', async () => {
   render(<Harness />)
   fireEvent.click(await screen.findByRole('button', { name: '1세트 완료' }))
@@ -212,4 +146,37 @@ test('기록 중에 자세 보기를 열 수 있다', async () => {
   render(<Harness />)
   await userEvent.click(await screen.findByRole('button', { name: '벤치프레스 자세 보기' }))
   expect(await screen.findByRole('img', { name: '벤치프레스 자세 1' })).toBeInTheDocument()
+})
+
+test('세트마다 휴식을 바꾸면 그 세트에 저장되고, 그 세트를 마치면 그만큼 쉰다', async () => {
+  render(<Harness />)
+  const rest = await screen.findByLabelText('1세트 휴식')
+  expect(rest).toHaveValue('1:30')
+  await userEvent.clear(rest)
+  await userEvent.type(rest, '150')
+  await userEvent.tab()
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0].restSec).toBe(150))
+  expect(rest).toHaveValue('2:30')
+  expect(screen.getByLabelText('2세트 휴식')).toHaveValue('1:30')
+  await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
+  expect(await screen.findByRole('timer')).toHaveTextContent('2:30')
+})
+
+test('종류 칸을 누르면 메뉴에서 세트 종류를 고른다', async () => {
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '1세트 종류: 일반' }))
+  const dialog = await screen.findByRole('dialog')
+  await userEvent.click(within(dialog).getByRole('button', { name: '워밍업' }))
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0].kind).toBe('warmup'))
+  expect(await screen.findByRole('button', { name: '1세트 종류: 워밍업' })).toHaveTextContent('웜업')
+  await userEvent.click(screen.getByRole('button', { name: '2세트 종류: 일반' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '탑세트' }))
+  await userEvent.click(await screen.findByRole('button', { name: '3세트 종류: 일반' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '탑세트' }))
+  // 탑세트는 하나뿐이라 먼저 고른 2세트는 일반이 된다
+  await waitFor(async () =>
+    expect((await getActiveSession())?.items[0].sets.map(x => x.kind ?? 'normal')).toEqual(['warmup', 'normal', 'top']))
+  await userEvent.click(screen.getByRole('button', { name: '1세트 종류: 워밍업' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '일반' }))
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0].kind).toBeUndefined())
 })

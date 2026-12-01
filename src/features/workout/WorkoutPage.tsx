@@ -1,22 +1,54 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { requestDriveBackup } from '@/db/driveSync'
 import { useActiveSession, useExercisesMap, useSettings, useStretches } from '@/db/hooks'
-import { addItem, createSessionOn, deleteSession, finishSession, getSession, startSession, updateSession } from '@/db/repo'
+import { addItem, createSessionOn, deleteSession, finishSession, getSession, moveItem, removeItem, startSession, updateSession } from '@/db/repo'
 import { dateKey, daysBetween, parseDateKey } from '@/domain/date'
-import { completedItems, isStaleSession, workingItems } from '@/domain/session'
+import { completedItems, formatVolume, isStaleSession, sessionTotals, workingItems } from '@/domain/session'
 import { pickStretches } from '@/domain/stretch'
 import type { PartId, Session } from '@/domain/types'
+import { keepAwake } from '@/lib/alarm'
+import { ExerciseCard } from './ExerciseCard'
 import { ExerciseSheet } from './ExerciseSheet'
-import { LogView } from './LogView'
 import { PartPicker } from './PartPicker'
 import { useRestDock } from './RestDock'
 import { StretchList } from './StretchList'
+import { useStopwatch } from './useStopwatch'
 
-type View = { kind: 'pick' } | { kind: 'log'; index: number } | { kind: 'finish' } | { kind: 'discarded' }
+type View = 'pick' | 'list' | 'finish' | 'discarded'
+
+/** 운동 시간 표시용. 30초마다 다시 그린다 */
+function useNow(on: boolean) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!on) return
+    const tick = () => setNow(Date.now())
+    const id = setInterval(tick, 30_000)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [on])
+  return now
+}
+
+/** 3분, 1시간 5분 */
+const formatElapsed = (ms: number) => {
+  const m = Math.max(0, Math.floor(ms / 60_000))
+  return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${m % 60}분`
+}
+
+/** 처음 펼칠 카드: 아직 안 끝난 세트가 있는 첫 종목 */
+const firstOpen = (s: Session, after = -1): number | null => {
+  const i = s.items.findIndex((it, k) => k > after && it.sets.some(x => !x.done))
+  if (i >= 0) return i
+  return after >= 0 ? firstOpen(s) : null
+}
 
 const dayLabel = (key: string) => {
   const d = parseDateKey(key)
@@ -46,6 +78,10 @@ export function WorkoutPage() {
   const [offered, setOffered] = useState<PartId[]>([])
   const dock = useRestDock()
   const stopRest = dock.stop
+  // 펼친 카드. undefined면 아직 안 끝난 첫 종목을 펼친다
+  const [expanded, setExpanded] = useState<number | null | undefined>(undefined)
+  const stopwatch = useStopwatch(`stopwatch:${live ? 'live' : 'edit'}:${session?.id ?? 'none'}`)
+  const now = useNow(live && !!session)
 
   const todayKey = dateKey(Date.now())
   const stale = live && !!session && isStaleSession(session, Date.now())
@@ -61,6 +97,13 @@ export function WorkoutPage() {
   useEffect(() => {
     if (idle) stopRest()
   }, [idle, stopRest])
+
+  const hasItems = !!session && session.items.length > 0
+  useEffect(() => {
+    if (!hasItems) return
+    void keepAwake(true)
+    return () => void keepAwake(false)
+  }, [hasItems])
 
   if (session === undefined) return null
 
@@ -100,8 +143,7 @@ export function WorkoutPage() {
     )
   }
 
-  const current: View =
-    view ?? (live && session && session.items.length > 0 ? { kind: 'log', index: session.items.length - 1 } : { kind: 'pick' })
+  const current: View = view ?? (hasItems ? 'list' : 'pick')
 
   const toggleIn = (list: string[], id: string) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id])
 
@@ -131,7 +173,8 @@ export function WorkoutPage() {
     const base = session ?? (dateParam ? await createSessionOn(dateParam) : await startSession(Date.now()))
     const next = await addItem(base.id, exerciseId)
     setPart(null)
-    setView({ kind: 'log', index: next.items.length - 1 })
+    setExpanded(next.items.length - 1)
+    setView('list')
     if (dateParam) navigate(`/workout?edit=${base.id}`, { replace: true })
   }
 
@@ -145,7 +188,43 @@ export function WorkoutPage() {
       void requestDriveBackup()
       navigate('/')
     }
-    else setView({ kind: 'discarded' })
+    else setView('discarded')
+  }
+
+  /** 돌고 있는 스톱워치를 멈추고 잰 시간을 그 줄에 완료로 적는다 */
+  const commitStopwatch = () => {
+    const stopped = stopwatch.stop()
+    if (!stopped || !session) return null
+    void updateSession(session.id, latest => ({
+      ...latest,
+      items: latest.items.map((it, i) =>
+        i === stopped.item ? { ...it, sets: it.sets.map((x, k) => (k === stopped.index ? { ...x, sec: stopped.sec, done: true } : x)) } : it,
+      ),
+    }))
+    return stopped
+  }
+
+  const move = async (i: number, dir: 1 | -1) => {
+    if (!session) return
+    const j = i + dir
+    if (j < 0 || j >= session.items.length) return
+    await moveItem(session.id, i, dir)
+    const swap = (k: number) => (k === i ? j : k === j ? i : k)
+    stopwatch.remap(swap)
+    // 펼친 카드는 옮긴 뒤에도 같은 종목을 펼친다
+    const opened = expanded === undefined ? firstOpen(session) : expanded
+    setExpanded(opened === null ? null : swap(opened))
+  }
+
+  const remove = async (i: number) => {
+    if (!session) return
+    await removeItem(session.id, i)
+    const shift = (k: number) => (k === i ? null : k > i ? k - 1 : k)
+    stopwatch.remap(shift)
+    const opened = expanded === undefined ? firstOpen(session) : expanded
+    // 펼친 종목을 지웠으면 남은 것 중 처음 펼칠 종목으로 돌아간다
+    setExpanded(opened === null ? null : (shift(opened) ?? undefined))
+    if (session.items.length <= 1) setView('pick')
   }
 
   const doneParts = session
@@ -167,7 +246,7 @@ export function WorkoutPage() {
     )
   }
 
-  if (current.kind === 'discarded') {
+  if (current === 'discarded') {
     return (
       <div className="flex flex-col gap-4 p-4">
         <h1 className="text-xl font-bold">운동</h1>
@@ -177,7 +256,7 @@ export function WorkoutPage() {
     )
   }
 
-  if (current.kind === 'finish' && session) {
+  if (current === 'finish' && session) {
     return (
       <div className="flex flex-col gap-4 p-4">
         <h1 className="text-xl font-bold">운동 끝내기</h1>
@@ -197,26 +276,72 @@ export function WorkoutPage() {
           className="min-h-24 rounded-xl border bg-transparent p-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
         <Button className="h-14 text-base font-bold" onClick={() => void finish()}>저장하고 달력 보기</Button>
-        <Button variant="outline" className="h-12" onClick={() => setView({ kind: 'pick' })}>돌아가기</Button>
+        <Button variant="outline" className="h-12" onClick={() => setView('list')}>돌아가기</Button>
       </div>
     )
   }
 
-  if (current.kind === 'log' && session && session.items[current.index]) {
+  if (current === 'list' && session && hasItems) {
+    const totals = sessionTotals(session.items)
+    const minutes = live ? now - session.startedAt : (session.endedAt ?? session.startedAt) - session.startedAt
+    const open = expanded === undefined ? firstOpen(session) : expanded
     return (
       <div className="flex flex-col gap-3 p-4">
-        <h1 className="text-xl font-bold">{live ? '운동 중' : `${dayLabel(session.date)} 기록`}</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-xl font-bold">{live ? '운동 중' : `${dayLabel(session.date)} 기록`}</h1>
+          <Button aria-label="종목 추가" className="h-11 font-semibold" onClick={() => setView('pick')}>
+            <Plus className="size-4" aria-hidden />
+            종목
+          </Button>
+        </div>
+        <dl aria-label="오늘 요약" className="grid grid-cols-3 gap-2 rounded-2xl bg-muted p-3 text-center">
+          <div>
+            <dt className="text-[11px] text-muted-foreground">운동 시간</dt>
+            <dd className="num text-base font-bold">{formatElapsed(minutes)}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-muted-foreground">완료 세트</dt>
+            <dd className="num text-base font-bold">{totals.done}/{totals.total}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-muted-foreground">볼륨</dt>
+            <dd className="num text-base font-bold">{formatVolume(totals.volume)}</dd>
+          </div>
+        </dl>
         {live && dock.bar}
-        <LogView
-          key={`${session.id}-${current.index}`}
-          onRestStart={dock.start}
-          onRestStop={dock.stop}
-          session={session}
-          itemIndex={current.index}
-          editing={!live}
-          onNext={() => setView({ kind: 'pick' })}
-          onFinish={() => setView({ kind: 'finish' })}
-        />
+        {session.items.map((it, i) => (
+          <ExerciseCard
+            key={`${session.id}-${i}-${it.exerciseId}`}
+            session={session}
+            itemIndex={i}
+            editing={!live}
+            expanded={open === i}
+            onExpand={o => setExpanded(o ? i : null)}
+            stopwatch={stopwatch}
+            commitStopwatch={commitStopwatch}
+            onRestStart={dock.start}
+            onRestStop={dock.stop}
+            onAllDone={() => {
+              // 다 한 종목은 접고 아직 남은 다음 종목을 펼친다. 남은 종목이 없으면 그대로 둔다
+              const next = firstOpen({ ...session, items: session.items.map((x, k) => (k === i ? { ...x, sets: x.sets.map(y => ({ ...y, done: true })) } : x)) }, i)
+              setExpanded(next ?? i)
+            }}
+            onMove={dir => void move(i, dir)}
+            onRemove={() => void remove(i)}
+            isFirst={i === 0}
+            isLast={i === session.items.length - 1}
+          />
+        ))}
+        <Button
+          variant="outline"
+          className="h-12 font-semibold"
+          onClick={() => {
+            commitStopwatch()
+            setView('finish')
+          }}
+        >
+          운동 끝내기
+        </Button>
       </div>
     )
   }
@@ -226,25 +351,9 @@ export function WorkoutPage() {
     <div className="flex flex-col gap-4 p-4">
       <h1 className="text-xl font-bold">{heading}</h1>
       {live && dock.bar}
-      {session && session.items.length > 0 && (
-        <section className="flex flex-col gap-1 rounded-2xl bg-muted p-4">
-          <h2 className="text-sm font-semibold">{live ? '오늘 한 종목' : '기록한 종목'}</h2>
-          {session.items.map((it, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={() => setView({ kind: 'log', index: i })}
-              className="flex min-h-11 items-center justify-between gap-3 text-left text-sm"
-            >
-              <span>{exercises.get(it.exerciseId)?.name ?? '삭제된 종목'}</span>
-              <span className="num text-muted-foreground">{it.sets.filter(s => s.done).length}세트</span>
-            </button>
-          ))}
-        </section>
-      )}
       <PartPicker onPick={choosePart} />
-      {session && session.items.length > 0 && (
-        <Button variant="outline" className="h-12 font-semibold" onClick={() => setView({ kind: 'finish' })}>운동 끝내기</Button>
+      {hasItems && (
+        <Button variant="outline" className="h-12 font-semibold" onClick={() => setView('list')}>돌아가기</Button>
       )}
       {part && <ExerciseSheet part={part} open onOpenChange={open => !open && setPart(null)} onPick={id => void pickExercise(id)} />}
     </div>

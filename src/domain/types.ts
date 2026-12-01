@@ -67,6 +67,8 @@ export interface SetEntry {
   kind?: SetKind
   /** 앱이 계산해 넣은 백오프 무게다. 사용자가 손으로 고치면 false가 되어 다시 계산하지 않는다 */
   auto?: boolean
+  /** 이 세트를 마친 뒤 쉬는 초. 없으면 종목의 쉬는 시간 */
+  restSec?: number
 }
 
 export interface SessionItem {

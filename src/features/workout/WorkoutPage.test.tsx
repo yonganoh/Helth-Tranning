@@ -41,14 +41,78 @@ test('전체 흐름: 부위 → 종목 → 세트 체크 → 끝내기 → 달�
   expect(await getActiveSession()).toBeUndefined()
 })
 
-test('「다음 종목」은 부위 선택으로 돌아가고 한 종목은 아래에 남는다', async () => {
+test('종목을 더하면 카드가 늘고, 새 종목이 펼쳐지고 앞 종목은 접힌다', async () => {
   renderAt(<WorkoutPage />, '/workout')
   await pickBench()
   await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
-  await userEvent.click(screen.getByRole('button', { name: '다음 종목' }))
-  expect(await screen.findByText('오늘 한 종목')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: /벤치프레스.*1세트/ })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: /^하체/ })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: '종목 추가' }))
+  expect(await screen.findByRole('heading', { name: '어느 부위를 할까요?' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: /^하체/ }))
+  await userEvent.click(await screen.findByRole('button', { name: '건너뛰기' }))
+  await userEvent.click(await screen.findByRole('button', { name: /^스쿼트 Barbell Squat/ }))
+  const squat = await screen.findByRole('region', { name: '스쿼트' })
+  expect(within(squat).getByLabelText('1세트 무게')).toBeInTheDocument()
+  const bench = screen.getByRole('region', { name: '벤치프레스' })
+  expect(within(bench).getByText('1/3세트')).toBeInTheDocument()
+  expect(within(bench).queryByLabelText('1세트 무게')).not.toBeInTheDocument()
+})
+
+test('종목 추가 화면에서 돌아가기를 누르면 카드 목록으로 온다', async () => {
+  renderAt(<WorkoutPage />, '/workout')
+  await pickBench()
+  await userEvent.click(screen.getByRole('button', { name: '종목 추가' }))
+  await userEvent.click(await screen.findByRole('button', { name: '돌아가기' }))
+  expect(await screen.findByRole('region', { name: '벤치프레스' })).toBeInTheDocument()
+})
+
+test('맨 위에 완료 세트와 볼륨(워밍업 제외)이 보인다', async () => {
+  const s = await startSession(NOW - 25 * 60_000)
+  const withItem = await addItem(s.id, BENCH)
+  withItem.items[0].sets = [
+    { weight: 40, reps: 10, sec: null, km: null, done: true, kind: 'warmup' },
+    { weight: 100, reps: 5, sec: null, km: null, done: true },
+    { weight: 100, reps: 5, sec: null, km: null, done: false },
+  ]
+  await saveSession(withItem)
+  renderAt(<WorkoutPage />, '/workout')
+  const box = await screen.findByLabelText('오늘 요약')
+  expect(within(box).getByText('25분')).toBeInTheDocument()
+  expect(within(box).getByText('2/3')).toBeInTheDocument()
+  expect(within(box).getByText('500kg')).toBeInTheDocument()
+})
+
+test('한 종목의 세트를 다 하면 접히고 다음 종목이 펼쳐진다', async () => {
+  const s = await startSession(NOW - 600_000)
+  const withItems = await addItem(s.id, BENCH)
+  withItems.items[0].sets = withItems.items[0].sets.slice(0, 1)
+  await saveSession(withItems)
+  await addItem(s.id, SQUAT)
+  renderAt(<WorkoutPage />, '/workout')
+  const bench = await screen.findByRole('region', { name: '벤치프레스' })
+  await userEvent.click(within(bench).getByRole('button', { name: '1세트 완료' }))
+  await waitFor(() => expect(within(bench).queryByLabelText('1세트 무게')).not.toBeInTheDocument())
+  expect(within(screen.getByRole('region', { name: '스쿼트' })).getByLabelText('1세트 무게')).toBeInTheDocument()
+})
+
+test('메뉴에서 종목을 위아래로 옮기고 지운다. 완료한 세트가 있으면 한 번 묻는다', async () => {
+  const s = await startSession(NOW - 600_000)
+  await addItem(s.id, BENCH)
+  await addItem(s.id, SQUAT)
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('button', { name: '스쿼트 메뉴' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '위로' }))
+  await waitFor(async () => expect((await getActiveSession())?.items.map(it => it.exerciseId)).toEqual([SQUAT, BENCH]))
+  await waitFor(() => expect(screen.getAllByRole('region').map(r => r.getAttribute('aria-label')).filter(n => n === '스쿼트' || n === '벤치프레스')).toEqual(['스쿼트', '벤치프레스']))
+
+  // 펼쳐 있던 벤치프레스는 순서가 바뀌어도 그대로 펼쳐 있다
+  const bench = screen.getByRole('region', { name: '벤치프레스' })
+  expect(within(bench).getByRole('button', { name: '벤치프레스 접기' })).toBeInTheDocument()
+  await userEvent.click(within(bench).getByRole('button', { name: '1세트 완료' }))
+  await userEvent.click(screen.getByRole('button', { name: '벤치프레스 메뉴' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '종목 삭제' }))
+  const confirm = await screen.findByRole('dialog', { name: /벤치프레스을\(를\) 지울까요/ })
+  await userEvent.click(within(confirm).getByRole('button', { name: '지우기' }))
+  await waitFor(async () => expect((await getActiveSession())?.items.map(it => it.exerciseId)).toEqual([SQUAT]))
 })
 
 test('완료 세트 없이 끝내면 저장하지 않고 안내한다', async () => {
@@ -60,12 +124,14 @@ test('완료 세트 없이 끝내면 저장하지 않고 안내한다', async ()
   expect(await db.sessions.count()).toBe(0)
 })
 
-test('진행 중인 운동이 있으면 마지막 종목 기록 화면으로 바로 연다', async () => {
+test('진행 중인 운동이 있으면 카드 목록을 열고 아직 남은 첫 종목을 펼친다', async () => {
   const s = await startSession(NOW - 600_000)
   await addItem(s.id, BENCH)
   await addItem(s.id, SQUAT)
   renderAt(<WorkoutPage />, '/workout')
-  expect(await screen.findByRole('heading', { name: '스쿼트' })).toBeInTheDocument()
+  const bench = await screen.findByRole('region', { name: '벤치프레스' })
+  expect(within(bench).getByLabelText('1세트 무게')).toBeInTheDocument()
+  expect(within(screen.getByRole('region', { name: '스쿼트' })).queryByLabelText('1세트 무게')).not.toBeInTheDocument()
 })
 
 test('어제 시작해 끝내지 않은 운동이 있으면 저장할지 묻는다', async () => {
@@ -111,8 +177,11 @@ test('지난 날짜에 기록을 추가하면 그 날짜에 저장되고 휴식�
 test('끝난 운동을 수정하면 날짜와 시각은 그대로다', async () => {
   const s = await seedFinished('2026-11-25', [[SQUAT, [[80, 8]]]], 45)
   renderAt(<WorkoutPage />, `/workout?edit=${s.id}`)
-  await userEvent.click(await screen.findByRole('button', { name: /스쿼트.*1세트/ }))
-  await userEvent.click(await screen.findByRole('button', { name: '1세트 무게 늘리기' }))
+  await userEvent.click(await screen.findByRole('button', { name: '스쿼트 펼치기' }))
+  const weight = await screen.findByLabelText('1세트 무게')
+  await userEvent.clear(weight)
+  await userEvent.type(weight, '82.5')
+  await userEvent.tab()
   await waitFor(async () => expect((await getSession(s.id))?.items[0].sets[0].weight).toBe(82.5))
   await userEvent.click(screen.getByRole('button', { name: '운동 끝내기' }))
   await userEvent.click(await screen.findByRole('button', { name: '저장하고 달력 보기' }))
@@ -152,8 +221,8 @@ test('휴식 중에 다음 종목을 눌러도 휴식 표시와 알람이 이어
   await pickBench()
   await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
   await screen.findByText('휴식 중')
-  await userEvent.click(screen.getByRole('button', { name: '다음 종목' }))
-  expect(await screen.findByText('오늘 한 종목')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: '종목 추가' }))
+  expect(await screen.findByRole('heading', { name: '어느 부위를 할까요?' })).toBeInTheDocument()
   expect(screen.getByText('휴식 중')).toBeInTheDocument()
   act(() => {
     vi.setSystemTime(Date.now() + 90_000)

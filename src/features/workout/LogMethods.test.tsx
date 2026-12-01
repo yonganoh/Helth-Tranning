@@ -1,29 +1,16 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
 import { db } from '@/db/db'
-import { useActiveSession } from '@/db/hooks'
 import { addItem, getActiveSession, startSession } from '@/db/repo'
 import type { SetEntry } from '@/domain/types'
 import { BENCH, resetDb, SQUAT } from '@/test/fixtures'
-import { LogView } from './LogView'
-import { useRestDock } from './RestDock'
+import { WorkoutHarness } from './testHarness'
 
 vi.mock('@/lib/alarm', () => ({ primeAudio: vi.fn(), playBeep: vi.fn(), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
 
 const START = new Date(2026, 10, 28, 9, 0).getTime()
 
-function Harness({ index = 0 }: { index?: number }) {
-  const session = useActiveSession()
-  const dock = useRestDock()
-  if (!session || !session.items[index]) return null
-  return (
-    <MemoryRouter>
-      {dock.bar}
-      <LogView session={session} itemIndex={index} editing={false} onRestStart={dock.start} onRestStop={dock.stop} onNext={() => {}} onFinish={() => {}} />
-    </MemoryRouter>
-  )
-}
+const Harness = WorkoutHarness
 
 const s = (weight: number, reps: number, kind?: SetEntry['kind']): SetEntry => ({ weight, reps, sec: null, km: null, done: true, ...(kind ? { kind } : {}) })
 
@@ -71,10 +58,9 @@ test('추천대로 채우면 워밍업·탑·백오프 세트가 깔린다', asy
     expect(shape(await sets())).toEqual([
       ['warmup', 42.5, 8], ['warmup', 57.5, 5], ['top', 82.5, 8], ['backoff', 75, 8], ['backoff', 75, 8],
     ]))
-  await waitFor(() => expect(screen.getAllByLabelText('워밍업')).toHaveLength(2))
-  expect(screen.getAllByLabelText('백오프')).toHaveLength(2)
-  expect(screen.getByLabelText('탑세트')).toHaveTextContent('탑')
-  expect(screen.getByText('워 = 워밍업 · 탑 = 탑세트 · 백 = 백오프')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getAllByRole('button', { name: /종류: 워밍업$/ })).toHaveLength(2))
+  expect(screen.getAllByRole('button', { name: /종류: 백오프$/ })).toHaveLength(2)
+  expect(screen.getByRole('button', { name: '3세트 종류: 탑세트' })).toHaveTextContent('탑')
 })
 
 test('탑세트를 실제로 4회만 했으면 백오프 무게를 그에 맞게 낮춘다', async () => {
@@ -142,10 +128,11 @@ test('처음 하는 메인 종목은 추천 대신 안내가 나오고, 넣은 �
 test('메인이 아닌 종목에는 추천이 없고, 메인으로 지정할 수 있다', async () => {
   await past('2026-11-21', SQUAT, [s(100, 8, 'top')])
   await open(BENCH, SQUAT)
-  render(<Harness index={1} />)
-  expect(await screen.findByRole('heading', { name: '스쿼트' })).toBeInTheDocument()
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '스쿼트 펼치기' }))
   expect(screen.queryByRole('region', { name: '추천' })).not.toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: '메인으로 지정' }))
+  await userEvent.click(screen.getByRole('button', { name: '스쿼트 메뉴' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '메인으로 지정' }))
   expect(await screen.findByText('추천 탑세트 102.5kg')).toBeInTheDocument()
   expect((await getActiveSession())!.items.map(i => Boolean(i.main))).toEqual([false, true])
 })

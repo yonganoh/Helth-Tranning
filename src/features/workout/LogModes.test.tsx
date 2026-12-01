@@ -1,28 +1,14 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useActiveSession } from '@/db/hooks'
 import { addItem, getActiveSession, startSession } from '@/db/repo'
 import { resetDb, seedFinished } from '@/test/fixtures'
-import { LogView } from './LogView'
-import { useRestDock } from './RestDock'
+import { WorkoutHarness } from './testHarness'
 
 vi.mock('@/lib/alarm', () => ({ primeAudio: vi.fn(), playBeep: vi.fn(), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
 
 const START = new Date(2026, 10, 28, 9, 0).getTime()
 
-const onFinish = vi.fn()
-
-function Harness() {
-  const session = useActiveSession()
-  const dock = useRestDock()
-  if (!session) return null
-  return (
-    <>
-      {dock.bar}
-      <LogView session={session} itemIndex={0} editing={false} onRestStart={dock.start} onRestStop={dock.stop} onNext={() => {}} onFinish={onFinish} />
-    </>
-  )
-}
+const Harness = WorkoutHarness
 
 async function open(exerciseId: string) {
   const s = await startSession(START)
@@ -37,7 +23,6 @@ beforeEach(async () => {
   vi.setSystemTime(START)
   sessionStorage.clear()
   localStorage.clear()
-  onFinish.mockClear()
   await resetDb()
 })
 afterEach(() => vi.useRealTimers())
@@ -53,8 +38,10 @@ describe('시간으로 기록하는 종목', () => {
     await open('Plank')
     expect(await screen.findByLabelText('1세트 시간')).toHaveValue('30')
     expect(screen.queryByLabelText('1세트 횟수')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: '1세트 시간 늘리기' }))
-    await waitFor(() => expect(screen.getByLabelText('1세트 시간')).toHaveValue('35'))
+    await userEvent.clear(screen.getByLabelText('1세트 시간'))
+    await userEvent.type(screen.getByLabelText('1세트 시간'), '35')
+    await userEvent.tab()
+    await waitFor(async () => expect((await firstSet())?.sec).toBe(35))
     await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
     expect(await screen.findByText('휴식 중')).toBeInTheDocument()
   })
@@ -125,7 +112,9 @@ describe('맨몸 운동의 추가 중량', () => {
     expect(screen.queryByLabelText('1세트 무게')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '추가 중량 쓰기' }))
     expect(await screen.findByLabelText('1세트 무게')).toHaveValue('0')
-    await userEvent.click(screen.getByRole('button', { name: '1세트 무게 늘리기' }))
+    await userEvent.clear(screen.getByLabelText('1세트 무게'))
+    await userEvent.type(screen.getByLabelText('1세트 무게'), '2.5')
+    await userEvent.tab()
     await waitFor(async () => expect((await firstSet())?.weight).toBe(2.5))
     await userEvent.click(screen.getByRole('button', { name: '추가 중량 빼기' }))
     await waitFor(async () => expect((await firstSet())?.weight).toBeNull())
@@ -154,7 +143,7 @@ describe('스톱워치를 멈추지 않았을 때', () => {
     await pass(600_000)
     await userEvent.click(screen.getByRole('button', { name: '운동 끝내기' }))
     await waitFor(async () => expect(await firstSet()).toMatchObject({ sec: 600, done: true }))
-    expect(onFinish).toHaveBeenCalledTimes(1)
+    expect(await screen.findByRole('heading', { name: '운동 끝내기' })).toBeInTheDocument()
   })
 
   test('재던 줄을 지우면 스톱워치도 사라진다', async () => {
@@ -177,4 +166,21 @@ describe('스톱워치를 멈추지 않았을 때', () => {
     expect(await screen.findByRole('button', { name: '1번 스톱워치 멈춤' })).toBeInTheDocument()
     expect(screen.getByLabelText('1번 시간')).toHaveValue('15:00')
   })
+})
+
+test('재는 중에 종목 순서를 바꿔도 잰 시간은 그 종목에 들어간다', async () => {
+  const s = await startSession(START)
+  await addItem(s.id, 'Plank')
+  await addItem(s.id, 'cardio-cycle')
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '1세트 스톱워치 시작' }))
+  await pass(40_000)
+  await userEvent.click(screen.getByRole('button', { name: '플랭크 메뉴' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '아래로' }))
+  // 순서가 바뀌면 플랭크 카드가 아래로 내려간다 (화면이 바뀌는 것으로 기다린다)
+  await waitFor(() => expect(screen.getAllByRole('region').at(-1)).toHaveAccessibleName('플랭크'))
+  expect((await getActiveSession())?.items[1].exerciseId).toBe('Plank')
+  await userEvent.click(await screen.findByRole('button', { name: '1세트 스톱워치 멈춤' }))
+  await waitFor(async () => expect((await getActiveSession())?.items[1].sets[0]).toMatchObject({ sec: 40, done: true }))
+  expect((await getActiveSession())?.items[0].sets[0].done).toBe(false)
 })

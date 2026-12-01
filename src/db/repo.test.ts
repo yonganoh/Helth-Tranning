@@ -7,7 +7,7 @@ import { db } from './db'
 import {
   addExercise, addItem, allExercisesMap, deleteSession, ensureSeeded, finishSession, getActiveSession, getSettings,
   addBodyMetric, addStretch, createSessionOn, recentItemsFor, setMainItem, allBodyEntries, allStretches, lastItemFor, listBodyMetrics, setBodyEntry, updateBodyMetric, lastItemsMap, listExercises, matchExercises, updateStretch, saveSession, searchExercises, sessionsBetween, sessionsOn, startSession, updateExercise,
-  updateSettings,
+  updateSettings, moveItem, removeItem,
 } from './repo'
 
 const BENCH = 'Barbell_Bench_Press_-_Medium_Grip'
@@ -502,4 +502,23 @@ test('식단이 없던 예전 백업으로 복원하면 식단 기록도 백업 
   await addMeal('2026-11-28', 640)
   await importBackup(old)
   expect(await db.meals.count()).toBe(0)
+})
+
+test('종목을 위아래로 옮긴다. 끝에서는 그대로다', async () => {
+  const s = await startSession(T0)
+  await addItem(s.id, BENCH)
+  await addItem(s.id, SQUAT)
+  await moveItem(s.id, 1, -1)
+  expect((await getActiveSession())?.items.map(it => it.exerciseId)).toEqual([SQUAT, BENCH])
+  await moveItem(s.id, 0, -1)
+  await moveItem(s.id, 1, 1)
+  expect((await getActiveSession())?.items.map(it => it.exerciseId)).toEqual([SQUAT, BENCH])
+})
+
+test('종목을 지운다', async () => {
+  const s = await startSession(T0)
+  await addItem(s.id, BENCH)
+  await addItem(s.id, SQUAT)
+  await removeItem(s.id, 0)
+  expect((await getActiveSession())?.items.map(it => it.exerciseId)).toEqual([SQUAT])
 })

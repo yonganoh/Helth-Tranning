@@ -153,3 +153,13 @@ export function MainPanel({ sessionId, itemIndex, item, ex, config, step, onRepl
     </section>
   )
 }
+
+/** 접힌 메인 카드에 한 줄로 보이는 추천 */
+export function MainHint({ item, ex, config, step }: { item: SessionItem; ex: Exercise; config: MethodConfig; step: number }) {
+  const recent = useLiveQuery(() => recentItemsFor(ex.id, 6), [ex.id])
+  if (!recent || ex.mode !== 'weight_reps') return null
+  const method = item.method ?? 'top_backoff'
+  const rec = recommend(method, config, recent, step)
+  if (rec.weight === null) return null
+  return <span className="num text-primary">추천 {method === 'top_backoff' ? '탑' : ''} {rec.weight}kg</span>
+}

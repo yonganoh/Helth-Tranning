@@ -127,6 +127,7 @@ export function normalizeBackup(file: BackupFile): BackupFile {
               weight: numOrNull(x.weight), reps: numOrNull(x.reps), sec: numOrNull(x.sec), km: numOrNull(x.km), done: Boolean(x.done),
               ...(KINDS.includes(x.kind as string) ? { kind: x.kind } : {}),
               ...(x.auto === true ? { auto: true } : {}),
+              ...(isNum(x.restSec) && x.restSec >= 0 ? { restSec: Math.min(3600, Math.round(x.restSec)) } : {}),
             })),
           })),
         })),

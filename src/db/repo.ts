@@ -207,6 +207,22 @@ export async function setMainItem(sessionId: string, index: number): Promise<voi
   }))
 }
 
+/** 종목을 한 칸 위(-1)나 아래(1)로 옮긴다 */
+export async function moveItem(sessionId: string, index: number, dir: 1 | -1): Promise<void> {
+  await updateSession(sessionId, s => {
+    const to = index + dir
+    if (to < 0 || to >= s.items.length) return s
+    const items = [...s.items]
+    ;[items[index], items[to]] = [items[to], items[index]]
+    return { ...s, items }
+  })
+}
+
+/** 그날 운동에서 종목 하나를 지운다 */
+export async function removeItem(sessionId: string, index: number): Promise<void> {
+  await updateSession(sessionId, s => ({ ...s, items: s.items.filter((_, i) => i !== index) }))
+}
+
 /** 추천에 쓸 그 종목의 끝낸 기록. 최근 것부터 n번까지 */
 export async function recentItemsFor(exerciseId: string, n: number): Promise<SessionItem[]> {
   const rows = await db.sessions.orderBy('startedAt').reverse().toArray()

@@ -1,6 +1,6 @@
 import { dateKey, daysBetween } from './date'
 import { PART_IDS } from './parts'
-import type { DaySummary, Exercise, PartId, Session, SessionItem, SetEntry } from './types'
+import type { DaySummary, Exercise, PartId, Session, SessionItem, SetEntry, SetKind } from './types'
 
 const FIRST_TIME_SETS = 3
 const FIRST_TIME_REPS = 10
@@ -158,4 +158,58 @@ const STALE_AFTER_MS = 6 * 60 * 60 * 1000
 /** 끝내지 않은 채 다음 날까지 남은 운동인가. 자정을 막 넘긴 운동은 아니다 */
 export function isStaleSession(s: Session, now: number): boolean {
   return s.endedAt === null && daysBetween(s.date, dateKey(now)) > 0 && now - s.startedAt > STALE_AFTER_MS
+}
+
+/** 그 세트를 마친 뒤 쉴 초. 다음이 드랍세트면 바로 이어 하므로 null, 레스트-포즈면 20초 */
+export function restAfter(sets: SetEntry[], i: number, exerciseRest: number): number | null {
+  const next = sets[i + 1]?.kind
+  if (next === 'drop') return null
+  if (next === 'rest_pause') return 20
+  return sets[i]?.restSec ?? exerciseRest
+}
+
+/** 휴식 칸 입력. 숫자만 적으면 초("90"), 콜론이 있으면 분:초("1:30"). 0~3600초 */
+export function parseRest(text: string): number {
+  const parts = text.trim().split(':')
+  if (parts.length > 2 || parts.some(p => p.trim() === '')) return 0
+  const nums = parts.map(Number)
+  if (nums.some(n => !Number.isFinite(n) || n < 0)) return 0
+  const sec = nums.length === 2 ? nums[0] * 60 + nums[1] : nums[0]
+  return Math.min(3600, Math.round(sec))
+}
+
+/** i번 세트의 종류를 바꾼다. null은 일반 세트. 탑세트는 하나뿐이고, 손으로 고른 백오프는 자동 계산하지 않는다 */
+export function applyKind(sets: SetEntry[], i: number, kind: SetKind | null): SetEntry[] {
+  return sets.map((s, k) => {
+    if (k === i) {
+      const { kind: _k, auto: _a, ...rest } = s
+      if (kind === null) return rest
+      return kind === 'backoff' ? { ...rest, kind, auto: false } : { ...rest, kind }
+    }
+    if (kind === 'top' && s.kind === 'top') {
+      const { kind: _k, ...rest } = s
+      return rest
+    }
+    return s
+  })
+}
+
+/** 운동 전체의 세트 수와 볼륨(워밍업을 뺀 완료 세트의 무게×횟수 합, kg) */
+export function sessionTotals(items: SessionItem[]): { done: number; total: number; volume: number } {
+  let done = 0
+  let total = 0
+  let volume = 0
+  for (const it of items) {
+    for (const s of it.sets) {
+      total++
+      if (!s.done) continue
+      done++
+      if (s.kind !== 'warmup') volume += (s.weight ?? 0) * (s.reps ?? 0)
+    }
+  }
+  return { done, total, volume: round2(volume) }
+}
+
+export function formatVolume(kg: number): string {
+  return kg < 1000 ? `${Math.round(kg)}kg` : `${(kg / 1000).toFixed(1)}톤`
 }

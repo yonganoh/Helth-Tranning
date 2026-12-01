@@ -7,7 +7,7 @@ interface Props {
   onStop: () => void
 }
 
-const chip = 'h-11 rounded-lg border border-current px-3 text-sm font-semibold whitespace-nowrap'
+const chip = 'h-11 rounded-lg border border-current px-2.5 text-sm font-semibold whitespace-nowrap'
 
 export function RestBar({ remaining, done, onAdd, onStop }: Props) {
   if (done) {
@@ -22,12 +22,12 @@ export function RestBar({ remaining, done, onAdd, onStop }: Props) {
     )
   }
   return (
-    <div className="flex items-center justify-between gap-3 rounded-2xl bg-foreground p-4 text-background">
+    <div className="flex items-center justify-between gap-2 rounded-2xl bg-foreground p-3 text-background">
       <div>
         <div className="text-xs opacity-75">휴식 중</div>
         <div role="timer" aria-live="off" className="num text-4xl font-bold leading-none">{formatClock(remaining)}</div>
       </div>
-      <div className="flex gap-1.5">
+      <div className="flex gap-1">
         <button type="button" className={chip} onClick={() => onAdd(-10)}>-10초</button>
         <button type="button" className={chip} onClick={() => onAdd(10)}>+10초</button>
         <button type="button" className={chip} onClick={onStop}>건너뛰기</button>

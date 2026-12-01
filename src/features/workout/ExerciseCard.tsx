@@ -1,0 +1,342 @@
+import { ChevronDown, ChevronUp, MoreVertical } from 'lucide-react'
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { useExercisesMap, useSettings } from '@/db/hooks'
+import { setMainItem, updateSession } from '@/db/repo'
+import { DEFAULT_METHOD_CONFIG, KIND_NAMES, syncBackoffs } from '@/domain/method'
+import { exerciseImageUrls } from '@/domain/muscles'
+import { effectiveRest } from '@/domain/rest'
+import { applyKind, restAfter } from '@/domain/session'
+import type { Exercise, Session, SetEntry, SetKind } from '@/domain/types'
+import { primeAudio } from '@/lib/alarm'
+import { cn } from '@/lib/utils'
+import { ExerciseInfo } from './ExerciseInfo'
+import { MainHint, MainPanel } from './MainPanel'
+import { layoutFor, SetHeader, SetRow } from './SetRow'
+import type { Stopwatch } from './useStopwatch'
+
+function Thumb({ ex, color, onClick }: { ex: Exercise; color: string; onClick: () => void }) {
+  // 0: 첫 주소, 1: 예비 주소, 2: 둘 다 실패 → 부위 색 바탕에 첫 글자
+  const [attempt, setAttempt] = useState(0)
+  const path = ex.images[0]
+  return (
+    <button
+      type="button"
+      aria-label={`${ex.name} 자세 보기`}
+      onClick={onClick}
+      className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted text-lg font-bold text-white"
+      style={!path || attempt >= 2 ? { background: color } : undefined}
+    >
+      {path && attempt < 2 ? (
+        <img
+          src={exerciseImageUrls(path)[attempt]}
+          alt=""
+          crossOrigin="anonymous"
+          onError={() => setAttempt(n => Math.max(n, attempt + 1))}
+          className="size-full object-cover"
+        />
+      ) : (
+        ex.name.slice(0, 1)
+      )}
+    </button>
+  )
+}
+
+const KIND_CHOICES: (SetKind | null)[] = [null, 'warmup', 'top', 'backoff', 'drop']
+
+interface Props {
+  session: Session
+  itemIndex: number
+  /** 끝난 운동을 고치는 중이면 휴식 타이머와 추천을 띄우지 않는다 */
+  editing: boolean
+  expanded: boolean
+  onExpand: (open: boolean) => void
+  stopwatch: Stopwatch
+  /** 돌고 있는 스톱워치를 멈추고 잰 시간을 적는다. 멈춘 줄을 돌려준다 */
+  commitStopwatch: () => { item: number; index: number } | null
+  onRestStart: (sec: number) => void
+  onRestStop: () => void
+  /** 이 종목의 세트를 모두 완료했다 */
+  onAllDone: () => void
+  onMove: (dir: 1 | -1) => void
+  onRemove: () => void
+  isFirst: boolean
+  isLast: boolean
+}
+
+export function ExerciseCard({
+  session, itemIndex, editing, expanded, onExpand, stopwatch, commitStopwatch, onRestStart, onRestStop, onAllDone, onMove, onRemove, isFirst, isLast,
+}: Props) {
+  const settings = useSettings()
+  const exercises = useExercisesMap()
+  const item = session.items[itemIndex]
+  const ex = item ? exercises.get(item.exerciseId) : undefined
+  const [memo, setMemo] = useState(item?.memo ?? '')
+  const [showInfo, setShowInfo] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  const [kindFor, setKindFor] = useState<number | null>(null)
+
+  if (!item || !ex) return null
+
+  const exRest = effectiveRest(ex, settings)
+  const methodConfig = { ...DEFAULT_METHOD_CONFIG, ...ex.methodConfig }
+  const step = methodConfig.step ?? settings.weightStep
+  const canBeMain = ex.mode === 'weight_reps' || ex.mode === 'reps'
+  const isCardio = ex.mode === 'time_distance'
+  const withWeight = item.sets.some(s => s.weight !== null)
+  const layout = layoutFor(ex.mode, withWeight)
+  const doneCount = item.sets.filter(s => s.done).length
+  const myRunning = stopwatch.item === itemIndex ? stopwatch.index : null
+
+  // 화면에 보이는 값이 아니라 저장된 최신 값에서 고친다 (연달아 눌러도 누락이 없다)
+  const patchSets = (fn: (sets: SetEntry[]) => SetEntry[]) =>
+    void updateSession(session.id, latest => ({
+      ...latest,
+      // 탑세트를 마친 상태면, 무게·횟수를 고칠 때마다 손대지 않은 백오프 무게를 다시 맞춘다
+      items: latest.items.map((it, i) =>
+        i === itemIndex ? { ...it, sets: syncBackoffs(fn(it.sets.map(s => ({ ...s }))), methodConfig, step) } : it,
+      ),
+    }))
+  const patchSet = (i: number, fn: (set: SetEntry) => Partial<SetEntry>) =>
+    patchSets(sets => sets.map((s, k) => (k === i ? { ...s, ...fn(s) } : s)))
+
+  const allDoneAfter = (i: number) => item.sets.every((s, k) => (k === i ? true : s.done))
+
+  const restFor = (i: number) => {
+    const sec = restAfter(item.sets, i, exRest)
+    if (sec === null) onRestStop()
+    else onRestStart(sec)
+  }
+
+  const toggle = (i: number) => {
+    primeAudio()
+    // 재는 중인 줄의 완료를 누르면 잰 시간을 적고 끝낸다
+    if (myRunning === i) {
+      commitStopwatch()
+      if (!editing && !isCardio) restFor(i)
+      if (allDoneAfter(i)) onAllDone()
+      return
+    }
+    const done = !item.sets[i].done
+    patchSet(i, () => ({ done }))
+    if (done && allDoneAfter(i)) onAllDone()
+    if (editing || isCardio) return
+    if (!done) return onRestStop()
+    restFor(i)
+  }
+
+  // 재던 줄을 멈춰 시간을 적고 완료로 표시한다. 다른 줄을 눌렀으면 그 줄을 새로 잰다
+  const toggleStopwatch = (i: number) => {
+    const stopped = commitStopwatch()
+    if (stopped && stopped.item === itemIndex) {
+      if (!editing && !isCardio) restFor(stopped.index)
+      if (stopped.index === i && allDoneAfter(i)) onAllDone()
+    }
+    if (!stopped || stopped.item !== itemIndex || stopped.index !== i) {
+      primeAudio()
+      stopwatch.start(itemIndex, i)
+    }
+  }
+
+  const removeLastSet = () => {
+    if (myRunning === item.sets.length - 1) stopwatch.discard()
+    patchSets(sets => sets.slice(0, -1))
+  }
+
+  const kindChoices = item.sets.some(s => s.kind === 'rest_pause') || item.method === 'rest_pause' ? [...KIND_CHOICES, 'rest_pause' as const] : KIND_CHOICES
+  const menuAction = (fn: () => void) => () => {
+    setMenu(false)
+    fn()
+  }
+
+  return (
+    <section aria-label={ex.name} className={cn('flex flex-col gap-3 rounded-2xl border p-3', expanded && 'border-primary/40')}>
+      <div className="flex items-center gap-3">
+        <Thumb ex={ex} color={settings.partColors[ex.part]} onClick={() => setShowInfo(true)} />
+        <button type="button" onClick={() => onExpand(!expanded)} className="flex min-w-0 flex-1 flex-col items-start text-left">
+          <h2 className="line-clamp-2 text-base leading-snug font-bold">{ex.name}</h2>
+          <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            {item.main && <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground">메인</span>}
+            <span style={{ color: settings.partColors[ex.part] }}>{settings.partNames[ex.part]}</span>
+            <span className="num">{doneCount}/{item.sets.length}{isCardio ? '번' : '세트'}</span>
+            {item.main && !editing && !expanded && <MainHint item={item} ex={ex} config={methodConfig} step={step} />}
+          </span>
+        </button>
+        <button
+          type="button"
+          aria-label={expanded ? `${ex.name} 접기` : `${ex.name} 펼치기`}
+          aria-expanded={expanded}
+          onClick={() => onExpand(!expanded)}
+          className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground"
+        >
+          {expanded ? <ChevronUp className="size-5" aria-hidden /> : <ChevronDown className="size-5" aria-hidden />}
+        </button>
+        <button
+          type="button"
+          aria-label={`${ex.name} 메뉴`}
+          onClick={() => setMenu(true)}
+          className="-ml-2 grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground"
+        >
+          <MoreVertical className="size-5" aria-hidden />
+        </button>
+      </div>
+      <ExerciseInfo exerciseId={showInfo ? ex.id : null} onClose={() => setShowInfo(false)} />
+
+      {expanded && (
+        <>
+          {item.main && !editing && (
+            <MainPanel
+              sessionId={session.id}
+              itemIndex={itemIndex}
+              item={item}
+              ex={ex}
+              config={methodConfig}
+              step={step}
+              onReplaceSets={sets => patchSets(() => sets)}
+            />
+          )}
+
+          <SetHeader layout={layout} distanceUnit={ex.distanceUnit ?? 'km'} />
+          {item.sets.map((s, i) => (
+            <SetRow
+              key={i}
+              index={i}
+              layout={layout}
+              set={s}
+              restSec={s.restSec ?? exRest}
+              running={myRunning === i ? stopwatch.elapsed : null}
+              onPatch={fn => patchSet(i, fn)}
+              onKind={() => setKindFor(i)}
+              onToggle={() => toggle(i)}
+              onStopwatch={() => toggleStopwatch(i)}
+            />
+          ))}
+
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="outline"
+              className="h-11"
+              onClick={() =>
+                patchSets(sets => {
+                  const { kind, auto: _auto, ...last } = sets.at(-1) ?? { weight: 0, reps: 10, sec: null, km: null }
+                  // 탑세트는 하나뿐이다. 탑세트를 복사할 때는 보통 세트로 더한다
+                  const copy = kind && kind !== 'top' ? { ...last, kind } : last
+                  return [...sets, isCardio ? { ...copy, sec: 0, km: null, done: false } : { ...copy, done: false }]
+                })
+              }
+            >
+              세트 추가
+            </Button>
+            <Button variant="outline" className="h-11" disabled={item.sets.length <= 1} onClick={removeLastSet}>
+              마지막 세트 삭제
+            </Button>
+          </div>
+
+          {ex.mode === 'reps' && (
+            <Button
+              variant="outline"
+              className="h-11"
+              onClick={() => patchSets(sets => sets.map(x => ({ ...x, weight: withWeight ? null : 0 })))}
+            >
+              {withWeight ? '추가 중량 빼기' : '추가 중량 쓰기'}
+            </Button>
+          )}
+
+          <Input
+            aria-label="종목 메모"
+            placeholder="메모 (선택)"
+            value={memo}
+            onChange={e => setMemo(e.target.value)}
+            onBlur={() => {
+              if (memo === item.memo) return
+              void updateSession(session.id, latest => ({
+                ...latest,
+                items: latest.items.map((it, i) => (i === itemIndex ? { ...it, memo } : it)),
+              }))
+            }}
+            className="h-11"
+          />
+        </>
+      )}
+
+      <Dialog open={kindFor !== null} onOpenChange={open => !open && setKindFor(null)}>
+        <DialogContent>
+          <DialogHeader className="text-left">
+            <DialogTitle>{kindFor !== null ? `${kindFor + 1}세트 종류` : '세트 종류'}</DialogTitle>
+            <DialogDescription>워밍업 세트는 볼륨과 기록에서 뺍니다.</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2">
+            {kindChoices.map(k => {
+              const current = kindFor !== null && (item.sets[kindFor]?.kind ?? null) === k
+              return (
+                <Button
+                  key={k ?? 'normal'}
+                  variant={current ? 'default' : 'outline'}
+                  aria-pressed={current}
+                  className="h-12 justify-start text-base"
+                  onClick={() => {
+                    if (kindFor !== null) patchSets(sets => applyKind(sets, kindFor, k))
+                    setKindFor(null)
+                  }}
+                >
+                  {k ? KIND_NAMES[k] : '일반'}
+                </Button>
+              )
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={menu} onOpenChange={setMenu}>
+        <DialogContent>
+          <DialogHeader className="text-left">
+            <DialogTitle>{ex.name}</DialogTitle>
+            <DialogDescription>이 종목에 할 일을 고르세요.</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2">
+            <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => setShowInfo(true))}>자세 보기</Button>
+            {canBeMain && !item.main && !editing && (
+              <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => void setMainItem(session.id, itemIndex))}>
+                메인으로 지정
+              </Button>
+            )}
+            <Button variant="outline" className="h-12 justify-start" disabled={isFirst} onClick={menuAction(() => onMove(-1))}>위로</Button>
+            <Button variant="outline" className="h-12 justify-start" disabled={isLast} onClick={menuAction(() => onMove(1))}>아래로</Button>
+            <Button
+              variant="outline"
+              className="h-12 justify-start text-destructive"
+              onClick={menuAction(() => (doneCount > 0 ? setConfirmRemove(true) : onRemove()))}
+            >
+              종목 삭제
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmRemove} onOpenChange={setConfirmRemove}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{ex.name}을(를) 지울까요?</DialogTitle>
+            <DialogDescription>완료한 {doneCount}세트도 함께 지워집니다.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" className="h-11" onClick={() => setConfirmRemove(false)}>취소</Button>
+            <Button
+              variant="destructive"
+              className="h-11"
+              onClick={() => {
+                setConfirmRemove(false)
+                onRemove()
+              }}
+            >
+              지우기
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
+  )
+}
