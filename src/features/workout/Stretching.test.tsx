@@ -223,3 +223,22 @@ describe('무릎 관리와 영상 찾기', () => {
     expect(link).toHaveAttribute('target', '_blank')
   })
 })
+
+describe('카드 목록의 스트레칭 카드', () => {
+  test('운동 중에도 맨 위 스트레칭 카드를 펼쳐 준비·마무리 스트레칭을 체크할 수 있다', async () => {
+    renderAt(<WorkoutPage />, '/workout')
+    await userEvent.click(await screen.findByRole('button', { name: /^하체/ }))
+    await userEvent.click(await screen.findByRole('button', { name: '건너뛰기' }))
+    await pickSquat()
+    const card = screen.getByRole('region', { name: '스트레칭' })
+    expect(within(card).getByText('준비 0 · 마무리 0')).toBeInTheDocument()
+    await userEvent.click(within(card).getByRole('button', { name: '스트레칭 펼치기' }))
+    const pre = within(card).getByRole('group', { name: '준비 스트레칭' })
+    await userEvent.click(within(pre).getAllByRole('button', { name: / 완료$/ })[0])
+    await waitFor(async () => expect((await getActiveSession())?.stretchPre).toHaveLength(1))
+    const post = within(card).getByRole('group', { name: '마무리 스트레칭' })
+    await userEvent.click(within(post).getAllByRole('button', { name: / 완료$/ })[0])
+    await waitFor(async () => expect((await getActiveSession())?.stretchPost).toHaveLength(1))
+    expect(await within(card).findByText('준비 1 · 마무리 1')).toBeInTheDocument()
+  })
+})

@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus } from 'lucide-react'
+import { ChevronDown, ChevronUp, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
@@ -82,6 +82,7 @@ export function WorkoutPage() {
   const [expanded, setExpanded] = useState<number | null | undefined>(undefined)
   const stopwatch = useStopwatch(`stopwatch:${live ? 'live' : 'edit'}:${session?.id ?? 'none'}`)
   const now = useNow(live && !!session)
+  const [stretchOpen, setStretchOpen] = useState(false)
 
   const todayKey = dateKey(Date.now())
   const stale = live && !!session && isStaleSession(session, Date.now())
@@ -315,6 +316,47 @@ export function WorkoutPage() {
           </div>
         </dl>
         {live && dock.bar}
+        {(() => {
+          // 오늘 고른 종목의 부위. 아직 세트를 안 했어도 넣는다
+          const parts = [...new Set(session.items.flatMap(it => exercises.get(it.exerciseId)?.part ?? []))]
+          const pre = pickStretches(stretches, parts, 'pre', 4)
+          const post = pickStretches(stretches, parts, 'post', 3)
+          if (pre.length + post.length === 0) return null
+          return (
+            <section aria-label="스트레칭" className="flex flex-col gap-3 rounded-2xl border p-3">
+              <button
+                type="button"
+                aria-label={stretchOpen ? '스트레칭 접기' : '스트레칭 펼치기'}
+                aria-expanded={stretchOpen}
+                onClick={() => setStretchOpen(o => !o)}
+                className="flex min-h-11 items-center justify-between gap-2 text-left"
+              >
+                <span className="flex flex-col">
+                  <span className="text-base font-bold">스트레칭</span>
+                  <span className="num text-xs text-muted-foreground">준비 {session.stretchPre.length} · 마무리 {session.stretchPost.length}</span>
+                </span>
+                {stretchOpen ? <ChevronUp className="size-5 text-muted-foreground" aria-hidden /> : <ChevronDown className="size-5 text-muted-foreground" aria-hidden />}
+              </button>
+              {stretchOpen && (
+                <>
+                  <p className="text-xs text-muted-foreground">이름을 누르면 사진과 타이머가 뜹니다.</p>
+                  {pre.length > 0 && (
+                    <div role="group" aria-label="준비 스트레칭" className="flex flex-col gap-1">
+                      <h3 className="text-sm font-semibold">준비 (운동 전)</h3>
+                      <StretchList stretches={pre} checked={session.stretchPre} onToggle={id => void togglePre(id)} />
+                    </div>
+                  )}
+                  {post.length > 0 && (
+                    <div role="group" aria-label="마무리 스트레칭" className="flex flex-col gap-1">
+                      <h3 className="text-sm font-semibold">마무리 (운동 후)</h3>
+                      <StretchList stretches={post} checked={session.stretchPost} onToggle={togglePost} />
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+          )
+        })()}
         {session.items.map((it, i) => (
           <ExerciseCard
             key={`${session.id}-${i}-${it.exerciseId}`}
