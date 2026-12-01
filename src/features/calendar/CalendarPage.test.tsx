@@ -75,12 +75,6 @@ test('운동을 지우려면 확인을 거친다', async () => {
   expect(await sessionsOn('2026-11-27')).toHaveLength(0)
 })
 
-test('지난 날짜에 기록을 추가하는 링크가 그 날짜를 가리킨다', async () => {
-  renderAt(<CalendarPage />)
-  await userEvent.click(await screen.findByRole('button', { name: '11월 20일' }))
-  expect(await screen.findByRole('link', { name: '이 날 기록 추가' })).toHaveAttribute('href', '/workout?date=2026-11-20')
-})
-
 test('스트레칭을 한 날은 ◆ 표시가 붙고 요약에 전·후 개수가 나온다', async () => {
   const [s] = await sessionsOn('2026-11-27')
   await db.sessions.update(s.id, { stretchPre: ['a'], stretchPost: ['b', 'c'] })
@@ -126,4 +120,59 @@ test('식단을 기록한 날은 요약에 칼로리와 끼니 수가 나오고,
   const link = await screen.findByRole('link', { name: '식단 159kcal · 끼니 2' })
   expect(link).toHaveAttribute('href', '/diet?date=2026-11-26')
   expect(screen.getByText('기록이 없는 날입니다.')).toBeInTheDocument()
+})
+
+describe('날짜를 두 번 눌러 기록 추가', () => {
+  test('같은 날짜를 빠르게 두 번 누르면 그날 무엇을 추가할지 고르는 창이 뜬다', async () => {
+    renderAt(<CalendarPage />)
+    const day = await screen.findByRole('button', { name: '11월 27일' })
+    await userEvent.click(day)
+    await userEvent.click(day)
+    const dialog = await screen.findByRole('dialog', { name: '11월 27일 기록 추가' })
+    expect(within(dialog).getByRole('link', { name: '운동 기록' })).toHaveAttribute('href', '/workout?date=2026-11-27')
+    expect(within(dialog).getByRole('link', { name: '식단' })).toHaveAttribute('href', '/diet?date=2026-11-27')
+    expect(within(dialog).getByRole('link', { name: '신체 기록' })).toHaveAttribute('href', '/body?add=2026-11-27')
+  })
+
+  test('오늘은 운동이 지금 하는 운동으로 간다', async () => {
+    renderAt(<CalendarPage />)
+    const day = await screen.findByRole('button', { name: '11월 28일' })
+    await userEvent.click(day)
+    await userEvent.click(day)
+    const dialog = await screen.findByRole('dialog', { name: '11월 28일 기록 추가' })
+    expect(within(dialog).getByRole('link', { name: '운동 기록' })).toHaveAttribute('href', '/workout')
+    expect(within(dialog).getByRole('link', { name: '식단' })).toHaveAttribute('href', '/diet?date=2026-11-28')
+  })
+
+  test('사이를 두고 두 번 누르면 창이 뜨지 않는다', async () => {
+    renderAt(<CalendarPage />)
+    const day = await screen.findByRole('button', { name: '11월 27일' })
+    await userEvent.click(day)
+    vi.setSystemTime(Date.now() + 2000)
+    await userEvent.click(day)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test('다른 날짜를 이어서 누르면 창이 뜨지 않는다', async () => {
+    renderAt(<CalendarPage />)
+    await userEvent.click(await screen.findByRole('button', { name: '11월 27일' }))
+    await userEvent.click(screen.getByRole('button', { name: '11월 26일' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test('날짜 요약의 「기록 추가」 버튼으로도 같은 창을 연다', async () => {
+    renderAt(<CalendarPage />)
+    await userEvent.click(await screen.findByRole('button', { name: '11월 25일' }))
+    await userEvent.click(await screen.findByRole('button', { name: '이 날 기록 추가' }))
+    expect(await screen.findByRole('dialog', { name: '11월 25일 기록 추가' })).toBeInTheDocument()
+  })
+
+  test('아직 오지 않은 날은 추가할 수 없다고 알려 준다', async () => {
+    renderAt(<CalendarPage />)
+    const day = await screen.findByRole('button', { name: '11월 29일' })
+    await userEvent.click(day)
+    await userEvent.click(day)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('아직 오지 않은 날입니다.')).toBeInTheDocument()
+  })
 })

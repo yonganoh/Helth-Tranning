@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useMoreRows } from '@/components/MoreRows'
 import { TrendChart } from '@/components/TrendChart'
 import { Button } from '@/components/ui/button'
@@ -69,12 +70,13 @@ function MetricCard({ metric, entries, from }: { metric: BodyMetric; entries: Bo
   )
 }
 
-function EntryDialog({ metrics, entries, onClose }: { metrics: BodyMetric[]; entries: BodyEntry[]; onClose: () => void }) {
+function EntryDialog({ metrics, entries, initialDate, onClose }: { metrics: BodyMetric[]; entries: BodyEntry[]; initialDate?: string; onClose: () => void }) {
   const today = dateKey(Date.now())
+  const startDate = initialDate && initialDate <= today ? initialDate : today
   const valuesOn = (date: string) =>
     Object.fromEntries(metrics.map(m => [m.id, String(entries.find(e => e.metricId === m.id && e.date === date)?.value ?? '')]))
-  const [date, setDate] = useState(today)
-  const [values, setValues] = useState<Record<string, string>>(() => valuesOn(today))
+  const [date, setDate] = useState(startDate)
+  const [values, setValues] = useState<Record<string, string>>(() => valuesOn(startDate))
   // 사용자가 손댄 칸. 날짜를 바꿔도 이 칸의 값은 덮어쓰지 않는다
   const [touched, setTouched] = useState<string[]>([])
   const [error, setError] = useState('')
@@ -154,7 +156,10 @@ function EntryDialog({ metrics, entries, onClose }: { metrics: BodyMetric[]; ent
 export function BodyPage() {
   const metrics = useLiveQuery(listBodyMetrics, [])
   const entries = useLiveQuery(allBodyEntries, [])
-  const [adding, setAdding] = useState(false)
+  // 달력에서 "신체 기록"을 고르면 ?add=날짜로 와서 그 날짜로 기록 창이 바로 열린다
+  const [params, setParams] = useSearchParams()
+  const addDate = /^\d{4}-\d{2}-\d{2}$/.test(params.get('add') ?? '') ? params.get('add')! : undefined
+  const [adding, setAdding] = useState(addDate !== undefined)
   if (!metrics || !entries) return null
   const shown = metrics.filter(m => !m.hidden)
   const from = periodStart(dateKey(Date.now()), 'month')
@@ -165,7 +170,17 @@ export function BodyPage() {
       <Button className="h-14 text-base font-bold" onClick={() => setAdding(true)}>기록 추가</Button>
       {shown.map(m => <MetricCard key={m.id} metric={m} entries={entries.filter(e => e.metricId === m.id)} from={from} />)}
       <p className="text-xs text-muted-foreground">항목은 설정에서 추가하거나 숨길 수 있습니다.</p>
-      {adding && <EntryDialog metrics={shown} entries={entries} onClose={() => setAdding(false)} />}
+      {adding && (
+        <EntryDialog
+          metrics={shown}
+          entries={entries}
+          initialDate={addDate}
+          onClose={() => {
+            setAdding(false)
+            if (addDate) setParams({}, { replace: true })
+          }}
+        />
+      )}
     </div>
   )
 }

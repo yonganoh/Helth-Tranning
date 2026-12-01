@@ -10,6 +10,7 @@ import { SettingsPage } from '@/features/settings/SettingsPage'
 import { WorkoutPage } from '@/features/workout/WorkoutPage'
 import { APP_NAME } from './config'
 import { TabBar } from './TabBar'
+import { UpdateBanner } from './UpdateBanner'
 
 // 그래프 부품이 커서, 통계·신체 탭은 열 때 받아 온다 (첫 화면을 가볍게)
 const StatsPage = lazy(() => import('@/features/stats/StatsPage').then(m => ({ default: m.StatsPage })))
@@ -41,6 +42,7 @@ export default function App() {
   return (
     <HashRouter>
       <div className="mx-auto flex h-full max-w-[480px] flex-col bg-background">
+        <UpdateBanner />
         <header className="flex h-12 shrink-0 items-center justify-between px-4 pt-[env(safe-area-inset-top)]">
           <span className="text-sm font-semibold text-muted-foreground">{APP_NAME}</span>
           <Link to="/settings" aria-label="설정" className="grid size-11 place-items-center rounded-full">

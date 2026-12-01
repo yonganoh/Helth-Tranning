@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { createContext, useContext, useMemo, useState } from 'react'
+import { createContext, useContext, useMemo, useRef, useState } from 'react'
 import { DayPicker, type DayButtonProps } from 'react-day-picker'
 import { ko } from 'react-day-picker/locale'
 import { Link } from 'react-router-dom'
@@ -15,9 +15,12 @@ import { PART_IDS } from '@/domain/parts'
 import { summarizeDay } from '@/domain/session'
 import type { PartId, Session } from '@/domain/types'
 import { cn } from '@/lib/utils'
+import { AddChooser } from './AddChooser'
 import { DaySummaryCard } from './DaySummaryCard'
 
 const MAX_DOTS = 4
+/** 같은 날짜를 이 시간 안에 두 번 누르면 기록 추가 창을 연다 */
+const DOUBLE_TAP_MS = 400
 const BACKUP_REMIND_DAYS = 30
 
 interface Dots {
@@ -26,6 +29,7 @@ interface Dots {
   colors: Record<PartId, string>
   todayKey: string
   selected: string
+  onTap: (key: string) => void
 }
 const DotsContext = createContext<Dots | null>(null)
 
@@ -36,6 +40,10 @@ function DotDay({ day, modifiers: _modifiers, className: _className, children: _
   return (
     <button
       {...props}
+      onClick={e => {
+        props.onClick?.(e)
+        ctx?.onTap(key)
+      }}
       type="button"
       className={cn('flex h-[52px] w-full flex-col items-center gap-1.5 rounded-xl pt-1.5', ctx?.selected === key && 'bg-accent')}
     >
@@ -94,6 +102,19 @@ export function CalendarPage() {
     return days > BACKUP_REMIND_DAYS ? `마지막 백업이 ${days}일 전입니다. 설정에서 백업해 두세요.` : null
   }, [])
 
+  // 같은 날짜를 빠르게 두 번 누르면 그날 무엇을 추가할지 고르는 창을 연다 (아직 오지 않은 날은 빼고)
+  const [adding, setAdding] = useState<string | null>(null)
+  const lastTap = useRef<{ key: string; at: number } | null>(null)
+  const onTap = (key: string) => {
+    const now = Date.now()
+    const prev = lastTap.current
+    lastTap.current = { key, at: now }
+    if (prev?.key === key && now - prev.at < DOUBLE_TAP_MS && key <= todayKey) {
+      lastTap.current = null
+      setAdding(key)
+    }
+  }
+
   const shift = (delta: number) => setMonth(m => new Date(m.getFullYear(), m.getMonth() + delta, 1))
 
   return (
@@ -112,7 +133,7 @@ export function CalendarPage() {
         </div>
       </div>
 
-      <DotsContext.Provider value={{ byDate, stretched, colors: settings.partColors, todayKey, selected }}>
+      <DotsContext.Provider value={{ byDate, stretched, colors: settings.partColors, todayKey, selected, onTap }}>
         <DayPicker
           mode="single"
           required
@@ -149,6 +170,7 @@ export function CalendarPage() {
           스트레칭
         </span>
       </div>
+      <p className="text-[11px] text-muted-foreground">날짜를 두 번 누르면 그날 운동·식단·신체 기록을 추가할 수 있습니다.</p>
 
       {backupNote && (
         <Link to="/settings" className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
@@ -156,7 +178,9 @@ export function CalendarPage() {
         </Link>
       )}
 
-      <DaySummaryCard date={selected} todayKey={todayKey} sessions={selectedSessions} meals={selectedMeals} exercises={exercises} settings={settings} />
+      <DaySummaryCard date={selected} todayKey={todayKey} sessions={selectedSessions} meals={selectedMeals} onAdd={() => setAdding(selected)} exercises={exercises} settings={settings} />
+
+      {adding && <AddChooser date={adding} todayKey={todayKey} onClose={() => setAdding(null)} />}
 
       <Link
         to="/workout"

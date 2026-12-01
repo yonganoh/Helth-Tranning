@@ -16,11 +16,13 @@ interface Props {
   todayKey: string
   sessions: Session[]
   meals: Meal[]
+  /** 이 날 기록 추가 창을 연다 */
+  onAdd: () => void
   exercises: Map<string, Exercise>
   settings: Settings
 }
 
-export function DaySummaryCard({ date, todayKey, sessions, meals, exercises, settings }: Props) {
+export function DaySummaryCard({ date, todayKey, sessions, meals, onAdd, exercises, settings }: Props) {
   const [deleting, setDeleting] = useState<Session | null>(null)
   const d = parseDateKey(date)
   const day = summarizeDay(sessions, exercises)
@@ -80,9 +82,9 @@ export function DaySummaryCard({ date, todayKey, sessions, meals, exercises, set
         </Link>
       )}
 
-      {!isFuture && date !== todayKey && (
-        <Button asChild variant="outline" className="h-11">
-          <Link to={`/workout?date=${date}`}>이 날 기록 추가</Link>
+      {!isFuture && (
+        <Button variant="outline" className="h-11" onClick={onAdd}>
+          이 날 기록 추가
         </Button>
       )}
 

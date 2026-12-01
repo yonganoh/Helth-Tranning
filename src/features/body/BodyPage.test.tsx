@@ -117,3 +117,9 @@ test('기록이 많으면 최근 6개만 보이고, 더 보기로 전부 볼 수
   await userEvent.click(within(c).getByRole('button', { name: '이전 기록 3개 더 보기' }))
   expect(within(c).getAllByRole('row')).toHaveLength(10)
 })
+
+test('주소에 날짜를 주면 그 날짜로 기록 창이 바로 열린다', async () => {
+  renderAt(<BodyPage />, '/body?add=2026-11-20')
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getByLabelText('날짜')).toHaveValue('2026-11-20')
+})

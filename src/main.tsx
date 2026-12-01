@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import App from './app/App'
+import { announceUpdate } from './app/UpdateBanner'
 import './index.css'
 
 createRoot(document.getElementById('root')!).render(
@@ -11,10 +12,11 @@ createRoot(document.getElementById('root')!).render(
 )
 
 // 앱 파일을 폰에 받아 두는 서비스 워커를 켠다 (오프라인 사용, 홈 화면 설치).
-// 새 버전이 오면 쓰는 도중에 화면이 새로 고쳐지지 않도록, 앱이 가려졌을 때(다른 앱으로 갔을 때) 바꾼다.
+// 새 버전을 받으면 화면 위에 알려 바로 바꿀 수 있게 하고, 그냥 두면 다른 앱으로 나갔을 때 바꾼다.
 const applyUpdate = registerSW({
   immediate: true,
   onNeedRefresh() {
+    announceUpdate(() => void applyUpdate(true))
     const swap = () => {
       if (document.visibilityState !== 'hidden') return
       document.removeEventListener('visibilitychange', swap)
