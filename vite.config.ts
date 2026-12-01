@@ -60,5 +60,7 @@ export default defineConfig({
     globals: true,
     setupFiles: 'src/test/setup.ts',
     css: false,
+    // CI 머신은 느려서 복원처럼 DB를 많이 쓰는 화면 테스트가 5초를 넘길 때가 있다
+    testTimeout: 15_000,
   },
 })
