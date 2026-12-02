@@ -145,7 +145,7 @@ export function DietPage() {
         <button type="button" aria-label="이전 날" className="grid size-11 place-items-center rounded-full" onClick={() => go(shift(date, -1))}>
           <ChevronLeft className="size-5" aria-hidden />
         </button>
-        <h1 className="text-xl font-bold">{heading(date)}{isFuture ? ' 계획' : ''}</h1>
+        <h1 className="min-w-0 truncate text-lg font-bold whitespace-nowrap">{heading(date)}{isFuture ? ' 계획' : ''}</h1>
         <span className="flex">
           <button type="button" aria-label="다음 날" className="grid size-11 place-items-center rounded-full" onClick={() => go(shift(date, 1))}>
             <ChevronRight className="size-5" aria-hidden />
@@ -216,7 +216,7 @@ export function DietPage() {
             ))}
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" className="h-11 min-w-28 flex-1 bg-background" onClick={() => setSheetFor(m.id)}>음식 추가</Button>
-              {date !== today && m.items.length > 0 && (
+              {date < today && m.items.length > 0 && (
                 <Button variant="outline" className="h-11 min-w-28 flex-1 bg-background" disabled={busy} onClick={() => once(() => copyMealTo(m.id, today, nowMinutes(), today))}>
                   오늘 다시 먹기
                 </Button>

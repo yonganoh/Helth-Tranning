@@ -77,3 +77,12 @@ test('미래 날짜에서는 먹음 체크를 할 수 없다 (계획이 미리 �
   expect(within(meal).queryByRole('button', { name: '닭고기 가슴살 생것 먹음' })).not.toBeInTheDocument()
   expect(within(meal).queryByRole('button', { name: '모두 먹음' })).not.toBeInTheDocument()
 })
+
+test('미래 날짜 끼니에는 「오늘 다시 먹기」가 없다', async () => {
+  const m = await addMeal('2026-12-03', 600)
+  await addMealItem(m.id, { ...chicken, planned: true })
+  renderAt(<DietPage />, '/diet?date=2026-12-03')
+  const meal = await screen.findByRole('region', { name: /^1끼/ })
+  expect(await within(meal).findByRole('button', { name: '다른 날로 복사' })).toBeInTheDocument()
+  expect(within(meal).queryByRole('button', { name: '오늘 다시 먹기' })).not.toBeInTheDocument()
+})

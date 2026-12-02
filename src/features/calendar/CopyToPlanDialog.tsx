@@ -12,7 +12,8 @@ export function CopyToPlanDialog({ session, todayKey, onClose }: { session: Sess
   const navigate = useNavigate()
   const [date, setDate] = useState(addDays(todayKey, 1))
   const [asking, setAsking] = useState(false)
-  const ok = /^\d{4}-\d{2}-\d{2}$/.test(date)
+  // 계획은 오늘부터 세운다
+  const ok = /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= todayKey
 
   const copy = async (how: 'replace' | 'append') => {
     await copySessionToPlan(session.id, date, how)
@@ -47,7 +48,7 @@ export function CopyToPlanDialog({ session, todayKey, onClose }: { session: Sess
             </DialogHeader>
             <label className="flex flex-col gap-1 text-sm">
               계획할 날짜
-              <Input type="date" value={date} onChange={e => setDate(e.target.value)} className="h-11" />
+              <Input type="date" min={todayKey} value={date} onChange={e => setDate(e.target.value)} className="h-11" />
             </label>
             <DialogFooter className="flex-row gap-2">
               <Button variant="outline" className="h-11 flex-1" onClick={onClose}>취소</Button>

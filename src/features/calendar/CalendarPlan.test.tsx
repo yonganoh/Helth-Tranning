@@ -107,3 +107,15 @@ test('옮기기만 하고 아무 세트도 체크하지 않은 기록은 계획�
   await loadPlanItems(s.id, [item(BENCH)])
   expect((await planItemsLeft('2026-11-26')).map(i => i.exerciseId)).toEqual([BENCH])
 })
+
+test('계획으로 복사는 지난 날짜를 고를 수 없다', async () => {
+  renderAt(<CalendarPage />)
+  await userEvent.click(await day('11월 27일'))
+  await userEvent.click(await screen.findByRole('button', { name: '계획으로 복사' }))
+  const dialog = await screen.findByRole('dialog', { name: '계획으로 복사' })
+  const input = within(dialog).getByLabelText('계획할 날짜')
+  expect(input).toHaveAttribute('min', '2026-11-28')
+  await userEvent.clear(input)
+  await userEvent.type(input, '2026-11-20')
+  expect(within(dialog).getByRole('button', { name: '복사' })).toBeDisabled()
+})
