@@ -90,3 +90,20 @@ test('지난 날의 남은 계획은 그날 기록으로 옮길 수 있다', asy
   await waitFor(async () => expect((await db.sessions.where('date').equals('2026-11-26').toArray()).flatMap(s => s.items.map(i => i.exerciseId))).toEqual([BENCH]))
   expect(screen.getByTestId('location')).toHaveTextContent(/\/workout\?edit=/)
 })
+
+test('지난 날 계획을 다 했으면 계획 점이 사라진다', async () => {
+  await plan('2026-11-27', SQUAT)
+  await plan('2026-11-26', BENCH)
+  renderAt(<CalendarPage />)
+  const d26 = await day('11월 26일')
+  await waitFor(() => expect(d26.querySelectorAll('[data-plan]')).toHaveLength(1))
+  expect((await day('11월 27일')).querySelectorAll('[data-plan]')).toHaveLength(0)
+})
+
+test('옮기기만 하고 아무 세트도 체크하지 않은 기록은 계획을 가리지 않는다', async () => {
+  const { createSessionOn, loadPlanItems, planItemsLeft } = await import('@/db/repo')
+  await plan('2026-11-26', BENCH)
+  const s = await createSessionOn('2026-11-26')
+  await loadPlanItems(s.id, [item(BENCH)])
+  expect((await planItemsLeft('2026-11-26')).map(i => i.exerciseId)).toEqual([BENCH])
+})

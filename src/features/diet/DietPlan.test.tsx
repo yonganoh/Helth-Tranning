@@ -67,3 +67,13 @@ test('계획 음식이 있는 지난 끼니를 오늘 다시 먹기로 복사해
   const today = (await mealsOn('2026-12-02'))[0].items
   expect(today.map(i => Boolean(i.planned))).toEqual([false, true])
 })
+
+test('미래 날짜에서는 먹음 체크를 할 수 없다 (계획이 미리 칼로리로 새지 않게)', async () => {
+  const m = await addMeal('2026-12-03', 600)
+  await addMealItem(m.id, { ...chicken, planned: true })
+  renderAt(<DietPage />, '/diet?date=2026-12-03')
+  const meal = await screen.findByRole('region', { name: /^1끼/ })
+  expect(await within(meal).findByText('닭고기 가슴살 생것')).toBeInTheDocument()
+  expect(within(meal).queryByRole('button', { name: '닭고기 가슴살 생것 먹음' })).not.toBeInTheDocument()
+  expect(within(meal).queryByRole('button', { name: '모두 먹음' })).not.toBeInTheDocument()
+})

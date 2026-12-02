@@ -173,7 +173,7 @@ export function DietPage() {
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold">{title}</h2>
               <span className="flex items-center gap-1">
-                {planned && (
+                {planned && !isFuture && (
                   <button type="button" className="h-11 rounded-lg px-2 text-sm font-medium text-primary" onClick={() => void markEaten(m.id, 'all')}>
                     모두 먹음
                   </button>
@@ -187,7 +187,12 @@ export function DietPage() {
             {m.items.map((it, k) => (
               <div key={k} className="flex items-center gap-1">
                 {planned && (
-                  it.planned ? (
+                  // 미래 날짜에서는 아직 먹을 수 없으므로 체크 대신 빈 동그라미만 보인다
+                  it.planned && isFuture ? (
+                    <span className="-ml-2 grid size-11 shrink-0 place-items-center text-muted-foreground opacity-60" aria-hidden>
+                      <Circle className="size-5" />
+                    </span>
+                  ) : it.planned ? (
                     <button type="button" aria-label={`${displayName(it)} 먹음`} className="-ml-2 grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground" onClick={() => void markEaten(m.id, k)}>
                       <Circle className="size-5" aria-hidden />
                     </button>

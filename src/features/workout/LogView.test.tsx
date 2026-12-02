@@ -50,6 +50,8 @@ test('다른 앱에 다녀와도 남은 시간이 맞다', async () => {
   render(<Harness />)
   await userEvent.click(await screen.findByRole('button', { name: '1세트 완료' }))
   await screen.findByText('휴식 중')
+  // 화면이 '앱으로 돌아옴' 감지를 붙일 때까지 기다린다 (사람은 그보다 빨리 앱을 오갈 수 없다)
+  await act(async () => {})
   act(() => {
     vi.setSystemTime(Date.now() + 60_000)
     document.dispatchEvent(new Event('visibilitychange'))

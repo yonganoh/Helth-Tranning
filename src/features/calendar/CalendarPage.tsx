@@ -88,10 +88,12 @@ export function CalendarPage() {
     [selected, todayKey],
   ) ?? []
   const planned = useLiveQuery(async () => {
-    const days = new Set((await plansBetween(from, to)).map(p => p.date))
+    // 지난 날·오늘은 아직 운동에 넣지 않은 계획 종목이 남아 있을 때만 점을 찍는다
+    const days = new Set<string>()
+    for (const p of await plansBetween(from, to)) if (p.date > todayKey || (await planItemsLeft(p.date)).length > 0) days.add(p.date)
     for (const m of await mealsBetween(from, to)) if (m.items.some(it => it.planned)) days.add(m.date)
     return days
-  }, [from, to]) ?? EMPTY_SET
+  }, [from, to, todayKey]) ?? EMPTY_SET
 
   const byDate = useMemo(() => {
     const grouped = new Map<string, Session[]>()
