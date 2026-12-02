@@ -172,12 +172,12 @@ describe('날짜를 두 번 눌러 기록 추가', () => {
     expect(await screen.findByRole('dialog', { name: '11월 25일 기록 추가' })).toBeInTheDocument()
   })
 
-  test('아직 오지 않은 날은 추가할 수 없다고 알려 준다', async () => {
+  test('아직 오지 않은 날은 기록 대신 계획을 고른다', async () => {
     renderAt(<CalendarPage />)
     const day = await screen.findByRole('button', { name: '11월 29일' })
     await userEvent.click(day)
-    await userEvent.click(day)
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByText('아직 오지 않은 날입니다.')).toBeInTheDocument()
+    await userEvent.click(day)
+    expect(await screen.findByRole('dialog', { name: '11월 29일 계획' })).toBeInTheDocument()
   })
 })

@@ -249,10 +249,15 @@ export async function addPlanItem(date: string, exerciseId: string): Promise<Pla
 }
 
 /** 그 날 계획 중 아직 그 날 운동(진행 중·끝낸 것)에 없는 종목. 같은 종목을 손으로 더했어도 한 것으로 친다 */
+/** 그날 운동(진행 중 포함)에 들어간 종목. 계획 종목을 "불러옴"으로 볼지 정할 때 쓴다 */
+export async function exercisesInSessionsOn(date: string): Promise<Set<string>> {
+  return new Set((await db.sessions.where('date').equals(date).toArray()).flatMap(s => s.items.map(it => it.exerciseId)))
+}
+
 export async function planItemsLeft(date: string): Promise<SessionItem[]> {
   const plan = await getPlan(date)
   if (!plan) return []
-  const done = new Set((await db.sessions.where('date').equals(date).toArray()).flatMap(s => s.items.map(it => it.exerciseId)))
+  const done = await exercisesInSessionsOn(date)
   return plan.items.filter(it => !done.has(it.exerciseId))
 }
 

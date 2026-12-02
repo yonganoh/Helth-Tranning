@@ -5,10 +5,10 @@ import { DayPicker, type DayButtonProps } from 'react-day-picker'
 import { ko } from 'react-day-picker/locale'
 import { Link } from 'react-router-dom'
 import { lastBackupAt } from '@/db/backup'
-import { mealsOn } from '@/db/diet'
+import { mealsBetween, mealsOn } from '@/db/diet'
 import { getDriveState, isUploadStuck } from '@/db/driveSync'
 import { useActiveSession, useExercisesMap, useSettings } from '@/db/hooks'
-import { allFinishedSessions, sessionsBetween } from '@/db/repo'
+import { allFinishedSessions, getPlan, plansBetween, planItemsLeft, sessionsBetween } from '@/db/repo'
 import { daysSinceBackup } from '@/domain/backup'
 import { dateKey, parseDateKey } from '@/domain/date'
 import { PART_IDS } from '@/domain/parts'
@@ -24,6 +24,8 @@ const BACKUP_REMIND_DAYS = 30
 interface Dots {
   byDate: Map<string, PartId[]>
   stretched: Set<string>
+  /** 운동 계획이나 먹지 않은 계획 음식이 있는 날 */
+  planned: Set<string>
   colors: Record<PartId, string>
   todayKey: string
   selected: string
@@ -53,6 +55,7 @@ function DotDay({ day, modifiers: _modifiers, className: _className, children: _
           <i key={p} data-part={p} className="size-[7px] rounded-full" style={{ background: ctx?.colors[p] }} />
         ))}
         {ctx?.stretched.has(key) && <i data-stretch className="size-[6px] rotate-45 bg-muted-foreground" />}
+        {ctx?.planned.has(key) && <i data-plan className="size-[7px] rounded-full border border-muted-foreground" />}
       </span>
     </button>
   )
@@ -65,6 +68,7 @@ function monthRange(month: Date): [string, string] {
 }
 
 const EMPTY: Session[] = []
+const EMPTY_SET = new Set<string>()
 
 export function CalendarPage() {
   const todayKey = dateKey(Date.now())
@@ -78,6 +82,16 @@ export function CalendarPage() {
   const sessions = useLiveQuery(() => sessionsBetween(from, to), [from, to]) ?? EMPTY
   const selectedSessions = useLiveQuery(() => sessionsBetween(selected, selected), [selected]) ?? EMPTY
   const selectedMeals = useLiveQuery(() => mealsOn(selected), [selected]) ?? []
+  // 미래는 계획 전체, 오늘·지난 날은 아직 운동에 넣지 않은 계획 종목만
+  const selectedPlan = useLiveQuery(
+    async () => (selected > todayKey ? ((await getPlan(selected))?.items ?? []) : planItemsLeft(selected)),
+    [selected, todayKey],
+  ) ?? []
+  const planned = useLiveQuery(async () => {
+    const days = new Set((await plansBetween(from, to)).map(p => p.date))
+    for (const m of await mealsBetween(from, to)) if (m.items.some(it => it.planned)) days.add(m.date)
+    return days
+  }, [from, to]) ?? EMPTY_SET
 
   const byDate = useMemo(() => {
     const grouped = new Map<string, Session[]>()
@@ -100,10 +114,10 @@ export function CalendarPage() {
     return days > BACKUP_REMIND_DAYS ? `마지막 백업이 ${days}일 전입니다. 설정에서 백업해 두세요.` : null
   }, [])
 
-  // 이미 선택된 날짜를 한 번 더 누르면(간격 상관없이) 그날 무엇을 추가할지 고르는 창을 연다. 아직 오지 않은 날은 빼고
+  // 이미 선택된 날짜를 한 번 더 누르면(간격 상관없이) 그날 무엇을 추가할지 고르는 창을 연다. 아직 오지 않은 날은 계획을 고른다
   const [adding, setAdding] = useState<string | null>(null)
   const onTap = (key: string) => {
-    if (key === selected && key <= todayKey) setAdding(key)
+    if (key === selected) setAdding(key)
   }
 
   const shift = (delta: number) => setMonth(m => new Date(m.getFullYear(), m.getMonth() + delta, 1))
@@ -124,7 +138,7 @@ export function CalendarPage() {
         </div>
       </div>
 
-      <DotsContext.Provider value={{ byDate, stretched, colors: settings.partColors, todayKey, selected, onTap }}>
+      <DotsContext.Provider value={{ byDate, stretched, planned, colors: settings.partColors, todayKey, selected, onTap }}>
         <DayPicker
           mode="single"
           required
@@ -160,8 +174,12 @@ export function CalendarPage() {
           <i className="size-[6px] rotate-45 bg-muted-foreground" />
           스트레칭
         </span>
+        <span className="flex items-center gap-1">
+          <i className="size-[7px] rounded-full border border-muted-foreground" />
+          계획
+        </span>
       </div>
-      <p className="text-[11px] text-muted-foreground">날짜를 한 번 더 누르면 그날 운동·식단·신체 기록을 추가할 수 있습니다.</p>
+      <p className="text-[11px] text-muted-foreground">날짜를 한 번 더 누르면 그날 기록을 추가하거나 계획을 세울 수 있습니다.</p>
 
       {backupNote && (
         <Link to="/settings" className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
@@ -169,7 +187,7 @@ export function CalendarPage() {
         </Link>
       )}
 
-      <DaySummaryCard date={selected} todayKey={todayKey} sessions={selectedSessions} meals={selectedMeals} onAdd={() => setAdding(selected)} exercises={exercises} settings={settings} />
+      <DaySummaryCard date={selected} todayKey={todayKey} sessions={selectedSessions} meals={selectedMeals} planItems={selectedPlan} onAdd={() => setAdding(selected)} exercises={exercises} settings={settings} />
 
       {adding && <AddChooser date={adding} todayKey={todayKey} onClose={() => setAdding(null)} />}
 

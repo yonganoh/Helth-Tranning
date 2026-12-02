@@ -1,15 +1,17 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { requestDriveBackup } from '@/db/driveSync'
-import { deleteSession } from '@/db/repo'
+import { createSessionOn, deleteSession, loadPlanItems } from '@/db/repo'
 import { parseDateKey } from '@/domain/date'
-import { summarizeDay } from '@/domain/session'
 import { eatenItems, mealTotals, plannedItems } from '@/domain/food'
+import { summarizeDay } from '@/domain/session'
+import type { Exercise, Meal, Session, SessionItem, Settings } from '@/domain/types'
+import { CopyToPlanDialog } from './CopyToPlanDialog'
 
 const plannedCount = (meals: Meal[]) => plannedItems(meals.flatMap(m => m.items)).length
-import type { Exercise, Meal, Session, Settings } from '@/domain/types'
+const kcalText = (n: number) => Math.round(n).toLocaleString('ko-KR')
 
 const WEEKDAYS = '일월화수목금토'
 
@@ -18,14 +20,19 @@ interface Props {
   todayKey: string
   sessions: Session[]
   meals: Meal[]
+  /** 미래 날은 계획 전체, 오늘·지난 날은 아직 운동에 넣지 않은 계획 종목 */
+  planItems: SessionItem[]
   /** 이 날 기록 추가 창을 연다 */
   onAdd: () => void
   exercises: Map<string, Exercise>
   settings: Settings
 }
 
-export function DaySummaryCard({ date, todayKey, sessions, meals, onAdd, exercises, settings }: Props) {
+export function DaySummaryCard({ date, todayKey, sessions, meals, planItems, onAdd, exercises, settings }: Props) {
+  const navigate = useNavigate()
   const [deleting, setDeleting] = useState<Session | null>(null)
+  const [copying, setCopying] = useState<Session | null>(null)
+  const [moving, setMoving] = useState(false)
   const d = parseDateKey(date)
   const day = summarizeDay(sessions, exercises)
   const isFuture = date > todayKey
@@ -71,6 +78,9 @@ export function DaySummaryCard({ date, todayKey, sessions, meals, onAdd, exercis
                   <Button variant="outline" className="h-11 flex-1" onClick={() => setDeleting(s)}>
                     삭제
                   </Button>
+                  <Button variant="outline" className="h-11 flex-[1.4] px-2" onClick={() => setCopying(s)}>
+                    계획으로 복사
+                  </Button>
                 </div>
               </div>
             )
@@ -78,10 +88,36 @@ export function DaySummaryCard({ date, todayKey, sessions, meals, onAdd, exercis
         </>
       )}
 
+      {planItems.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <Link to={`/workout?plan=${date}`} className="flex min-h-11 items-center rounded-lg border border-dashed bg-background px-3 text-sm">
+            운동 계획: {exercises.get(planItems[0].exerciseId)?.name ?? '종목'}
+            {planItems.length > 1 && ` 외 ${planItems.length - 1}개`}
+          </Link>
+          {date < todayKey && (
+            <Button
+              variant="outline"
+              className="h-11"
+              disabled={moving}
+              onClick={async () => {
+                // 지난 날 계획을 그날 한 운동으로 옮긴다. 세트는 미완료로 깔리므로 수정 화면에서 체크한다
+                setMoving(true)
+                const s = await createSessionOn(date)
+                await loadPlanItems(s.id, planItems)
+                navigate(`/workout?edit=${s.id}`)
+              }}
+            >
+              이 날 기록으로 옮기기
+            </Button>
+          )}
+        </div>
+      )}
+
       {meals.length > 0 && (
-        <Link to={`/diet?date=${date}`} className="num flex min-h-11 items-center rounded-lg border bg-background px-3 text-sm">
-          식단 {Math.round(mealTotals(eatenItems(meals.flatMap(m => m.items))).kcal).toLocaleString('ko-KR')}kcal · 끼니 {meals.length}
-          {plannedCount(meals) > 0 && ` · 계획 ${plannedCount(meals)}개`}
+        <Link to={`/diet?date=${date}`} className={`num flex min-h-11 items-center rounded-lg border bg-background px-3 text-sm ${isFuture ? 'border-dashed' : ''}`}>
+          {isFuture
+            ? `식단 계획: 끼니 ${meals.length} · ${kcalText(mealTotals(meals.flatMap(m => m.items)).kcal)}kcal`
+            : `식단 ${kcalText(mealTotals(eatenItems(meals.flatMap(m => m.items))).kcal)}kcal · 끼니 ${meals.length}${plannedCount(meals) > 0 ? ` · 계획 ${plannedCount(meals)}개` : ''}`}
         </Link>
       )}
 
@@ -90,6 +126,8 @@ export function DaySummaryCard({ date, todayKey, sessions, meals, onAdd, exercis
           이 날 기록 추가
         </Button>
       )}
+
+      {copying && <CopyToPlanDialog session={copying} todayKey={todayKey} onClose={() => setCopying(null)} />}
 
       <Dialog open={deleting !== null} onOpenChange={open => !open && setDeleting(null)}>
         <DialogContent>

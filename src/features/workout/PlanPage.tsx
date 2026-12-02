@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { addPlanItem, deletePlan, getPlan, moveItemIn } from '@/db/repo'
+import { addPlanItem, deletePlan, exercisesInSessionsOn, getPlan, moveItemIn } from '@/db/repo'
 import { parseDateKey } from '@/domain/date'
 import type { PartId } from '@/domain/types'
 import { ExerciseCard } from './ExerciseCard'
@@ -22,6 +22,8 @@ export const planTitle = (key: string) => {
 export function PlanPage({ date, extra }: { date: string; extra?: (items: number) => React.ReactNode }) {
   const navigate = useNavigate()
   const plan = useLiveQuery(async () => (await getPlan(date)) ?? null, [date])
+  // 그날 운동에 이미 들어간 종목은 "불러옴"으로 표시한다
+  const loaded = useLiveQuery(() => exercisesInSessionsOn(date), [date])
   const [picking, setPicking] = useState<boolean | null>(null)
   const [part, setPart] = useState<PartId | null>(null)
   const [expanded, setExpanded] = useState<number | null>(0)
@@ -80,6 +82,7 @@ export function PlanPage({ date, extra }: { date: string; extra?: (items: number
           }}
           isFirst={i === 0}
           isLast={i === items.length - 1}
+          badge={loaded?.has(it.exerciseId) ? '불러옴' : undefined}
         />
       ))}
       <Button variant="outline" className="h-12 text-destructive" onClick={() => setConfirmDelete(true)}>계획 지우기</Button>

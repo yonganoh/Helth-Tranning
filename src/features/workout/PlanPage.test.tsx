@@ -64,3 +64,17 @@ test('운동 탭 첫 화면의 「내일 계획 세우기」는 내일 계획 �
   await waitFor(() => expect(where()).toBe('/workout?plan=2026-12-03'))
   expect(await screen.findByRole('heading', { name: '12월 3일 (목) 운동 계획' })).toBeInTheDocument()
 })
+
+test('그날 운동에 이미 들어간 계획 종목에는 불러옴 표시가 붙는다', async () => {
+  const { updatePlan, startSession, loadPlanItems } = await import('@/db/repo')
+  const BENCH = 'Barbell_Bench_Press_-_Medium_Grip'
+  const SQUAT = 'Barbell_Squat'
+  const it = (exerciseId: string) => ({ exerciseId, sets: [{ weight: 60, reps: 8, sec: null, km: null, done: false }], memo: '' })
+  await updatePlan('2026-12-02', p => ({ ...p, items: [it(BENCH), it(SQUAT)] }))
+  const s = await startSession(NOW)
+  await loadPlanItems(s.id, [it(BENCH)])
+  renderAt(<WorkoutPage />, '/workout?plan=2026-12-02')
+  const bench = await screen.findByRole('region', { name: '벤치프레스' })
+  expect(within(bench).getByText('불러옴')).toBeInTheDocument()
+  expect(within(screen.getByRole('region', { name: '스쿼트' })).queryByText('불러옴')).not.toBeInTheDocument()
+})
