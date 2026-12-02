@@ -62,5 +62,8 @@ export default defineConfig({
     css: false,
     // CI 머신은 느려서 복원처럼 DB를 많이 쓰는 화면 테스트가 5초를 넘길 때가 있다
     testTimeout: 15_000,
+    // 테스트마다 DB를 지우고 새로 여는데, 앞 테스트 화면의 늦은 조회가 닫힌 DB를 만나면 이 오류가 남는다.
+    // 실제 앱은 DB를 지우지 않으므로 이 한 가지만 무시한다
+    onUnhandledError: error => !/DatabaseClosedError|Database has been closed/.test(`${(error as Error).name} ${(error as Error).message}`),
   },
 })
