@@ -1,9 +1,9 @@
-import { Dumbbell, Settings as SettingsIcon } from 'lucide-react'
+import { Dumbbell, Moon, Settings as SettingsIcon, Sun, Volume2, VolumeX } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { HashRouter, Link, Route, Routes } from 'react-router-dom'
 import { useSettings } from '@/db/hooks'
 import { getDriveState } from '@/db/driveSync'
-import { ensureSeeded } from '@/db/repo'
+import { ensureSeeded, updateSettings } from '@/db/repo'
 import { preloadGoogle } from '@/lib/google'
 import { CalendarPage } from '@/features/calendar/CalendarPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
@@ -17,8 +17,11 @@ const StatsPage = lazy(() => import('@/features/stats/StatsPage').then(m => ({ d
 const DietPage = lazy(() => import('@/features/diet/DietPage').then(m => ({ default: m.DietPage })))
 const BodyPage = lazy(() => import('@/features/body/BodyPage').then(m => ({ default: m.BodyPage })))
 
+const TOOL = 'grid size-10 place-items-center rounded-full border border-[var(--dock-bd)] bg-white/[.07] shadow-[inset_0_1px_0_rgba(255,255,255,.12)] transition-transform active:scale-[.92]'
+
 export default function App() {
-  const { theme } = useSettings()
+  const { theme, sound } = useSettings()
+  const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   useEffect(() => {
     void ensureSeeded()
@@ -52,9 +55,18 @@ export default function App() {
               </span>
               <span className="text-sm font-bold">{APP_NAME}</span>
             </span>
-            <Link to="/settings" aria-label="설정" className="grid size-10 place-items-center rounded-full border border-[var(--dock-bd)] bg-white/[.07] shadow-[inset_0_1px_0_rgba(255,255,255,.12)] active:scale-[.92]">
-              <SettingsIcon className="size-[18px]" aria-hidden />
-            </Link>
+            <span className="flex gap-1.5">
+              {/* 대시보드처럼 둥근 도구 버튼: 화면 밝기, 소리, 설정 */}
+              <button type="button" aria-label={isDark ? '밝은 화면으로' : '어두운 화면으로'} className={TOOL} onClick={() => void updateSettings({ theme: isDark ? 'light' : 'dark' })}>
+                {isDark ? <Sun className="size-[18px]" aria-hidden /> : <Moon className="size-[18px]" aria-hidden />}
+              </button>
+              <button type="button" aria-label="소리" aria-pressed={sound} className={TOOL} onClick={() => void updateSettings({ sound: !sound })}>
+                {sound ? <Volume2 className="size-[18px]" aria-hidden /> : <VolumeX className="size-[18px] text-dock-muted" aria-hidden />}
+              </button>
+              <Link to="/settings" aria-label="설정" className={TOOL}>
+                <SettingsIcon className="size-[18px]" aria-hidden />
+              </Link>
+            </span>
           </header>
         </div>
         <main className="min-h-0 flex-1 overflow-y-auto">
