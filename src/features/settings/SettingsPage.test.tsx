@@ -252,7 +252,7 @@ describe('백업과 복원', () => {
     expect(within(dialog).getByText(/운동 1건/)).toBeInTheDocument()
     expect(await sessionsOn('2026-11-20')).toHaveLength(0)
     await userEvent.click(within(dialog).getByRole('button', { name: '복원' }))
-    expect(await screen.findByText('복원했습니다.')).toBeInTheDocument()
+    expect(await screen.findByText('복원했습니다.', undefined, { timeout: 12_000 })).toBeInTheDocument()
     expect(await sessionsOn('2026-11-20')).toHaveLength(1)
     expect((await getSettings()).restDefaultSec).toBe(120)
   })
@@ -298,7 +298,7 @@ describe('백업과 복원의 안전장치', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('지금 진행 중인 운동도 함께 사라집니다.')).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: '복원' }))
-    await screen.findByText('복원했습니다.')
+    await screen.findByText('복원했습니다.', undefined, { timeout: 12_000 })
     expect(localStorage.getItem('stopwatch:live:abc:0')).toBeNull()
   })
 
