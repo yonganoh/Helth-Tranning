@@ -248,6 +248,28 @@ export async function addPlanItem(date: string, exerciseId: string): Promise<Pla
   return out
 }
 
+/** 그 날 계획 중 아직 그 날 운동(진행 중·끝낸 것)에 없는 종목. 같은 종목을 손으로 더했어도 한 것으로 친다 */
+export async function planItemsLeft(date: string): Promise<SessionItem[]> {
+  const plan = await getPlan(date)
+  if (!plan) return []
+  const done = new Set((await db.sessions.where('date').equals(date).toArray()).flatMap(s => s.items.map(it => it.exerciseId)))
+  return plan.items.filter(it => !done.has(it.exerciseId))
+}
+
+/** 계획한 종목을 운동 뒤에 붙인다. 계획과 따로 복사하므로 나중에 계획을 고쳐도 운동은 그대로다 */
+export async function loadPlanItems(sessionId: string, items: SessionItem[]): Promise<void> {
+  await updateSession(sessionId, s => {
+    let hasMain = s.items.some(it => it.main)
+    const added = items.map(it => {
+      const copy: SessionItem = { ...it, sets: it.sets.map(x => ({ ...x, done: false })) }
+      if (copy.main && hasMain) copy.main = false
+      if (copy.main) hasMain = true
+      return copy
+    })
+    return { ...s, items: [...s.items, ...added] }
+  })
+}
+
 /** 끝낸 운동의 완료 세트를 계획으로 옮긴다. 'replace'는 그 날 계획을 바꾸고 'append'는 뒤에 더한다 */
 export async function copySessionToPlan(sessionId: string, date: string, how: 'replace' | 'append'): Promise<void> {
   const s = await db.sessions.get(sessionId)

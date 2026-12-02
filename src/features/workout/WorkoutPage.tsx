@@ -6,11 +6,11 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { requestDriveBackup } from '@/db/driveSync'
 import { useActiveSession, useExercisesMap, useSettings, useStretches } from '@/db/hooks'
-import { addItem, createSessionOn, deleteSession, finishSession, getSession, moveItem, removeItem, startSession, updateSession } from '@/db/repo'
+import { addItem, createSessionOn, deleteSession, finishSession, getSession, loadPlanItems, moveItem, planItemsLeft, removeItem, startSession, updateSession } from '@/db/repo'
 import { addDays, dateKey, daysBetween, parseDateKey } from '@/domain/date'
 import { completedItems, formatVolume, isStaleSession, sessionTotals, workingItems } from '@/domain/session'
 import { pickStretches } from '@/domain/stretch'
-import type { PartId, Session } from '@/domain/types'
+import type { PartId, Session, SessionItem } from '@/domain/types'
 import { keepAwake } from '@/lib/alarm'
 import { ExerciseCard } from './ExerciseCard'
 import { sessionStore } from './itemsStore'
@@ -37,6 +37,12 @@ function useNow(on: boolean) {
     }
   }, [on])
   return now
+}
+
+/** 계획 종목 이름. 셋까지 쓰고 나머지는 "외 n개" */
+function planNamesOf(items: SessionItem[], names: (id: string) => string): string {
+  const list = items.map(it => names(it.exerciseId))
+  return list.length <= 3 ? list.join(' · ') : `${list.slice(0, 3).join(' · ')} 외 ${list.length - 3}개`
 }
 
 /** 3분, 1시간 5분 */
@@ -93,6 +99,10 @@ function WorkoutSession() {
   const stopwatch = useStopwatch(`stopwatch:${live ? 'live' : 'edit'}:${session?.id ?? 'none'}`)
   const now = useNow(live && !!session)
   const [stretchOpen, setStretchOpen] = useState(false)
+  // 오늘 계획 중 아직 운동에 넣지 않은 종목 (지금 하는 운동에서만)
+  const planLeft = useLiveQuery(() => (live ? planItemsLeft(dateKey(Date.now())) : Promise.resolve([])), [live]) ?? []
+  const [afterLoad, setAfterLoad] = useState(false)
+  const [addFromPlan, setAddFromPlan] = useState<string[] | null>(null)
 
   const todayKey = dateKey(Date.now())
   const stale = live && !!session && isStaleSession(session, Date.now())
@@ -168,8 +178,28 @@ function WorkoutSession() {
   const leavePre = () => {
     if (!prePart) return
     setOffered(o => [...o, prePart])
-    setPart(prePart)
+    // 계획을 불러온 뒤의 준비 스트레칭이면 종목 고르기 대신 카드 목록으로 간다
+    if (afterLoad) {
+      setAfterLoad(false)
+      setView('list')
+    } else setPart(prePart)
     setPrePart(null)
+  }
+
+  const planNames = (items: SessionItem[]) => planNamesOf(items, id => exercises.get(id)?.name ?? '삭제된 종목')
+
+  /** 계획한 종목을 오늘 운동에 넣는다. 처음 넣는 부위면 준비 스트레칭을 한 번 보여 준다 */
+  const loadPlan = async (items: SessionItem[]) => {
+    if (items.length === 0) return
+    const base = session ?? (await startSession(Date.now()))
+    const before = new Set(base.items.flatMap(it => exercises.get(it.exerciseId)?.part ?? []))
+    await loadPlanItems(base.id, items)
+    setExpanded(base.items.length)
+    const first = exercises.get(items[0].exerciseId)?.part
+    if (first && !before.has(first) && !offered.includes(first) && pickStretches(stretches, [first], 'pre', 4).length > 0) {
+      setAfterLoad(true)
+      setPrePart(first)
+    } else setView('list')
   }
   // 종목을 고르기 전이라도 체크하는 순간 오늘 운동을 만들어 거기에 적는다. 화면을 나가도 남는다
   const togglePre = async (id: string) => {
@@ -326,6 +356,47 @@ function WorkoutSession() {
           </div>
         </dl>
         {live && dock.bar}
+        {live && planLeft.length > 0 && (
+          <Button variant="outline" className="h-11" onClick={() => setAddFromPlan([])}>계획에서 종목 더하기</Button>
+        )}
+        <Dialog open={addFromPlan !== null} onOpenChange={open => !open && setAddFromPlan(null)}>
+          <DialogContent>
+            <DialogHeader className="text-left">
+              <DialogTitle>계획에서 종목 더하기</DialogTitle>
+              <DialogDescription>오늘 계획 중 아직 하지 않은 종목입니다. 더할 것을 고르세요.</DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-2">
+              {planLeft.map(it => {
+                const on = addFromPlan?.includes(it.exerciseId) ?? false
+                return (
+                  <Button
+                    key={it.exerciseId}
+                    variant={on ? 'default' : 'outline'}
+                    aria-pressed={on}
+                    className="h-12 justify-start"
+                    onClick={() => setAddFromPlan(list => (list ? toggleIn(list, it.exerciseId) : list))}
+                  >
+                    {exercises.get(it.exerciseId)?.name ?? '삭제된 종목'}
+                  </Button>
+                )
+              })}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" className="h-11" onClick={() => setAddFromPlan(null)}>취소</Button>
+              <Button
+                className="h-11"
+                disabled={!addFromPlan?.length}
+                onClick={() => {
+                  const chosen = planLeft.filter(it => addFromPlan?.includes(it.exerciseId))
+                  setAddFromPlan(null)
+                  void loadPlan(chosen)
+                }}
+              >
+                더하기
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
         {(() => {
           // 오늘 고른 종목의 부위. 아직 세트를 안 했어도 넣는다
           const parts = [...new Set(session.items.flatMap(it => exercises.get(it.exerciseId)?.part ?? []))]
@@ -409,6 +480,14 @@ function WorkoutSession() {
     <div className="flex flex-col gap-4 p-4">
       <h1 className="text-xl font-bold">{heading}</h1>
       {live && dock.bar}
+      {live && !hasItems && planLeft.length > 0 && (
+        <section aria-label="오늘 계획" className="flex flex-col gap-2 rounded-2xl border border-primary/40 p-4">
+          <h2 className="text-sm font-semibold">오늘 계획</h2>
+          <p className="text-sm">{planNames(planLeft)}</p>
+          <Button className="h-12 font-semibold" onClick={() => void loadPlan(planLeft)}>오늘 계획 불러오기</Button>
+          <p className="text-xs text-muted-foreground">불러온 뒤에도 마음대로 고칠 수 있습니다. 아래에서 부위를 골라 따로 시작해도 됩니다.</p>
+        </section>
+      )}
       <PartPicker onPick={choosePart} />
       {live && (
         <Button asChild variant="outline" className="h-11">
