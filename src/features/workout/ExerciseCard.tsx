@@ -4,17 +4,18 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useExercisesMap, useSettings } from '@/db/hooks'
-import { getSession, setMainItem, updateExercise, updateSession } from '@/db/repo'
+import { updateExercise, withMain } from '@/db/repo'
 import { DEFAULT_METHOD_CONFIG, KIND_NAMES, syncBackoffs } from '@/domain/method'
 import { exerciseImageUrls } from '@/domain/muscles'
 import { effectiveRest, MIN_REST_SEC } from '@/domain/rest'
 import { applyKind, formatDuration, restAfter } from '@/domain/session'
-import type { Exercise, Session, SetEntry, SetKind } from '@/domain/types'
+import type { Exercise, SetEntry, SetKind } from '@/domain/types'
 import { primeAudio } from '@/lib/alarm'
 import { cn } from '@/lib/utils'
 import { ExerciseInfo } from './ExerciseInfo'
 import { MainHint, MainPanel } from './MainPanel'
 import { layoutFor, SetHeader, SetRow } from './SetRow'
+import type { ItemsStore } from './itemsStore'
 import type { Stopwatch } from './useStopwatch'
 
 function Thumb({ ex, color, onClick }: { ex: Exercise; color: string; onClick: () => void }) {
@@ -47,19 +48,22 @@ function Thumb({ ex, color, onClick }: { ex: Exercise; color: string; onClick: (
 const KIND_CHOICES: (SetKind | null)[] = [null, 'warmup', 'top', 'backoff', 'drop']
 
 interface Props {
-  session: Session
+  store: ItemsStore
   itemIndex: number
   /** 끝난 운동을 고치는 중이면 휴식 타이머와 추천을 띄우지 않는다 */
-  editing: boolean
+  /** live: 지금 하는 운동, edit: 끝난 운동 고치기, plan: 계획 (완료·휴식·스톱워치·메모 없음) */
+  mode: 'live' | 'edit' | 'plan'
   expanded: boolean
   onExpand: (open: boolean) => void
-  stopwatch: Stopwatch
+  stopwatch?: Stopwatch
   /** 돌고 있는 스톱워치를 멈추고 잰 시간을 적는다. 멈춘 줄을 돌려준다 */
-  commitStopwatch: () => { item: number; index: number } | null
-  onRestStart: (sec: number) => void
-  onRestStop: () => void
+  commitStopwatch?: () => { item: number; index: number } | null
+  onRestStart?: (sec: number) => void
+  onRestStop?: () => void
   /** 이 종목의 세트를 모두 완료했다 */
-  onAllDone: () => void
+  onAllDone?: () => void
+  /** 이름 옆에 붙는 작은 표시 (계획 화면의 「불러옴」) */
+  badge?: string
   onMove: (dir: 1 | -1) => void
   onRemove: () => void
   isFirst: boolean
@@ -67,11 +71,14 @@ interface Props {
 }
 
 export function ExerciseCard({
-  session, itemIndex, editing, expanded, onExpand, stopwatch, commitStopwatch, onRestStart, onRestStop, onAllDone, onMove, onRemove, isFirst, isLast,
+  store, itemIndex, mode, expanded, onExpand, stopwatch, commitStopwatch = () => null, onRestStart = () => {}, onRestStop = () => {}, onAllDone = () => {},
+  onMove, onRemove, isFirst, isLast, badge,
 }: Props) {
   const settings = useSettings()
   const exercises = useExercisesMap()
-  const item = session.items[itemIndex]
+  const item = store.items[itemIndex]
+  const editing = mode !== 'live'
+  const planning = mode === 'plan'
   const ex = item ? exercises.get(item.exerciseId) : undefined
   const [memo, setMemo] = useState(item?.memo ?? '')
   // 저장된 메모가 바뀌면(순서를 바꿔 다른 기록이 이 자리에 오면) 칸을 맞춘다
@@ -96,24 +103,21 @@ export function ExerciseCard({
   const withWeight = item.sets.some(s => s.weight !== null)
   const layout = layoutFor(ex.mode, withWeight)
   const doneCount = item.sets.filter(s => s.done).length
-  const myRunning = stopwatch.item === itemIndex ? stopwatch.index : null
+  const myRunning = stopwatch && stopwatch.item === itemIndex ? stopwatch.index : null
 
   // 화면에 보이는 값이 아니라 저장된 최신 값에서 고친다 (연달아 눌러도 누락이 없다)
   const patchSets = (fn: (sets: SetEntry[]) => SetEntry[]) =>
-    updateSession(session.id, latest => ({
-      ...latest,
-      // 탑세트를 마친 상태면, 무게·횟수를 고칠 때마다 손대지 않은 백오프 무게를 다시 맞춘다
-      items: latest.items.map((it, i) =>
-        i === itemIndex ? { ...it, sets: syncBackoffs(fn(it.sets.map(s => ({ ...s }))), methodConfig, step) } : it,
-      ),
-    }))
+    // 탑세트를 마친 상태면, 무게·횟수를 고칠 때마다 손대지 않은 백오프 무게를 다시 맞춘다
+    store.update(items =>
+      items.map((it, i) => (i === itemIndex ? { ...it, sets: syncBackoffs(fn(it.sets.map(s => ({ ...s }))), methodConfig, step) } : it)),
+    )
   const patchSet = (i: number, fn: (set: SetEntry) => Partial<SetEntry>) =>
     patchSets(sets => sets.map((s, k) => (k === i ? { ...s, ...fn(s) } : s)))
 
   const allDoneAfter = (i: number) => item.sets.every((s, k) => (k === i ? true : s.done))
 
   /** 저장이 끝난 뒤의 최신 세트. 방금 고친 휴식·완료가 들어 있다 */
-  const latestSets = async () => (await getSession(session.id))?.items[itemIndex]?.sets ?? item.sets
+  const latestSets = async () => (await store.read())[itemIndex]?.sets ?? item.sets
 
   const restFor = (i: number, sets = item.sets) => {
     const sec = restAfter(sets, i, exRest)
@@ -151,12 +155,12 @@ export function ExerciseCard({
     }
     if (!stopped || stopped.item !== itemIndex || stopped.index !== i) {
       primeAudio()
-      stopwatch.start(itemIndex, i)
+      stopwatch?.start(itemIndex, i)
     }
   }
 
   const removeLastSet = () => {
-    if (myRunning === item.sets.length - 1) stopwatch.discard()
+    if (myRunning === item.sets.length - 1) stopwatch?.discard()
     patchSets(sets => sets.slice(0, -1))
   }
 
@@ -176,7 +180,8 @@ export function ExerciseCard({
             {item.main && <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground">메인</span>}
             <span style={{ color: settings.partColors[ex.part] }}>{settings.partNames[ex.part]}</span>
             <span className="num">{doneCount}/{item.sets.length}{isCardio ? '번' : '세트'}</span>
-            {item.main && !editing && !expanded && <MainHint item={item} ex={ex} config={methodConfig} step={step} />}
+            {badge && <span className="rounded-full border px-2 py-0.5 text-[11px]">{badge}</span>}
+            {item.main && mode !== 'edit' && !expanded && <MainHint item={item} ex={ex} config={methodConfig} step={step} />}
           </span>
         </button>
         <button
@@ -201,9 +206,9 @@ export function ExerciseCard({
 
       {expanded && (
         <>
-          {item.main && !editing && (
+          {item.main && mode !== 'edit' && (
             <MainPanel
-              sessionId={session.id}
+              store={store}
               itemIndex={itemIndex}
               item={item}
               ex={ex}
@@ -213,7 +218,7 @@ export function ExerciseCard({
             />
           )}
 
-          <SetHeader layout={layout} distanceUnit={ex.distanceUnit ?? 'km'} />
+          <SetHeader layout={layout} distanceUnit={ex.distanceUnit ?? 'km'} planning={planning} />
           {item.sets.map((s, i) => (
             <SetRow
               key={i}
@@ -221,7 +226,8 @@ export function ExerciseCard({
               layout={layout}
               set={s}
               restSec={s.restSec ?? exRest}
-              running={myRunning === i ? stopwatch.elapsed : null}
+              running={myRunning === i && stopwatch ? stopwatch.elapsed : null}
+              planning={planning}
               onPatch={fn => patchSet(i, fn)}
               onKind={() => setKindFor(i)}
               onToggle={() => toggle(i)}
@@ -259,20 +265,17 @@ export function ExerciseCard({
             </Button>
           )}
 
-          <Input
+          {!planning && <Input
             aria-label="종목 메모"
             placeholder="메모 (선택)"
             value={memo}
             onChange={e => setMemo(e.target.value)}
             onBlur={() => {
               if (memo === item.memo) return
-              void updateSession(session.id, latest => ({
-                ...latest,
-                items: latest.items.map((it, i) => (i === itemIndex ? { ...it, memo } : it)),
-              }))
+              void store.update(items => items.map((it, i) => (i === itemIndex ? { ...it, memo } : it)))
             }}
             className="h-11"
-          />
+          />}
         </>
       )}
 
@@ -312,8 +315,8 @@ export function ExerciseCard({
           </DialogHeader>
           <div className="flex flex-col gap-2">
             <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => setShowInfo(true))}>자세 보기</Button>
-            {canBeMain && !item.main && !editing && (
-              <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => void setMainItem(session.id, itemIndex))}>
+            {canBeMain && !item.main && mode !== 'edit' && (
+              <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => void store.update(items => withMain(items, itemIndex, exercises)))}>
                 메인으로 지정
               </Button>
             )}

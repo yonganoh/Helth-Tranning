@@ -7,14 +7,16 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { requestDriveBackup } from '@/db/driveSync'
 import { useActiveSession, useExercisesMap, useSettings, useStretches } from '@/db/hooks'
 import { addItem, createSessionOn, deleteSession, finishSession, getSession, moveItem, removeItem, startSession, updateSession } from '@/db/repo'
-import { dateKey, daysBetween, parseDateKey } from '@/domain/date'
+import { addDays, dateKey, daysBetween, parseDateKey } from '@/domain/date'
 import { completedItems, formatVolume, isStaleSession, sessionTotals, workingItems } from '@/domain/session'
 import { pickStretches } from '@/domain/stretch'
 import type { PartId, Session } from '@/domain/types'
 import { keepAwake } from '@/lib/alarm'
 import { ExerciseCard } from './ExerciseCard'
+import { sessionStore } from './itemsStore'
 import { ExerciseSheet } from './ExerciseSheet'
 import { PartPicker } from './PartPicker'
+import { PlanPage } from './PlanPage'
 import { useRestDock } from './RestDock'
 import { StretchList } from './StretchList'
 import { useStopwatch } from './useStopwatch'
@@ -55,7 +57,15 @@ const dayLabel = (key: string) => {
   return `${d.getMonth() + 1}월 ${d.getDate()}일`
 }
 
+/** /workout?plan=YYYY-MM-DD 는 계획 화면, 그 밖은 운동 기록 화면 */
 export function WorkoutPage() {
+  const [params] = useSearchParams()
+  const plan = params.get('plan')
+  if (plan && /^\d{4}-\d{2}-\d{2}$/.test(plan)) return <PlanPage key={plan} date={plan} />
+  return <WorkoutSession />
+}
+
+function WorkoutSession() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const editId = params.get('edit')
@@ -360,9 +370,9 @@ export function WorkoutPage() {
         {session.items.map((it, i) => (
           <ExerciseCard
             key={`${session.id}-${i}-${it.exerciseId}`}
-            session={session}
+            store={sessionStore(session)}
             itemIndex={i}
-            editing={!live}
+            mode={live ? 'live' : 'edit'}
             expanded={open === i}
             onExpand={o => setExpanded(o ? i : null)}
             stopwatch={stopwatch}
@@ -400,6 +410,11 @@ export function WorkoutPage() {
       <h1 className="text-xl font-bold">{heading}</h1>
       {live && dock.bar}
       <PartPicker onPick={choosePart} />
+      {live && (
+        <Button asChild variant="outline" className="h-11">
+          <Link to={`/workout?plan=${addDays(todayKey, 1)}`}>내일 계획 세우기</Link>
+        </Button>
+      )}
       {hasItems && (
         <Button variant="outline" className="h-12 font-semibold" onClick={() => setView('list')}>돌아가기</Button>
       )}

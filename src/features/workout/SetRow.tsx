@@ -74,6 +74,13 @@ const COLS = {
   time: 'grid-cols-[40px_1fr_52px_44px_44px]',
   cardio: 'grid-cols-[28px_1fr_1fr_44px_44px]',
 }
+// 계획에는 완료·재기 칸이 없다
+const PLAN_COLS: Record<keyof typeof COLS, string> = {
+  weight: 'grid-cols-[40px_1.2fr_1fr_52px]',
+  reps: 'grid-cols-[40px_1fr_52px]',
+  time: 'grid-cols-[40px_1fr_52px]',
+  cardio: 'grid-cols-[28px_1fr_1fr]',
+}
 
 /** 종류 칸에 적는 짧은 이름 */
 export const KIND_SHORT: Record<SetKind, string> = { warmup: '웜업', top: '탑', backoff: '백오프', drop: '드랍', rest_pause: 'R-P' }
@@ -87,7 +94,7 @@ export function layoutFor(mode: RecordMode, withWeight: boolean): Layout {
 }
 
 /** 세트 줄 위에 한 번만 보이는 칸 이름. 단위는 여기에만 적어 숫자 칸을 넓게 쓴다 */
-export function SetHeader({ layout, distanceUnit }: { layout: Layout; distanceUnit: string }) {
+export function SetHeader({ layout, distanceUnit, planning = false }: { layout: Layout; distanceUnit: string; planning?: boolean }) {
   const names: Record<Layout, string[]> = {
     weight: ['종류', '무게 (kg)', '횟수', '휴식', '완료'],
     reps: ['종류', '횟수', '휴식', '완료'],
@@ -95,8 +102,8 @@ export function SetHeader({ layout, distanceUnit }: { layout: Layout; distanceUn
     cardio: ['', '시간 (분:초)', `거리 (${distanceUnit})`, '재기', '완료'],
   }
   return (
-    <div className={cn('grid gap-1.5 text-center text-[11px] text-muted-foreground', COLS[layout])}>
-      {names[layout].map((n, i) => <span key={i}>{n}</span>)}
+    <div className={cn('grid gap-1.5 text-center text-[11px] text-muted-foreground', (planning ? PLAN_COLS : COLS)[layout])}>
+      {names[layout].filter(n => !planning || (n !== '완료' && n !== '재기')).map((n, i) => <span key={i}>{n}</span>)}
     </div>
   )
 }
@@ -113,9 +120,11 @@ interface Props {
   onKind: () => void
   onToggle: () => void
   onStopwatch: () => void
+  /** 계획이면 완료·스톱워치 칸을 그리지 않는다 */
+  planning?: boolean
 }
 
-export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, onToggle, onStopwatch }: Props) {
+export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, onToggle, onStopwatch, planning = false }: Props) {
   const n = index + 1
   const name = layout === 'cardio' ? `${n}번` : `${n}세트`
   const num = String
@@ -130,7 +139,7 @@ export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, 
     </button>
   )
   return (
-    <div className={cn('grid items-center gap-1.5', COLS[layout])}>
+    <div className={cn('grid items-center gap-1.5', (planning ? PLAN_COLS : COLS)[layout])}>
       {layout === 'cardio' ? (
         <span className="num text-center text-sm text-muted-foreground">{n}</span>
       ) : (
@@ -184,8 +193,8 @@ export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, 
           onCommit={sec => onPatch(() => ({ restSec: sec }))}
         />
       )}
-      {(layout === 'time' || layout === 'cardio') && stopwatch}
-      <button
+      {!planning && (layout === 'time' || layout === 'cardio') && stopwatch}
+      {!planning && <button
         type="button"
         aria-label={`${name} 완료`}
         aria-pressed={set.done}
@@ -193,7 +202,7 @@ export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, 
         className={cn('grid size-11 place-items-center rounded-xl border-2', set.done ? 'border-ok bg-ok text-white' : 'text-transparent')}
       >
         <Check className="size-5" aria-hidden />
-      </button>
+      </button>}
     </div>
   )
 }

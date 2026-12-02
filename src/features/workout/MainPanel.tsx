@@ -4,9 +4,10 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { recentItemsFor, updateExercise, updateSession } from '@/db/repo'
+import { recentItemsFor, updateExercise } from '@/db/repo'
 import { buildSets, METHOD_IDS, METHOD_NAMES, recommend, workingSets } from '@/domain/method'
 import type { Exercise, MethodConfig, MethodId, SessionItem, SetEntry } from '@/domain/types'
+import type { ItemsStore } from './itemsStore'
 
 type NumberKey = Exclude<keyof MethodConfig, 'warmup' | 'step'>
 
@@ -87,7 +88,7 @@ function ConfigDialog({ ex, method, config, onClose }: { ex: Exercise; method: M
 }
 
 interface Props {
-  sessionId: string
+  store: ItemsStore
   itemIndex: number
   item: SessionItem
   ex: Exercise
@@ -98,7 +99,7 @@ interface Props {
 }
 
 /** 메인 종목 위에 붙는 운동법 선택과 추천 무게 */
-export function MainPanel({ sessionId, itemIndex, item, ex, config, step, onReplaceSets }: Props) {
+export function MainPanel({ store, itemIndex, item, ex, config, step, onReplaceSets }: Props) {
   const recent = useLiveQuery(() => recentItemsFor(ex.id, 6), [ex.id])
   const [configuring, setConfiguring] = useState(false)
   if (!recent) return null
@@ -119,7 +120,7 @@ export function MainPanel({ sessionId, itemIndex, item, ex, config, step, onRepl
   const current = Math.max(0, ...item.sets.filter(s => s.kind !== 'warmup').map(s => s.weight ?? 0))
 
   const changeMethod = async (next: MethodId) => {
-    await updateSession(sessionId, s => ({ ...s, items: s.items.map((it, i) => (i === itemIndex ? { ...it, method: next } : it)) }))
+    await store.update(items => items.map((it, i) => (i === itemIndex ? { ...it, method: next } : it)))
     await updateExercise(ex.id, { method: next })
     // 아직 한 세트도 안 했으면 새 운동법대로 세트를 다시 깐다. 이미 한 세트가 있으면 건드리지 않는다
     if (!anyDone) onReplaceSets(buildSets(next, config, recommend(next, config, recent, step).weight ?? current, step))

@@ -1,0 +1,66 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { getActiveSession, getPlan } from '@/db/repo'
+import { renderAt, resetDb } from '@/test/fixtures'
+import { WorkoutPage } from './WorkoutPage'
+
+vi.mock('@/lib/alarm', () => ({ primeAudio: vi.fn(), playBeep: vi.fn(), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
+
+const NOW = new Date(2026, 11, 2, 21, 0).getTime()
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+  sessionStorage.clear()
+  localStorage.clear()
+  await resetDb()
+})
+afterEach(() => vi.useRealTimers())
+
+const where = () => screen.getByTestId('location').textContent
+
+async function planBench() {
+  await userEvent.click(await screen.findByRole('button', { name: /^가슴/ }))
+  await userEvent.click(await screen.findByRole('button', { name: /^벤치프레스 Barbell Bench Press - Medium/ }))
+  return screen.findByRole('region', { name: '벤치프레스' })
+}
+
+test('계획 화면에서 종목을 고르면 카드가 생기고 계획에 저장된다. 완료·휴식은 없다', async () => {
+  renderAt(<WorkoutPage />, '/workout?plan=2026-12-03')
+  expect(await screen.findByRole('heading', { name: '12월 3일 (목) 운동 계획' })).toBeInTheDocument()
+  const card = await planBench()
+  await waitFor(async () => expect((await getPlan('2026-12-03'))?.items[0].exerciseId).toBe('Barbell_Bench_Press_-_Medium_Grip'))
+  expect(within(card).queryByRole('button', { name: '1세트 완료' })).not.toBeInTheDocument()
+  expect(await getActiveSession()).toBeUndefined()
+
+  const weight = within(card).getByLabelText('1세트 무게')
+  await userEvent.clear(weight)
+  await userEvent.type(weight, '80')
+  await userEvent.tab()
+  await waitFor(async () => expect((await getPlan('2026-12-03'))?.items[0].sets[0].weight).toBe(80))
+  expect(screen.queryByText('휴식 중')).not.toBeInTheDocument()
+})
+
+test('마지막 종목을 지우면 계획이 사라진다', async () => {
+  renderAt(<WorkoutPage />, '/workout?plan=2026-12-03')
+  await planBench()
+  await userEvent.click(screen.getByRole('button', { name: '벤치프레스 메뉴' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '종목 삭제' }))
+  await waitFor(async () => expect(await getPlan('2026-12-03')).toBeUndefined())
+})
+
+test('계획 지우기는 한 번 묻고 지운 뒤 달력으로 간다', async () => {
+  renderAt(<WorkoutPage />, '/workout?plan=2026-12-03')
+  await planBench()
+  await userEvent.click(screen.getByRole('button', { name: '계획 지우기' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '지우기' }))
+  await waitFor(() => expect(where()).toBe('/'))
+  expect(await getPlan('2026-12-03')).toBeUndefined()
+})
+
+test('운동 탭 첫 화면의 「내일 계획 세우기」는 내일 계획 화면으로 간다', async () => {
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('link', { name: '내일 계획 세우기' }))
+  await waitFor(() => expect(where()).toBe('/workout?plan=2026-12-03'))
+  expect(await screen.findByRole('heading', { name: '12월 3일 (목) 운동 계획' })).toBeInTheDocument()
+})

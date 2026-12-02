@@ -194,17 +194,19 @@ export async function addItem(sessionId: string, exerciseId: string): Promise<Se
 const canBeMain = (ex: Exercise) => ex.mode === 'weight_reps' || ex.mode === 'reps'
 const methodFor = (ex: Exercise) => ex.method ?? (ex.mode === 'weight_reps' ? 'top_backoff' : 'straight')
 
+/** index번 종목을 메인으로 삼은 목록. 메인은 하나뿐이고 근력 종목만 메인이 될 수 있다 */
+export function withMain(items: SessionItem[], index: number, exercises: Map<string, Exercise>): SessionItem[] {
+  return items.map((it, i) => {
+    const ex = exercises.get(it.exerciseId)
+    if (i !== index || !ex || !canBeMain(ex)) return { ...it, main: false }
+    return { ...it, main: true, method: it.method ?? methodFor(ex) }
+  })
+}
+
 /** 그 종목을 그날의 메인으로 바꾼다. 메인은 하나뿐이다 */
 export async function setMainItem(sessionId: string, index: number): Promise<void> {
   const exercises = await allExercisesMap()
-  await updateSession(sessionId, s => ({
-    ...s,
-    items: s.items.map((it, i) => {
-      const ex = exercises.get(it.exerciseId)
-      if (i !== index || !ex || !canBeMain(ex)) return { ...it, main: false }
-      return { ...it, main: true, method: it.method ?? methodFor(ex) }
-    }),
-  }))
+  await updateSession(sessionId, s => ({ ...s, items: withMain(s.items, index, exercises) }))
 }
 
 // ── 운동 계획 ───────────────────────────────────────────────────────
@@ -270,6 +272,17 @@ export async function moveItem(sessionId: string, index: number, dir: 1 | -1): P
     const items = [...s.items]
     ;[items[index], items[to]] = [items[to], items[index]]
     return { ...s, items }
+  })
+}
+
+/** 종목 목록 안에서 한 칸 옮긴다 (계획에도 쓴다) */
+export async function moveItemIn(store: { update(change: (items: SessionItem[]) => SessionItem[]): Promise<void> }, index: number, dir: 1 | -1): Promise<void> {
+  await store.update(items => {
+    const to = index + dir
+    if (to < 0 || to >= items.length) return items
+    const next = [...items]
+    ;[next[index], next[to]] = [next[to], next[index]]
+    return next
   })
 }
 

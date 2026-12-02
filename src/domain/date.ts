@@ -15,3 +15,10 @@ export function daysBetween(fromKey: string, toKey: string): number {
   const ms = parseDateKey(toKey).getTime() - parseDateKey(fromKey).getTime()
   return Math.round(ms / 86_400_000)
 }
+
+/** 날짜 키에서 days일 뒤(음수면 앞)의 날짜 키 */
+export function addDays(key: string, days: number): string {
+  const d = parseDateKey(key)
+  d.setDate(d.getDate() + days)
+  return dateKey(d.getTime())
+}
