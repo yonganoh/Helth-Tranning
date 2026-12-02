@@ -71,6 +71,12 @@ export interface SetEntry {
   restSec?: number
 }
 
+/** 그 날 할 운동 계획. 날짜마다 하나. 세트는 늘 미완료다. 실제 기록이 아니므로 통계·추천에 쓰지 않는다 */
+export interface Plan {
+  date: string
+  items: SessionItem[]
+}
+
 export interface SessionItem {
   exerciseId: string
   sets: SetEntry[]

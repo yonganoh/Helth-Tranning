@@ -1,4 +1,4 @@
-import type { BodyEntry, BodyMetric, Exercise, Meal, MyFood, Session, Settings, Stretch } from './types'
+import type { BodyEntry, BodyMetric, Exercise, Meal, MyFood, Plan, Session, SessionItem, Settings, Stretch } from './types'
 
 export const BACKUP_APP = 'workout-log'
 export const BACKUP_VERSION = 1
@@ -18,6 +18,8 @@ export interface BackupFile {
     /** 식단. 식단 탭이 생기기 전의 백업에는 없다 */
     meals?: Meal[]
     myFoods?: MyFood[]
+    /** 운동 계획. 예전 백업에는 없다 */
+    plans?: Plan[]
     /** 식단 목표와 즐겨찾기·지난번 양 */
     diet?: { target: unknown; prefs: unknown } | null
   }
@@ -48,9 +50,11 @@ type Row = Record<string, unknown>
 const rows = (v: unknown, check: (r: Row) => boolean): boolean =>
   Array.isArray(v) && v.every(r => isRecord(r) && isText(r.id) && check(r))
 
+const itemsOk = (items: unknown) =>
+  Array.isArray(items) && items.every(it => isRecord(it) && isText(it.exerciseId) && Array.isArray(it.sets) && it.sets.every(isRecord))
 const sessionOk = (s: Row) =>
-  isDateKey(s.date) && isNum(s.startedAt) && (s.endedAt === null || isNum(s.endedAt)) &&
-  Array.isArray(s.items) && s.items.every(it => isRecord(it) && isText(it.exerciseId) && Array.isArray(it.sets) && it.sets.every(isRecord))
+  isDateKey(s.date) && isNum(s.startedAt) && (s.endedAt === null || isNum(s.endedAt)) && itemsOk(s.items)
+const planOk = (p: Row) => isDateKey(p.date) && itemsOk(p.items)
 
 const inRange = (v: unknown, max: number) => isNum(v) && v >= 0 && v <= max
 const nutrientsOk = (n: unknown) =>
@@ -88,6 +92,8 @@ export function readBackup(text: string): ReadResult {
     rows(data.bodyEntries, e => isText(e.metricId) && isDateKey(e.date) && isNum(e.value)) &&
     (data.settings === null || isRecord(data.settings)) &&
     (data.meals === undefined || rows(data.meals, mealOk)) &&
+    // 계획은 id 대신 날짜가 열쇠다
+    (data.plans === undefined || (Array.isArray(data.plans) && data.plans.every(p => isRecord(p) && planOk(p)))) &&
     (data.myFoods === undefined ||
       rows(data.myFoods, f => isText(f.name) && nutrientsOk(f) && (f.ingredients == null || (Array.isArray(f.ingredients) && f.ingredients.every(itemOk))))) &&
     (data.diet === undefined || data.diet === null || isRecord(data.diet))
@@ -97,6 +103,18 @@ export function readBackup(text: string): ReadResult {
 
 const numOrNull = (v: unknown) => (isNum(v) ? v : null)
 const texts = (v: unknown) => (Array.isArray(v) ? v.filter(isText) : [])
+
+const cleanItems = (items: SessionItem[]): SessionItem[] =>
+  items.map(it => ({
+    ...it,
+    memo: isText(it.memo) ? it.memo : '',
+    sets: it.sets.map(x => ({
+      weight: numOrNull(x.weight), reps: numOrNull(x.reps), sec: numOrNull(x.sec), km: numOrNull(x.km), done: Boolean(x.done),
+      ...(KINDS.includes(x.kind as string) ? { kind: x.kind } : {}),
+      ...(x.auto === true ? { auto: true } : {}),
+      ...(isNum(x.restSec) && x.restSec >= 0 ? { restSec: Math.min(3600, Math.round(x.restSec)) } : {}),
+    })),
+  }))
 
 /**
  * 복원하기 전에 백업을 다듬는다: 이전 버전 백업에 없는 칸을 기본값으로 채우고, 끝내지 않은 운동은 뺀다.
@@ -120,22 +138,18 @@ export function normalizeBackup(file: BackupFile): BackupFile {
         .map(s => ({
           ...s,
           memo: isText(s.memo) ? s.memo : '', stretchPre: texts(s.stretchPre), stretchPost: texts(s.stretchPost),
-          items: s.items.map(it => ({
-            ...it,
-            memo: isText(it.memo) ? it.memo : '',
-            sets: it.sets.map(x => ({
-              weight: numOrNull(x.weight), reps: numOrNull(x.reps), sec: numOrNull(x.sec), km: numOrNull(x.km), done: Boolean(x.done),
-              ...(KINDS.includes(x.kind as string) ? { kind: x.kind } : {}),
-              ...(x.auto === true ? { auto: true } : {}),
-              ...(isNum(x.restSec) && x.restSec >= 0 ? { restSec: Math.min(3600, Math.round(x.restSec)) } : {}),
-            })),
-          })),
+          items: cleanItems(s.items),
         })),
       stretches: d.stretches.map(s => ({
         ...s,
         nameEn: s.nameEn ?? null, sec: isNum(s.sec) && s.sec > 0 ? s.sec : 30, images: texts(s.images),
         order: isNum(s.order) ? s.order : 999, pinned: Boolean(s.pinned), hidden: Boolean(s.hidden),
         custom: s.custom === undefined ? true : Boolean(s.custom), seedName: s.seedName ?? null,
+      })),
+      // 계획은 기록이 아니므로 세트를 모두 미완료로, 자동 계산 표시도 지운다
+      plans: (d.plans ?? []).map(p => ({
+        date: p.date,
+        items: cleanItems(p.items).map(it => ({ ...it, sets: it.sets.map(({ auto: _a, ...x }) => ({ ...x, done: false })) })),
       })),
       meals: (d.meals ?? []).map(m => ({
         ...m, name: m.name ?? '',

@@ -9,15 +9,15 @@ const DIET_PREFS = 'dietPrefs'
 
 /** 폰에 있는 기록과 설정 전부를 백업 파일 모양으로 만든다. 저장을 마친 뒤 markBackedUp을 따로 부른다 */
 export async function exportBackup(now: number): Promise<BackupFile> {
-  const [exercises, sessions, stretches, bodyMetrics, bodyEntries, settings, meals, myFoods, target, prefs] = await Promise.all([
+  const [exercises, sessions, stretches, bodyMetrics, bodyEntries, settings, meals, myFoods, target, prefs, plans] = await Promise.all([
     db.exercises.toArray(), db.sessions.toArray(), db.stretches.toArray(), db.bodyMetrics.toArray(), db.bodyEntries.toArray(),
-    db.kv.get('settings'), db.meals.toArray(), db.myFoods.toArray(), db.kv.get(DIET_TARGET), db.kv.get(DIET_PREFS),
+    db.kv.get('settings'), db.meals.toArray(), db.myFoods.toArray(), db.kv.get(DIET_TARGET), db.kv.get(DIET_PREFS), db.plans.toArray(),
   ])
   return {
     app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: now,
     data: {
       exercises, sessions, stretches, bodyMetrics, bodyEntries, settings: (settings?.value as Settings | undefined) ?? null,
-      meals, myFoods, diet: { target: target?.value ?? null, prefs: prefs?.value ?? null },
+      meals, myFoods, plans, diet: { target: target?.value ?? null, prefs: prefs?.value ?? null },
     },
   }
 }
@@ -37,15 +37,16 @@ export async function lastBackupAt(): Promise<number | null> {
  * 끝난 뒤 종목·스트레칭 데이터를 다시 맞춰, 백업 이후에 추가된 종목도 들어가게 한다.
  */
 export async function importBackup(file: BackupFile): Promise<void> {
-  const { exercises, sessions, stretches, bodyMetrics, bodyEntries, settings, meals, myFoods, diet } = normalizeBackup(file).data
-  const tables = [db.exercises, db.sessions, db.stretches, db.bodyMetrics, db.bodyEntries, db.meals, db.myFoods, db.kv]
+  const { exercises, sessions, stretches, bodyMetrics, bodyEntries, settings, meals, myFoods, plans, diet } = normalizeBackup(file).data
+  const tables = [db.exercises, db.sessions, db.stretches, db.bodyMetrics, db.bodyEntries, db.meals, db.myFoods, db.plans, db.kv]
   await db.transaction('rw', tables, async () => {
     await Promise.all([
       db.exercises.clear(), db.sessions.clear(), db.stretches.clear(), db.bodyMetrics.clear(), db.bodyEntries.clear(), db.meals.clear(),
-      db.myFoods.clear(),
+      db.myFoods.clear(), db.plans.clear(),
     ])
     await db.meals.bulkAdd(meals ?? [])
     await db.myFoods.bulkAdd(myFoods ?? [])
+    await db.plans.bulkAdd(plans ?? [])
     for (const [key, value] of [[DIET_TARGET, diet?.target], [DIET_PREFS, diet?.prefs]] as const) {
       if (value) await db.kv.put({ key, value })
       else await db.kv.delete(key)

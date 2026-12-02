@@ -4,7 +4,7 @@ import { dateKey } from '@/domain/date'
 import { DEFAULT_SETTINGS } from '@/domain/parts'
 import { completedItems, initialSets, workingItems } from '@/domain/session'
 import type {
-  BodyEntry, BodyMetric, Exercise, PartId, RecordMode, Session, SessionItem, Settings, Stretch, StretchWhen,
+  BodyEntry, BodyMetric, Exercise, PartId, Plan, RecordMode, Session, SessionItem, Settings, Stretch, StretchWhen,
 } from '@/domain/types'
 import { db } from './db'
 
@@ -205,6 +205,61 @@ export async function setMainItem(sessionId: string, index: number): Promise<voi
       return { ...it, main: true, method: it.method ?? methodFor(ex) }
     }),
   }))
+}
+
+// ── 운동 계획 ───────────────────────────────────────────────────────
+
+export async function getPlan(date: string): Promise<Plan | undefined> {
+  const p = await db.plans.get(date)
+  return p && p.items.length > 0 ? p : undefined
+}
+
+export async function plansBetween(fromKey: string, toKey: string): Promise<Plan[]> {
+  const rows = await db.plans.where('date').between(fromKey, toKey, true, true).toArray()
+  return rows.filter(p => p.items.length > 0).sort((a, b) => a.date.localeCompare(b.date))
+}
+
+/** 계획을 고친다. 없으면 빈 계획에서 시작하고, 종목이 하나도 안 남으면 지운다 */
+export async function updatePlan(date: string, change: (p: Plan) => Plan): Promise<void> {
+  await db.transaction('rw', db.plans, async () => {
+    const next = change((await db.plans.get(date)) ?? { date, items: [] })
+    if (next.items.length === 0) await db.plans.delete(date)
+    else await db.plans.put({ ...next, date })
+  })
+}
+
+export async function deletePlan(date: string): Promise<void> {
+  await db.plans.delete(date)
+}
+
+/** 계획에 종목을 더한다. 지난번 값이 깔리고, 계획에 메인이 없으면 첫 근력 종목이 메인이 된다 */
+export async function addPlanItem(date: string, exerciseId: string): Promise<Plan> {
+  const ex = await db.exercises.get(exerciseId)
+  if (!ex) throw new Error('종목을 찾을 수 없습니다')
+  const item: SessionItem = { exerciseId, sets: initialSets(ex, await lastItemFor(exerciseId)), memo: '' }
+  let out: Plan = { date, items: [] }
+  await updatePlan(date, p => {
+    if (canBeMain(ex) && !p.items.some(it => it.main)) Object.assign(item, { main: true, method: methodFor(ex) })
+    out = { ...p, items: [...p.items, item] }
+    return out
+  })
+  return out
+}
+
+/** 끝낸 운동의 완료 세트를 계획으로 옮긴다. 'replace'는 그 날 계획을 바꾸고 'append'는 뒤에 더한다 */
+export async function copySessionToPlan(sessionId: string, date: string, how: 'replace' | 'append'): Promise<void> {
+  const s = await db.sessions.get(sessionId)
+  if (!s) throw new Error('운동을 찾을 수 없습니다')
+  const items = completedItems(s).map(it => ({
+    ...it,
+    sets: it.sets.map(({ auto: _auto, ...x }) => ({ ...x, done: false })),
+  }))
+  await updatePlan(date, p => {
+    if (how === 'replace') return { ...p, items }
+    // 이미 메인이 있으면 더하는 종목은 메인이 아니다
+    const hasMain = p.items.some(it => it.main)
+    return { ...p, items: [...p.items, ...items.map(it => (hasMain ? { ...it, main: false } : it))] }
+  })
 }
 
 /** 종목을 한 칸 위(-1)나 아래(1)로 옮긴다 */

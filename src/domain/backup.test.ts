@@ -161,3 +161,20 @@ describe('식단 백업 다듬기', () => {
     })
   })
 })
+
+describe('운동 계획이 들어간 백업', () => {
+  const plan = { date: '2026-12-03', items: [{ exerciseId: 'e', memo: '', main: true, method: 'top_backoff', sets: [
+    { weight: 80, reps: 6, sec: null, km: null, done: true, kind: 'top', auto: true },
+  ] }] }
+  test('계획을 받고, 세트는 미완료로 다듬는다', () => {
+    const r = readBackup(JSON.stringify(file({ data: { ...file().data, plans: [plan] } as never })))
+    expect(r.ok).toBe(true)
+    const out = normalizeBackup((r as { file: BackupFile }).file).data.plans!
+    expect(out[0].items[0]).toMatchObject({ main: true, method: 'top_backoff' })
+    expect(out[0].items[0].sets[0]).toEqual({ weight: 80, reps: 6, sec: null, km: null, done: false, kind: 'top' })
+  })
+  test('계획이 없는 예전 백업은 빈 목록, 모양이 틀린 계획은 받지 않는다', () => {
+    expect(normalizeBackup(file()).data.plans).toEqual([])
+    expect(readBackup(JSON.stringify(file({ data: { ...file().data, plans: [{ date: 'x', items: [] }] } as never }))).ok).toBe(false)
+  })
+})
