@@ -33,7 +33,7 @@ function Field<T>({ label, value, format, normalize, editFormat, onCommit, input
     if (!editing || readOnly) setText(shown)
   }
   return (
-    <div className={cn('flex h-11 items-center rounded-xl bg-muted px-1', dim && 'opacity-60')}>
+    <div className={cn('flex h-11 items-center rounded-xl bg-surface-2 px-1 shadow-well', dim && 'opacity-60')}>
       <input
         aria-label={label}
         inputMode={inputMode}

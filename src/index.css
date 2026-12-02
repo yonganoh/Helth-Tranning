@@ -4,41 +4,64 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: #ffffff;
-  --foreground: #161a22;
-  --page: #eef0f4;
-  --muted: #f3f5f9;
-  --muted-foreground: #667085;
-  --border: #dfe3ea;
-  --input: #dfe3ea;
-  --primary: #2747d8;
-  --primary-foreground: #ffffff;
-  --secondary: #f3f5f9;
-  --secondary-foreground: #161a22;
-  --accent: #e6eaff;
-  --accent-foreground: #161a22;
-  --destructive: #d92d20;
-  --ring: #2747d8;
-  --ok: #1f9d57;
-  --radius: 0.75rem;
+  /* 오용안 대시보드와 같은 소프트 스큐어모피즘: 아이보리 바탕, 다크 알약 바, 주황 강조. 광원은 좌상단 */
+  --background: #eae5dc;
+  --foreground: #231f1e;
+  --page: #dcd6cc;
+  --muted: #f6f4ef;
+  --muted-foreground: #746b62;
+  --border: #d8d1c5;
+  --input: #d8d1c5;
+  --primary: #e86a38;
+  --primary-foreground: #1e1917;
+  --primary-text: #b4481b;
+  --secondary: #e3ddd3;
+  --secondary-foreground: #231f1e;
+  --accent: #f3dccf;
+  --accent-foreground: #231f1e;
+  --destructive: #c2402c;
+  --ring: #e86a38;
+  --ok: #3a8a5c;
+  --surface-2: #e3ddd3;
+  --dock: #231f1e;
+  --dock-ink: #f3eee6;
+  --dock-muted: #a69c90;
+  --dock-bd: rgba(255, 255, 255, .12);
+  --bd-card: rgba(255, 255, 255, .6);
+  --sh-card: inset 0 1px 1px rgba(255, 255, 255, .85), 0 10px 24px -6px rgba(35, 31, 30, .08), 0 2px 6px rgba(35, 31, 30, .04);
+  --sh-well: inset 0 2px 5px rgba(35, 31, 30, .12), inset 0 -1px 1px rgba(255, 255, 255, .7);
+  --sh-btn: inset 0 1px 1px rgba(255, 255, 255, .9), 0 4px 10px -3px rgba(35, 31, 30, .16), 0 1px 2px rgba(35, 31, 30, .08);
+  --sh-dock: inset 0 1px 0 rgba(255, 255, 255, .1), 0 14px 28px -12px rgba(35, 31, 30, .55);
+  --radius: 0.875rem;
 }
 .dark {
-  --background: #181c24;
-  --foreground: #eef1f6;
-  --page: #0e1116;
-  --muted: #11151b;
-  --muted-foreground: #98a2b3;
-  --border: #2a303b;
-  --input: #2a303b;
-  --primary: #7f97ff;
-  --primary-foreground: #0b1030;
-  --secondary: #11151b;
-  --secondary-foreground: #eef1f6;
-  --accent: #222b55;
-  --accent-foreground: #eef1f6;
-  --destructive: #f97066;
-  --ring: #7f97ff;
-  --ok: #4cc38a;
+  --background: #1d1a19;
+  --foreground: #f1ebe2;
+  --page: #131110;
+  --muted: #292524;
+  --muted-foreground: #a59b8f;
+  --border: #3a3431;
+  --input: #3a3431;
+  --primary: #e86a38;
+  --primary-foreground: #1e1917;
+  --primary-text: #f29468;
+  --secondary: #181514;
+  --secondary-foreground: #f1ebe2;
+  --accent: #3d2a20;
+  --accent-foreground: #f1ebe2;
+  --destructive: #ee7c68;
+  --ring: #f29468;
+  --ok: #62bd8b;
+  --surface-2: #181514;
+  --dock: #0d0b0a;
+  --dock-ink: #f3eee6;
+  --dock-muted: #a69c90;
+  --dock-bd: rgba(255, 255, 255, .12);
+  --bd-card: rgba(255, 255, 255, .07);
+  --sh-card: inset 0 1px 1px rgba(255, 255, 255, .08), 0 10px 24px -6px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .3);
+  --sh-well: inset 0 2px 5px rgba(0, 0, 0, .55), inset 0 -1px 1px rgba(255, 255, 255, .05);
+  --sh-btn: inset 0 1px 1px rgba(255, 255, 255, .1), 0 4px 10px -3px rgba(0, 0, 0, .55), 0 1px 2px rgba(0, 0, 0, .4);
+  --sh-dock: inset 0 1px 0 rgba(255, 255, 255, .1), 0 14px 28px -12px rgba(0, 0, 0, .7);
   color-scheme: dark;
 }
 
@@ -59,6 +82,14 @@
   --color-destructive: var(--destructive);
   --color-ring: var(--ring);
   --color-ok: var(--ok);
+  --color-surface-2: var(--surface-2);
+  --color-dock: var(--dock);
+  --color-dock-ink: var(--dock-ink);
+  --color-dock-muted: var(--dock-muted);
+  --shadow-card: var(--sh-card);
+  --shadow-well: var(--sh-well);
+  --shadow-btn: var(--sh-btn);
+  --shadow-dock: var(--sh-dock);
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
@@ -75,3 +106,12 @@ body {
 }
 @layer base { * { border-color: var(--border); } }
 .num { font-variant-numeric: tabular-nums; }
+
+/* 카드: 둥근 모서리 22px, 위쪽 밝은 테두리와 부드러운 그림자로 살짝 떠 보이게. 유틸리티(테두리 강조 등)가 이긴다 */
+@layer components {
+  .rounded-2xl.bg-muted, .rounded-2xl.border { border-radius: 22px; box-shadow: var(--sh-card); }
+  .rounded-2xl.bg-muted { border: 1px solid var(--bd-card); }
+  .rounded-2xl.border { background-color: var(--muted); border-color: var(--bd-card); }
+}
+/* 작은 주황 글씨는 읽기 쉽게 한 단계 진하게 */
+.text-primary { color: var(--primary-text); }

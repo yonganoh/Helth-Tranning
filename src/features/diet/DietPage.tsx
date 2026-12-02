@@ -41,7 +41,7 @@ function Bar({ label, value, goal, unit }: { label: string; value: number; goal:
         {label} {fmt(value)} / {fmt(goal)}{unit}
         {over > 0 ? ` (${fmt(over)}${unit} 넘음)` : ''}
       </p>
-      <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+      <div className="h-2 overflow-hidden rounded-full bg-surface-2 shadow-well" aria-hidden>
         <div className={over > 0 ? 'h-full bg-destructive' : 'h-full bg-primary'} style={{ width: `${Math.min(100, (value / goal) * 100)}%` }} />
       </div>
     </div>
@@ -54,7 +54,7 @@ function DayTotals({ totals, target, withPlan }: { totals: Totals; target: Targe
       {target?.kcal ? (
         <>
           <p className="num text-2xl font-bold">{fmtKcal(totals.kcal)} / {fmtKcal(target.kcal)}kcal</p>
-          <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+          <div className="h-2 overflow-hidden rounded-full bg-surface-2 shadow-well" aria-hidden>
             <div className={totals.kcal > target.kcal ? 'h-full bg-destructive' : 'h-full bg-primary'} style={{ width: `${Math.min(100, (totals.kcal / target.kcal) * 100)}%` }} />
           </div>
         </>

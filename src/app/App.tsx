@@ -1,4 +1,4 @@
-import { Settings as SettingsIcon } from 'lucide-react'
+import { Dumbbell, Settings as SettingsIcon } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { HashRouter, Link, Route, Routes } from 'react-router-dom'
 import { useSettings } from '@/db/hooks'
@@ -43,12 +43,20 @@ export default function App() {
     <HashRouter>
       <div className="mx-auto flex h-full max-w-[480px] flex-col bg-background">
         <UpdateBanner />
-        <header className="flex h-12 shrink-0 items-center justify-between px-4 pt-[env(safe-area-inset-top)]">
-          <span className="text-sm font-semibold text-muted-foreground">{APP_NAME}</span>
-          <Link to="/settings" aria-label="설정" className="grid size-11 place-items-center rounded-full">
-            <SettingsIcon className="size-5" aria-hidden />
-          </Link>
-        </header>
+        {/* 대시보드와 같은 다크 알약 바 */}
+        <div className="shrink-0 px-3 pt-[calc(env(safe-area-inset-top)+8px)] pb-1">
+          <header className="flex h-12 items-center justify-between rounded-full border border-[var(--dock-bd)] bg-dock py-1 pr-1 pl-2 text-dock-ink shadow-dock">
+            <span className="flex items-center gap-2.5">
+              <span aria-hidden className="grid size-9 place-items-center rounded-full bg-[linear-gradient(145deg,#f3a27c,#e86a38)] text-xs font-extrabold text-[#1e1917] shadow-[inset_0_1px_1px_rgba(255,255,255,.5),0_4px_10px_rgba(232,106,56,.4)]">
+                <Dumbbell className="size-4" />
+              </span>
+              <span className="text-sm font-bold">{APP_NAME}</span>
+            </span>
+            <Link to="/settings" aria-label="설정" className="grid size-10 place-items-center rounded-full border border-[var(--dock-bd)] bg-white/[.07] shadow-[inset_0_1px_0_rgba(255,255,255,.12)] active:scale-[.92]">
+              <SettingsIcon className="size-[18px]" aria-hidden />
+            </Link>
+          </header>
+        </div>
         <main className="min-h-0 flex-1 overflow-y-auto">
           <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">불러오는 중…</p>}>
             <Routes>
