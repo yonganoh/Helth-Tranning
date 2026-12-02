@@ -101,7 +101,7 @@ describe('유산소', () => {
     await userEvent.click(screen.getByRole('button', { name: '1번 스톱워치 멈춤' }))
     await waitFor(async () => expect(await firstSet()).toMatchObject({ sec: 600, done: true }))
     expect(screen.queryByText('휴식 중')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('1번 시간')).toHaveValue('10:00')
+    await waitFor(() => expect(screen.getByLabelText('1번 시간')).toHaveValue('10:00'))
   })
 })
 

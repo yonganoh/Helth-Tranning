@@ -177,3 +177,8 @@ export function defaultAmount(f: Food, last: number | undefined): number {
   if (last) return last
   return f.serving ?? (f.kind === 'dish' ? f.pack : null) ?? 100
 }
+
+/** 먹은 음식만 (합계·통계용) */
+export const eatenItems = (items: MealItem[]): MealItem[] => items.filter(it => !it.planned)
+/** 아직 먹지 않은 계획 음식만 */
+export const plannedItems = (items: MealItem[]): MealItem[] => items.filter(it => it.planned)

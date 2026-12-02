@@ -1,17 +1,19 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChevronLeft, ChevronRight, Pencil } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Circle, MoreVertical, Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
-import { addMeal, addMealItem, copyMealTo, getDietPrefs, mealsOn, removeMealItem, updateMealItem } from '@/db/diet'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { addMeal, addMealItem, copyDayTo, copyMealTo, getDietPrefs, markEaten, mealsOn, removeMealItem, updateMealItem } from '@/db/diet'
 import { getDietTarget } from '@/db/dietTarget'
 import { backupIfStale } from '@/db/driveSync'
 import { allBodyEntries } from '@/db/repo'
 import { dateKey, parseDateKey } from '@/domain/date'
 import { effectiveTarget } from '@/domain/dietTarget'
-import { defaultAmount, displayName, mealTotals, nutritionFor, type Food, type Totals } from '@/domain/food'
+import { defaultAmount, displayName, eatenItems, mealTotals, nutritionFor, type Food, type Totals } from '@/domain/food'
 import type { Meal, MealItem } from '@/domain/types'
 import { AmountDialog } from './AmountDialog'
+import { CopyDayDialog } from './CopyDayDialog'
 import { FoodSheet } from './FoodSheet'
 import { clock, fmt, fmtKcal, nowMinutes } from './format'
 import { MealEditDialog } from './MealEditDialog'
@@ -46,7 +48,7 @@ function Bar({ label, value, goal, unit }: { label: string; value: number; goal:
   )
 }
 
-function DayTotals({ totals, target }: { totals: Totals; target: Target }) {
+function DayTotals({ totals, target, withPlan }: { totals: Totals; target: Target; withPlan: number | null }) {
   return (
     <section aria-label="하루 합계" className="flex flex-col gap-2 rounded-2xl border p-4">
       {target?.kcal ? (
@@ -59,6 +61,7 @@ function DayTotals({ totals, target }: { totals: Totals; target: Target }) {
       ) : (
         <p className="num text-2xl font-bold">{fmtKcal(totals.kcal)}kcal</p>
       )}
+      {withPlan !== null && <p className="num text-sm text-muted-foreground">계획 포함 {fmtKcal(withPlan)}kcal</p>}
       <Bar label="탄수화물" value={totals.carb} goal={target?.carb ?? null} unit="g" />
       <Bar label="단백질" value={totals.prot} goal={target?.prot ?? null} unit="g" />
       <Bar label="지방" value={totals.fat} goal={target?.fat ?? null} unit="g" />
@@ -85,6 +88,10 @@ export function DietPage() {
   const [sheetFor, setSheetFor] = useState<string | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
   const [mealEdit, setMealEdit] = useState<Meal | null>(null)
+  const [menu, setMenu] = useState(false)
+  // 복사할 끼니 id, 하루 전체면 'day'
+  const [copying, setCopying] = useState<string | null>(null)
+  const isFuture = date > today
   // 빠르게 두 번 눌러 끼니가 둘 생기지 않게 한다
   const [busy, setBusy] = useState(false)
   const once = (work: () => Promise<unknown>) => {
@@ -109,6 +116,8 @@ export function DietPage() {
       await addMealItem(editing.mealId, {
         foodId: f.id, name: f.name, unit: f.unit, amount,
         per100: { kcal: f.kcal, carb: f.carb, prot: f.prot, fat: f.fat, sugar: f.sugar, sodium: f.sodium },
+        // 미래 날짜에 넣는 음식은 계획이다
+        ...(isFuture ? { planned: true as const } : {}),
       })
       // 드라이브에 연결돼 있으면 가끔(12시간에 한 번) 같이 올린다
       void backupIfStale()
@@ -118,7 +127,17 @@ export function DietPage() {
     setEditing(null)
   }
 
-  const total = mealTotals((meals ?? []).flatMap(m => m.items))
+  const all = (meals ?? []).flatMap(m => m.items)
+  const total = mealTotals(eatenItems(all))
+  const hasPlan = all.some(it => it.planned)
+
+  const copyTo = async (to: string) => {
+    const from = copying
+    setCopying(null)
+    if (from === 'day') await copyDayTo(date, to, today)
+    else if (from) await copyMealTo(from, to, (meals ?? []).find(m => m.id === from)?.at ?? nowMinutes(), today)
+    go(to)
+  }
 
   return (
     <div className="flex flex-col gap-4 p-4">
@@ -126,26 +145,39 @@ export function DietPage() {
         <button type="button" aria-label="이전 날" className="grid size-11 place-items-center rounded-full" onClick={() => go(shift(date, -1))}>
           <ChevronLeft className="size-5" aria-hidden />
         </button>
-        <h1 className="text-xl font-bold">{heading(date)}</h1>
-        <button type="button" aria-label="다음 날" disabled={date >= today} className="grid size-11 place-items-center rounded-full disabled:opacity-30" onClick={() => go(shift(date, 1))}>
-          <ChevronRight className="size-5" aria-hidden />
-        </button>
+        <h1 className="text-xl font-bold">{heading(date)}{isFuture ? ' 계획' : ''}</h1>
+        <span className="flex">
+          <button type="button" aria-label="다음 날" className="grid size-11 place-items-center rounded-full" onClick={() => go(shift(date, 1))}>
+            <ChevronRight className="size-5" aria-hidden />
+          </button>
+          <button type="button" aria-label="식단 메뉴" className="-mr-2 grid size-11 place-items-center rounded-full" onClick={() => setMenu(true)}>
+            <MoreVertical className="size-5" aria-hidden />
+          </button>
+        </span>
       </div>
 
-      <DayTotals totals={total} target={target ?? null} />
+      <DayTotals totals={total} target={target ?? null} withPlan={hasPlan ? mealTotals(all).kcal : null} />
 
       {meals && meals.length === 0 && (
-        <p className="text-sm text-muted-foreground">아직 기록한 끼니가 없습니다. 「끼니 추가」를 눌러 시작하세요.</p>
+        <p className="text-sm text-muted-foreground">
+          {isFuture ? '아직 계획한 끼니가 없습니다. 「끼니 추가」로 미리 정해 두세요.' : '아직 기록한 끼니가 없습니다. 「끼니 추가」를 눌러 시작하세요.'}
+        </p>
       )}
 
       {meals?.map((m, i) => {
         const title = `${m.name || `${i + 1}끼`} · ${clock(m.at)}`
-        const t = mealTotals(m.items)
+        const t = mealTotals(eatenItems(m.items))
+        const planned = m.items.some(it => it.planned)
         return (
           <section key={m.id} aria-label={title} className="flex flex-col gap-2 rounded-2xl bg-muted p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold">{title}</h2>
               <span className="flex items-center gap-1">
+                {planned && (
+                  <button type="button" className="h-11 rounded-lg px-2 text-sm font-medium text-primary" onClick={() => void markEaten(m.id, 'all')}>
+                    모두 먹음
+                  </button>
+                )}
                 <span className="num text-sm text-muted-foreground">{fmtKcal(t.kcal)}kcal</span>
                 <button type="button" aria-label="끼니 고치기" className="grid size-11 place-items-center rounded-lg" onClick={() => setMealEdit(m)}>
                   <Pencil className="size-4" aria-hidden />
@@ -153,23 +185,40 @@ export function DietPage() {
               </span>
             </div>
             {m.items.map((it, k) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setEditing({ kind: 'edit', mealId: m.id, index: k, food: itemAsFood(it), initial: it.amount })}
-                className="flex min-h-11 items-center justify-between gap-3 text-left text-sm"
-              >
-                <span className="min-w-0">{displayName(it)}</span>{' '}
-                <span className="num shrink-0 text-muted-foreground">
-                  {fmt(it.amount)}{it.unit} · {fmtKcal(nutritionFor(it.per100, it.amount).kcal)}kcal
-                </span>
-              </button>
+              <div key={k} className="flex items-center gap-1">
+                {planned && (
+                  it.planned ? (
+                    <button type="button" aria-label={`${displayName(it)} 먹음`} className="-ml-2 grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground" onClick={() => void markEaten(m.id, k)}>
+                      <Circle className="size-5" aria-hidden />
+                    </button>
+                  ) : (
+                    <span className="-ml-2 grid size-11 shrink-0 place-items-center text-primary" aria-hidden>
+                      <Check className="size-5" />
+                    </span>
+                  )
+                )}
+                <button
+                  type="button"
+                  onClick={() => setEditing({ kind: 'edit', mealId: m.id, index: k, food: itemAsFood(it), initial: it.amount })}
+                  className={`flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 text-left text-sm ${it.planned ? 'opacity-60' : ''}`}
+                >
+                  <span className="min-w-0">{displayName(it)}</span>{' '}
+                  <span className="num shrink-0 text-muted-foreground">
+                    {fmt(it.amount)}{it.unit} · {fmtKcal(nutritionFor(it.per100, it.amount).kcal)}kcal
+                  </span>
+                </button>
+              </div>
             ))}
-            <div className="flex gap-2">
-              <Button variant="outline" className="h-11 flex-1 bg-background" onClick={() => setSheetFor(m.id)}>음식 추가</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" className="h-11 min-w-28 flex-1 bg-background" onClick={() => setSheetFor(m.id)}>음식 추가</Button>
               {date !== today && m.items.length > 0 && (
-                <Button variant="outline" className="h-11 flex-1 bg-background" disabled={busy} onClick={() => once(() => copyMealTo(m.id, today, nowMinutes()))}>
+                <Button variant="outline" className="h-11 min-w-28 flex-1 bg-background" disabled={busy} onClick={() => once(() => copyMealTo(m.id, today, nowMinutes(), today))}>
                   오늘 다시 먹기
+                </Button>
+              )}
+              {m.items.length > 0 && (
+                <Button variant="outline" className="h-11 min-w-28 flex-1 bg-background" onClick={() => setCopying(m.id)}>
+                  다른 날로 복사
                 </Button>
               )}
             </div>
@@ -189,6 +238,35 @@ export function DietPage() {
           onSave={a => void saveAmount(a)}
           onRemove={editing.kind === 'edit' ? () => void removeMealItem(editing.mealId, editing.index).then(() => setEditing(null)) : undefined}
           onClose={() => setEditing(null)}
+        />
+      )}
+      {menu && (
+        <Dialog open onOpenChange={open => !open && setMenu(false)}>
+          <DialogContent>
+            <DialogHeader className="text-left">
+              <DialogTitle>식단 메뉴</DialogTitle>
+              <DialogDescription className="sr-only">이 날 식단으로 할 일을 고릅니다.</DialogDescription>
+            </DialogHeader>
+            <Button
+              variant="outline"
+              className="h-11"
+              disabled={!all.length}
+              onClick={() => {
+                setMenu(false)
+                setCopying('day')
+              }}
+            >
+              이 날 식단 복사
+            </Button>
+          </DialogContent>
+        </Dialog>
+      )}
+      {copying && (
+        <CopyDayDialog
+          title={copying === 'day' ? '이 날 식단 복사' : '다른 날로 복사'}
+          initial={shift(today, 1)}
+          onCopy={to => void copyTo(to)}
+          onClose={() => setCopying(null)}
         />
       )}
       {mealEdit && <MealEditDialog key={mealEdit.id} meal={mealEdit} onClose={() => setMealEdit(null)} />}

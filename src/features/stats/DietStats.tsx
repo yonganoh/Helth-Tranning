@@ -3,7 +3,7 @@ import { useMoreRows } from '@/components/MoreRows'
 import { TrendChart } from '@/components/TrendChart'
 import { mealsBetween } from '@/db/diet'
 import { parseDateKey } from '@/domain/date'
-import { mealTotals } from '@/domain/food'
+import { eatenItems, mealTotals } from '@/domain/food'
 import type { Meal } from '@/domain/types'
 
 const dayText = (key: string) => {
@@ -17,8 +17,9 @@ const grams = (n: number) => (Math.round(n * 10) / 10).toLocaleString('ko-KR')
 export function DietStats({ from, to, periodText }: { from: string; to: string; periodText: string }) {
   const meals = useLiveQuery(() => mealsBetween(from, to), [from, to])
   const byDate = new Map<string, Meal[]>()
-  for (const m of meals ?? []) if (m.items.length > 0) byDate.set(m.date, [...(byDate.get(m.date) ?? []), m])
-  const days = [...byDate.entries()].map(([date, list]) => ({ date, ...mealTotals(list.flatMap(m => m.items)) }))
+  // 먹지 않은 계획 음식은 세지 않는다
+  for (const m of meals ?? []) if (eatenItems(m.items).length > 0) byDate.set(m.date, [...(byDate.get(m.date) ?? []), m])
+  const days = [...byDate.entries()].map(([date, list]) => ({ date, ...mealTotals(eatenItems(list.flatMap(m => m.items))) }))
   const { shown, more } = useMoreRows([...days].reverse(), 7)
   if (!meals || days.length === 0) return null
   const avg = (k: 'kcal' | 'prot') => days.reduce((a, d) => a + d[k], 0) / days.length

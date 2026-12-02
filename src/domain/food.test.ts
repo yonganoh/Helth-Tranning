@@ -1,4 +1,4 @@
-import { decodeFoods, defaultAmount, displayName, mealTotals, nutritionFor, portionsOf, searchFoods, type Food } from './food'
+import { decodeFoods, defaultAmount, displayName, eatenItems, mealTotals, plannedItems, nutritionFor, portionsOf, searchFoods, type Food } from './food'
 
 const raw = [
   ['D101-1', '김치찌개_돼지고기', '', 60, 3, 4.5, 3.2, 1, 400, 0, null, 600],
@@ -137,4 +137,11 @@ test('가공식품 괄호 안의 맛 이름은 딱 맞는 이름으로 치지 �
     ['R3', '닭고기_가슴살_생것', '', 106, 0, 23, 1.2, null, 50, 0, null, null],
   ] as never })
   expect(searchFoods(list, [], '닭가슴살').map(f => f.id)).toEqual(['R3', 'P6'])
+})
+
+test('먹은 음식과 계획 음식을 나눈다', () => {
+  const base = { foodId: 'A', name: 'a', unit: 'g' as const, amount: 100, per100: { kcal: 100, carb: 0, prot: 0, fat: 0, sugar: null, sodium: null } }
+  const items = [base, { ...base, foodId: 'B', planned: true as const }]
+  expect(eatenItems(items).map(i => i.foodId)).toEqual(['A'])
+  expect(plannedItems(items).map(i => i.foodId)).toEqual(['B'])
 })

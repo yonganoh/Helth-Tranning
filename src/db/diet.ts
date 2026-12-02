@@ -119,7 +119,8 @@ export async function deleteMeal(id: string): Promise<void> {
 
 export async function addMealItem(mealId: string, item: MealItem): Promise<void> {
   await changeMeal(mealId, m => ({ ...m, items: [...m.items, item] }))
-  await rememberAmount(item.foodId, item.amount)
+  // 계획은 먹은 양이 아니므로 지난번 양으로 남기지 않는다
+  if (!item.planned) await rememberAmount(item.foodId, item.amount)
 }
 
 export async function updateMealItem(mealId: string, index: number, amount: number): Promise<void> {
@@ -128,7 +129,7 @@ export async function updateMealItem(mealId: string, index: number, amount: numb
     ...m,
     items: m.items.map((it, i) => {
       if (i !== index) return it
-      foodId = it.foodId
+      if (!it.planned) foodId = it.foodId
       return { ...it, amount }
     }),
   }))
@@ -139,13 +140,41 @@ export async function removeMealItem(mealId: string, index: number): Promise<voi
   await changeMeal(mealId, m => ({ ...m, items: m.items.filter((_, i) => i !== index) }))
 }
 
+/** 먹음 체크. 한 음식만 또는 끼니의 계획 음식 전부 */
+export async function markEaten(mealId: string, index: number | 'all'): Promise<void> {
+  const eaten: MealItem[] = []
+  await changeMeal(mealId, m => ({
+    ...m,
+    items: m.items.map((it, i) => {
+      if (!it.planned || (index !== 'all' && i !== index)) return it
+      const { planned: _p, ...rest } = it
+      eaten.push(rest)
+      return rest
+    }),
+  }))
+  for (const it of eaten) await rememberAmount(it.foodId, it.amount)
+}
+
+/**
+ * 복사한 음식의 계획 여부. 먹지 않은 계획 음식은 어디로 가도 계획으로 남고,
+ * 먹은 음식은 미래 날짜로 가면 계획, 오늘·지난 날로 가면 먹은 것이 된다
+ */
+const copyItems = (items: MealItem[], date: string, todayKey: string): MealItem[] =>
+  items.map(({ planned, ...it }) => (planned || date > todayKey ? { ...it, planned: true as const } : it))
+
 /** 끼니를 통째로 다른 날·시각에 다시 넣는다 */
-export async function copyMealTo(mealId: string, date: string, at: number): Promise<Meal> {
+export async function copyMealTo(mealId: string, date: string, at: number, todayKey: string): Promise<Meal> {
   const from = await db.meals.get(mealId)
   if (!from) throw new Error('끼니를 찾을 수 없습니다')
-  const meal: Meal = { ...from, id: crypto.randomUUID(), date, at, items: from.items.map(it => ({ ...it })) }
+  const meal: Meal = { ...from, id: crypto.randomUUID(), date, at, items: copyItems(from.items, date, todayKey) }
   await db.meals.add(meal)
   return meal
+}
+
+/** 하루 식단 전체를 다른 날로 복사한다. 시각은 그대로 둔다 */
+export async function copyDayTo(fromDate: string, toDate: string, todayKey: string): Promise<void> {
+  const meals = (await mealsOn(fromDate)).filter(m => m.items.length > 0)
+  await db.meals.bulkAdd(meals.map(m => ({ ...m, id: crypto.randomUUID(), date: toDate, items: copyItems(m.items, toDate, todayKey) })))
 }
 
 /** 최근에 먹은 음식. 같은 음식은 한 번만, 최근 것부터 */
@@ -155,7 +184,7 @@ export async function recentFoods(limit: number): Promise<MealItem[]> {
   const seen = new Set<string>()
   for (const m of meals) {
     for (const it of [...m.items].reverse()) {
-      if (seen.has(it.foodId)) continue
+      if (it.planned || seen.has(it.foodId)) continue
       seen.add(it.foodId)
       out.push(it)
       if (out.length >= limit) return out

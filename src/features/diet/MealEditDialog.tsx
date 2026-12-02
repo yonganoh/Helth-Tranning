@@ -38,7 +38,7 @@ export function MealEditDialog({ meal, onClose }: { meal: Meal; onClose: () => v
     await saveMyFood({
       // g와 ml가 섞이면 1ml를 1g으로 보고 g으로 둔다 (물·음료 기준. 기름처럼 가벼운 것은 조금 다르다)
       name: foodName, unit: meal.items.every(it => it.unit === 'ml') ? 'ml' : 'g', serving: Math.round((total / n) * 10) / 10,
-      ingredients: meal.items.map(it => ({ ...it })),
+      ingredients: meal.items.map(({ planned: _p, ...it }) => it),
       kcal: per100(t.kcal), carb: per100(t.carb), prot: per100(t.prot), fat: per100(t.fat),
       sugar: known('sugar') ? per100(t.sugar) : null, sodium: known('sodium') ? per100(t.sodium) : null,
     })

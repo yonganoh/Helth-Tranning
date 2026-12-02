@@ -6,7 +6,9 @@ import { requestDriveBackup } from '@/db/driveSync'
 import { deleteSession } from '@/db/repo'
 import { parseDateKey } from '@/domain/date'
 import { summarizeDay } from '@/domain/session'
-import { mealTotals } from '@/domain/food'
+import { eatenItems, mealTotals, plannedItems } from '@/domain/food'
+
+const plannedCount = (meals: Meal[]) => plannedItems(meals.flatMap(m => m.items)).length
 import type { Exercise, Meal, Session, Settings } from '@/domain/types'
 
 const WEEKDAYS = '일월화수목금토'
@@ -78,7 +80,8 @@ export function DaySummaryCard({ date, todayKey, sessions, meals, onAdd, exercis
 
       {meals.length > 0 && (
         <Link to={`/diet?date=${date}`} className="num flex min-h-11 items-center rounded-lg border bg-background px-3 text-sm">
-          식단 {Math.round(mealTotals(meals.flatMap(m => m.items)).kcal).toLocaleString('ko-KR')}kcal · 끼니 {meals.length}
+          식단 {Math.round(mealTotals(eatenItems(meals.flatMap(m => m.items))).kcal).toLocaleString('ko-KR')}kcal · 끼니 {meals.length}
+          {plannedCount(meals) > 0 && ` · 계획 ${plannedCount(meals)}개`}
         </Link>
       )}
 

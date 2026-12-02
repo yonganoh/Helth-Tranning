@@ -3,7 +3,7 @@ import type { FoodFile } from '@/domain/food'
 import { db } from './db'
 import {
   addMeal, addMealItem, copyMealTo, deleteMeal, deleteMyFood, getDietPrefs, getFoods, mealsBetween, mealsOn, recentFoods, removeMealItem,
-  saveMyFood, toggleFavorite, updateMeal, updateMealItem, _resetFoodCache,
+  saveMyFood, toggleFavorite, updateMeal, updateMealItem, _resetFoodCache, copyDayTo, markEaten,
 } from './diet'
 
 const file: FoodFile = {
@@ -87,7 +87,7 @@ describe('끼니', () => {
   test('지난 끼니를 다른 날로 통째로 복사한다', async () => {
     const m = await addMeal('2026-11-27', 600, '도시락')
     await addMealItem(m.id, chicken)
-    const copy = await copyMealTo(m.id, '2026-11-28', 720)
+    const copy = await copyMealTo(m.id, '2026-11-28', 720, '2026-11-28')
     expect(copy.id).not.toBe(m.id)
     expect((await mealsOn('2026-11-28'))[0]).toMatchObject({ name: '도시락', at: 720, items: [chicken] })
     expect(await mealsOn('2026-11-27')).toHaveLength(1)
@@ -154,5 +154,51 @@ describe('음식 데이터 받기의 예외', () => {
   test('주소에 버전을 붙여 옛 파일이 브라우저에 남아 있어도 새 파일을 받는다', async () => {
     await getFoods('2026-11-30')
     expect(String(vi.mocked(globalThis.fetch).mock.calls[0][0])).toMatch(/foods\.json\?v=2026-11-30$/)
+  })
+})
+
+describe('식단 계획', () => {
+  const egg = { foodId: 'D2', name: '달걀후라이', unit: 'g' as const, amount: 50, per100: { kcal: 190, carb: 1, prot: 13, fat: 15, sugar: null, sodium: 210 } }
+  const rice = { foodId: 'D3', name: '현미밥', unit: 'g' as const, amount: 210, per100: { kcal: 150, carb: 33, prot: 3, fat: 1, sugar: null, sodium: 2 } }
+  const TODAY = '2026-12-02'
+
+  test('계획 음식은 지난번 양과 최근 음식에 남지 않는다', async () => {
+    const m = await addMeal('2026-12-03', 600)
+    await addMealItem(m.id, { ...egg, planned: true })
+    expect((await getDietPrefs()).lastAmount.D2).toBeUndefined()
+    expect(await recentFoods(10)).toEqual([])
+  })
+
+  test('먹음 체크는 한 음식씩 또는 끼니 전체로 한다', async () => {
+    const m = await addMeal(TODAY, 600)
+    await addMealItem(m.id, { ...egg, planned: true })
+    await addMealItem(m.id, { ...rice, planned: true })
+    await markEaten(m.id, 0)
+    expect((await mealsOn(TODAY))[0].items.map(i => Boolean(i.planned))).toEqual([false, true])
+    expect((await getDietPrefs()).lastAmount.D2).toBe(50)
+    await markEaten(m.id, 'all')
+    expect((await mealsOn(TODAY))[0].items.map(i => Boolean(i.planned))).toEqual([false, false])
+  })
+
+  test('복사: 먹지 않은 계획 음식은 계획으로 남고, 먹은 음식은 미래로 가면 계획, 오늘로 가면 먹은 것', async () => {
+    const m = await addMeal('2026-12-01', 600)
+    await addMealItem(m.id, egg)
+    await addMealItem(m.id, { ...rice, planned: true })
+    const toToday = await copyMealTo(m.id, TODAY, 700, TODAY)
+    expect(toToday.items.map(i => Boolean(i.planned))).toEqual([false, true])
+    const toTomorrow = await copyMealTo(m.id, '2026-12-03', 700, TODAY)
+    expect(toTomorrow.items.map(i => Boolean(i.planned))).toEqual([true, true])
+  })
+
+  test('하루 식단 전체를 다른 날로 같은 규칙으로 복사한다', async () => {
+    const a = await addMeal('2026-12-01', 600, '아침')
+    await addMealItem(a.id, egg)
+    const b = await addMeal('2026-12-01', 780, '점심')
+    await addMealItem(b.id, rice)
+    await copyDayTo('2026-12-01', '2026-12-03', TODAY)
+    const copied = await mealsOn('2026-12-03')
+    expect(copied.map(x => [x.name, x.at])).toEqual([['아침', 600], ['점심', 780]])
+    expect(copied.flatMap(x => x.items).every(i => i.planned)).toBe(true)
+    expect(await mealsOn('2026-12-01')).toHaveLength(2)
   })
 })

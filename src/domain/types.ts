@@ -178,6 +178,8 @@ export interface MealItem {
   /** 먹은 양 (g 또는 ml) */
   amount: number
   per100: Nutrients
+  /** 미리 세운 계획이고 아직 먹지 않았다. 합계·통계에 넣지 않는다 */
+  planned?: true
 }
 
 /** 한 끼. 개수는 정해져 있지 않고, 시각 순으로 보인다 */

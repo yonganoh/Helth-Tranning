@@ -110,3 +110,15 @@ test('식단을 기록했으면 기록한 날의 하루 평균 칼로리·단백
   expect(await within(region).findByText('하루 평균 2,000kcal · 단백질 400g (기록한 2일)')).toBeInTheDocument()
   expect(within(region).getAllByRole('row').map(r => r.textContent)).toEqual(['날짜칼로리단백질', '11월 27일2,500kcal500g', '11월 26일1,500kcal300g'])
 })
+
+test('식단 통계에는 먹지 않은 계획 음식이 들어가지 않는다', async () => {
+  const item = (amount: number, planned?: true) => ({ foodId: 'R1', name: '닭', unit: 'g' as const, amount, per100: { kcal: 100, carb: 10, prot: 20, fat: 2, sugar: null, sodium: null }, ...(planned ? { planned } : {}) })
+  const a = await addMeal('2026-11-26', 600)
+  await addMealItem(a.id, item(1500))
+  await addMealItem(a.id, item(900, true))
+  const b = await addMeal('2026-11-27', 600)
+  await addMealItem(b.id, item(2500, true))
+  renderAt(<StatsPage />, '/stats')
+  const region = await screen.findByRole('region', { name: '식단' })
+  expect(await within(region).findByText('하루 평균 1,500kcal · 단백질 300g (기록한 1일)')).toBeInTheDocument()
+})
