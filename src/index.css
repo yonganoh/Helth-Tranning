@@ -73,5 +73,5 @@ body {
   font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
 }
-* { border-color: var(--border); }
+@layer base { * { border-color: var(--border); } }
 .num { font-variant-numeric: tabular-nums; }

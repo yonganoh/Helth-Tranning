@@ -55,7 +55,7 @@ function DotDay({ day, modifiers: _modifiers, className: _className, children: _
           <i key={p} data-part={p} className="size-[7px] rounded-full" style={{ background: ctx?.colors[p] }} />
         ))}
         {ctx?.stretched.has(key) && <i data-stretch className="size-[6px] rotate-45 bg-muted-foreground" />}
-        {ctx?.planned.has(key) && <i data-plan className="size-[7px] rounded-full border border-muted-foreground" />}
+        {ctx?.planned.has(key) && <i data-plan className="size-[7px] rounded-full border-[1.5px] border-foreground/60" />}
       </span>
     </button>
   )
@@ -175,7 +175,7 @@ export function CalendarPage() {
           스트레칭
         </span>
         <span className="flex items-center gap-1">
-          <i className="size-[7px] rounded-full border border-muted-foreground" />
+          <i className="size-[7px] rounded-full border-[1.5px] border-foreground/60" />
           계획
         </span>
       </div>
