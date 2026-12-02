@@ -26,9 +26,11 @@ function Field<T>({ label, value, format, normalize, editFormat, onCommit, input
   const [text, setText] = useState(shown)
   // 저장된 값이 바뀌었을 때만 칸을 맞춘다. 효과(effect)로 맞추면 막 입력한 글자를 덮어쓸 수 있다
   const [synced, setSynced] = useState(shown)
+  // 고치는 중인 칸은 덮어쓰지 않는다. 방금 저장한 값이 늦게 돌아와 막 지운 글자를 되살리는 일을 막는다
+  const [editing, setEditing] = useState(false)
   if (shown !== synced) {
     setSynced(shown)
-    setText(shown)
+    if (!editing || readOnly) setText(shown)
   }
   return (
     <div className={cn('flex h-11 items-center rounded-xl bg-muted px-1', dim && 'opacity-60')}>
@@ -40,6 +42,7 @@ function Field<T>({ label, value, format, normalize, editFormat, onCommit, input
         placeholder={placeholder}
         onChange={e => setText(e.target.value)}
         onFocus={e => {
+          setEditing(true)
           const el = e.target
           if (editFormat && !readOnly) {
             el.value = editFormat(value)
@@ -48,6 +51,7 @@ function Field<T>({ label, value, format, normalize, editFormat, onCommit, input
           el.select()
         }}
         onBlur={() => {
+          setEditing(false)
           if (readOnly) return
           const next = normalize(text)
           if (next === null) return setText(shown)
