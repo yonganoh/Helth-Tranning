@@ -40,33 +40,80 @@ export function myFoodAsFood(f: MyFood): Food {
 
 export const displayName = (f: Pick<Food, 'name'>) => f.name.replace(/_/g, ' ')
 
-const keys = new WeakMap<Food, string>()
-const keyOf = (f: Food) => {
+/** 같은 음식을 다르게 쓰는 말. 왼쪽을 오른쪽으로 맞춰서 비교한다 */
+const SAME_WORDS: [RegExp, string][] = [
+  [/계란/g, '달걀'],
+  [/프라이/g, '후라이'],
+  [/쇠고기/g, '소고기'],
+  [/닭가슴살/g, '닭고기가슴'],
+  [/가슴살/g, '가슴'],
+]
+
+/** 비교용 글자: 소문자, 띄어쓰기·밑줄 없음, 같은 말 맞춤 */
+const norm = (text: string) => {
+  let t = text.toLowerCase().replace(/[\s_]+/g, '')
+  for (const [from, to] of SAME_WORDS) t = t.replace(from, to)
+  return t
+}
+
+interface Key {
+  /** 이름 전체 */
+  name: string
+  /** 이름으로 볼 수 있는 것들: 전체, 괄호 앞, 괄호 안, 밑줄 앞 첫 낱말 ("바나나_생것" → "바나나") */
+  variants: string[]
+  maker: string
+}
+
+const keys = new WeakMap<Food, Key>()
+const keyOf = (f: Food): Key => {
   let k = keys.get(f)
   if (k === undefined) {
-    // 업체명의 (주)·주식회사는 빼고 찾는다. 남겨 두면 '주' 한 글자에 수만 개가 걸린다
-    k = `${f.name} ${f.maker.replace(/\(주\)|㈜|주식회사/g, '')}`.replace(/_/g, ' ').toLowerCase()
+    // 괄호 안은 요리·원재료에서만 다른 이름이다 (달걀부침(달걀후라이)). 가공식품은 보통 맛 이름이라 뺀다
+    const inParens = f.kind === 'processed' ? [] : [...f.name.matchAll(/\(([^)]*)\)/g)].map(m => m[1])
+    const outside = f.name.replace(/\([^)]*\)/g, '')
+    const variants = [f.name, outside, ...inParens, outside.split('_')[0]].map(norm).filter(Boolean)
+    k = {
+      name: norm(f.name),
+      variants: [...new Set(variants)],
+      // 업체명의 (주)·주식회사는 빼고 찾는다. 남겨 두면 '주' 한 글자에 수만 개가 걸린다
+      maker: norm(f.maker.replace(/\(주\)|㈜|주식회사/g, '')),
+    }
     keys.set(f, k)
   }
   return k
 }
 
 /**
- * 띄어 쓴 낱말이 모두 들어간 음식을 찾는다. 내 음식이 맨 위, 그다음 검색어로 시작하는 이름, 짧은 이름 순이다.
+ * 띄어 쓴 낱말이 모두 들어간 음식을 찾는다. 내 음식이 맨 위다. 그다음은 맞는 정도 순서:
+ * 이름이 딱 같음 → 이름이 검색어로 시작 → 이름에 검색어가 붙어서 들어감 → 낱말이 따로 들어감 → 업체 이름까지 봐야 걸림.
+ * 같은 정도면 원재료 → 요리 → 가공식품, 그다음 짧은 이름.
  */
 export function searchFoods(foods: Food[], mine: Food[], query: string, limit = 60): Food[] {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const words = query.trim().split(/\s+/).map(norm).filter(Boolean)
   if (words.length === 0) return []
-  const first = words[0]
-  const hit = (f: Food) => {
+  const joined = words.join('')
+  const tier = (f: Food): number => {
     const k = keyOf(f)
-    return words.every(w => k.includes(w))
+    // 대부분은 여기서 바로 빠진다
+    if (!words.every(w => k.name.includes(w) || k.maker.includes(w))) return -1
+    if (k.variants.includes(joined)) return 0
+    if (k.variants.some(v => v.startsWith(joined))) return 1
+    if (k.name.includes(joined)) return 2
+    if (words.every(w => k.name.includes(w))) return 3
+    return 4
   }
-  const rank = (f: Food) => (keyOf(f).startsWith(first) ? 0 : 1)
-  // 걸린 것이 많아도 빠르게: 먼저 숫자(순위, 길이)로만 줄 세워 필요한 만큼 자르고, 그 안에서만 글자 순으로 정리한다
+  const generic = (f: Food) => (f.kind === 'raw' ? 0 : f.kind === 'dish' ? 1 : 2)
+  // 걸린 것이 많아도 빠르게: 먼저 숫자로만 줄 세워 필요한 만큼 자르고, 그 안에서만 글자 순으로 정리한다
   const sorted = (list: Food[]) => {
-    const hits = list.filter(hit).sort((a, b) => rank(a) - rank(b) || a.name.length - b.name.length)
-    return hits.slice(0, limit).sort((a, b) => rank(a) - rank(b) || a.name.length - b.name.length || collator.compare(a.name, b.name))
+    const hits: [Food, number][] = []
+    for (const f of list) {
+      const t = tier(f)
+      if (t >= 0) hits.push([f, t])
+    }
+    const byNumbers = (a: [Food, number], b: [Food, number]) =>
+      a[1] - b[1] || generic(a[0]) - generic(b[0]) || a[0].name.length - b[0].name.length
+    hits.sort(byNumbers)
+    return hits.slice(0, limit).sort((a, b) => byNumbers(a, b) || collator.compare(a[0].name, b[0].name)).map(h => h[0])
   }
   return [...sorted(mine), ...sorted(foods)].slice(0, limit)
 }

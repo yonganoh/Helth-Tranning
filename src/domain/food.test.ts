@@ -97,3 +97,44 @@ test('한 글자 검색도 업체명의 (주)에 걸리지 않는다', () => {
   ] as never })
   expect(searchFoods(list, [], '주').map(f => f.id)).toEqual(['P7'])
 })
+
+describe('가장 맞는 음식이 맨 위', () => {
+  const list = decodeFoods({ version: 'v', source: 's', foods: [
+    ['P1', '계란후라이도시락', '(주)가', 150, 20, 6, 5, 1, 300, 0, null, null],
+    ['P2', '계란후라이모양젤리', '나', 300, 70, 0, 0, 50, 10, 0, null, null],
+    ['P3', '냉동 계란 후라이', '다', 190, 1, 13, 15, 0, 200, 0, null, null],
+    ['D1', '달걀부침(달걀후라이)', '가정식', 200, 1, 13, 15, 0, 220, 0, null, null],
+    ['D2', '달걀후라이', '외식', 190, 1, 13, 15, 0, 210, 0, null, null],
+    ['P4', 'ABC', '바나나식품', 50, 10, 1, 1, 5, 20, 0, null, null],
+    ['P5', '냉동바나나', '라', 90, 22, 1, 0, 12, 1, 0, null, null],
+    ['R1', '바나나_생것', '', 89, 23, 1, 0, 12, 1, 0, null, null],
+    ['R2', '쇠고기_등심_생것', '', 200, 0, 20, 13, null, 50, 0, null, null],
+    ['P6', '39치킨(닭가슴살)', '마', 250, 10, 20, 14, 1, 500, 0, null, null],
+    ['R3', '닭고기_가슴살_생것', '', 106, 0, 23, 1.2, null, 50, 0, null, null],
+  ] as never })
+  const ids = (q: string) => searchFoods(list, [], q).map(f => f.id)
+
+  test('계란·달걀, 프라이·후라이를 같은 말로 보고, 이름이 딱 맞는 음식이 먼저다', () => {
+    for (const q of ['계란후라이', '달걀후라이', '계란 프라이', '달걀프라이']) expect(ids(q).slice(0, 2)).toEqual(['D2', 'D1'])
+  })
+
+  test('띄어쓰기가 달라도 찾는다', () => {
+    expect(ids('계란후라이')).toContain('P3')
+  })
+
+  test('딱 맞지 않으면 일반 음식(원재료·요리)이 가공식품보다 먼저, 업체 이름으로만 걸린 것은 맨 뒤', () => {
+    expect(ids('바나나')).toEqual(['R1', 'P5', 'P4'])
+  })
+
+  test('소고기로 찾아도 쇠고기가 나온다', () => {
+    expect(ids('소고기 등심')).toEqual(['R2'])
+  })
+})
+
+test('가공식품 괄호 안의 맛 이름은 딱 맞는 이름으로 치지 않고, 닭가슴살로 닭고기 가슴살을 찾는다', () => {
+  const list = decodeFoods({ version: 'v', source: 's', foods: [
+    ['P6', '39치킨(닭가슴살)', '마', 250, 10, 20, 14, 1, 500, 0, null, null],
+    ['R3', '닭고기_가슴살_생것', '', 106, 0, 23, 1.2, null, 50, 0, null, null],
+  ] as never })
+  expect(searchFoods(list, [], '닭가슴살').map(f => f.id)).toEqual(['R3', 'P6'])
+})
