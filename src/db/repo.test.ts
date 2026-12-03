@@ -403,20 +403,41 @@ describe('백업과 복원', () => {
 })
 
 describe('메인 종목', () => {
-  test('그날 처음 고른 종목이 메인이 되고 기본 운동법은 탑세트 + 백오프다', async () => {
+  async function finishedWithMain(at: number, exerciseId: string, main: boolean) {
+    const s = await startSession(at)
+    await addItem(s.id, exerciseId)
+    await saveSession({ ...(await getActiveSession())!, items: [{ exerciseId, sets: [{ weight: 60, reps: 8, sec: null, km: null, done: true }], memo: '', ...(main ? { main: true, method: 'top_backoff' as const } : {}) }] })
+    await finishSession(s.id, at + 1000)
+  }
+
+  test('처음 고른 종목이라도 메인이었던 적이 없으면 메인이 아니다 (웜업 종목이 메인으로 잡히지 않게)', async () => {
     const s = await startSession(T0)
     const one = await addItem(s.id, BENCH)
-    const two = await addItem(s.id, SQUAT)
-    expect(one.items[0]).toMatchObject({ main: true, method: 'top_backoff' })
-    expect(two.items[1].main).toBeFalsy()
+    expect(one.items[0].main).toBeFalsy()
   })
 
-  test('유산소가 처음이면 메인으로 삼지 않고, 그다음 근력 종목이 메인이 된다', async () => {
+  test('지난 운동에서 메인이었던 종목을 고르면 메인이 되고 기본 운동법은 탑세트 + 백오프다', async () => {
+    await finishedWithMain(T0 - 86_400_000 * 2, BENCH, true)
     const s = await startSession(T0)
-    await addItem(s.id, 'cardio-treadmill')
+    await addItem(s.id, SQUAT)
     const next = await addItem(s.id, BENCH)
-    expect(next.items[0].main).toBeFalsy()
-    expect(next.items[1].main).toBe(true)
+    expect(next.items.map(i => Boolean(i.main))).toEqual([false, true])
+    expect(next.items[1].method).toBe('top_backoff')
+  })
+
+  test('가장 최근에 메인을 해제했던 종목은 다시 메인이 되지 않는다', async () => {
+    await finishedWithMain(T0 - 86_400_000 * 3, BENCH, true)
+    await finishedWithMain(T0 - 86_400_000 * 2, BENCH, false)
+    const s = await startSession(T0)
+    expect((await addItem(s.id, BENCH)).items[0].main).toBeFalsy()
+  })
+
+  test('메인 해제는 메인 표시만 지운다', async () => {
+    await finishedWithMain(T0 - 86_400_000 * 2, BENCH, true)
+    const s = await startSession(T0)
+    await addItem(s.id, BENCH)
+    await setMainItem(s.id, null)
+    expect((await getActiveSession())!.items.map(i => Boolean(i.main))).toEqual([false])
   })
 
   test('다른 종목을 메인으로 바꾸면 하나만 메인이다', async () => {
@@ -430,6 +451,7 @@ describe('메인 종목', () => {
   })
 
   test('지난번에 그 종목에서 쓴 운동법이 다음에도 기본이 된다', async () => {
+    await finishedWithMain(T0 - 86_400_000 * 2, BENCH, true)
     await updateExercise(BENCH, { method: 'five_by_five' })
     const s = await addItem((await startSession(T0)).id, BENCH)
     expect(s.items[0].method).toBe('five_by_five')

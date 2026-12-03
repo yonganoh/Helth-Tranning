@@ -14,6 +14,8 @@ beforeEach(async () => {
 async function finishedBench() {
   const s = await startSession(T0)
   const withItem = await addItem(s.id, BENCH)
+  // 사용자가 메인으로 지정한 지난 운동
+  Object.assign(withItem.items[0], { main: true, method: 'top_backoff' })
   withItem.items[0].sets = [
     { weight: 40, reps: 10, sec: null, km: null, done: true, kind: 'warmup' },
     { weight: 80, reps: 6, sec: null, km: null, done: true, kind: 'top' },
@@ -25,7 +27,7 @@ async function finishedBench() {
   return s.id
 }
 
-test('계획에 종목을 더하면 지난번 값이 깔리고 첫 근력 종목이 메인이 된다', async () => {
+test('계획에 종목을 더하면 지난번 값이 깔리고 지난번 메인이던 종목이 메인이 된다', async () => {
   await finishedBench()
   const plan = await addPlanItem('2026-11-30', BENCH)
   expect(plan.items[0]).toMatchObject({ exerciseId: BENCH, main: true, method: 'top_backoff' })

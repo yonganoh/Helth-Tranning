@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { db } from '@/db/db'
-import { addItem, getActiveSession, startSession } from '@/db/repo'
+import { addItem, getActiveSession, setMainItem, startSession } from '@/db/repo'
 import type { SetEntry } from '@/domain/types'
 import { BENCH, resetDb, SQUAT } from '@/test/fixtures'
 import { WorkoutHarness } from './testHarness'
@@ -21,9 +21,11 @@ async function past(date: string, exerciseId: string, sets: SetEntry[]) {
   await db.sessions.add({ id: crypto.randomUUID(), date, startedAt: at, endedAt: at + 1000, memo: '', stretchPre: [], stretchPost: [], items: [{ exerciseId, sets, memo: '', ...(sets.some(x => x.kind === 'top') ? { main: true, method: 'top_backoff' as const } : {}) }] })
 }
 
+/** 오늘 운동을 열고 종목을 넣는다. 첫 종목을 메인으로 지정해 둔다 (사용자가 ⋮에서 지정한 것과 같다) */
 async function open(...exerciseIds: string[]) {
   const session = await startSession(START)
   for (const id of exerciseIds) await addItem(session.id, id)
+  if (!(await getActiveSession())!.items.some(it => it.main)) await setMainItem(session.id, 0)
 }
 
 const sets = async (index = 0) => (await getActiveSession())!.items[index].sets
@@ -128,6 +130,8 @@ test('처음 하는 메인 종목은 추천 대신 안내가 나오고, 넣은 �
 test('메인이 아닌 종목에는 추천이 없고, 메인으로 지정할 수 있다', async () => {
   await past('2026-11-21', SQUAT, [s(100, 8, 'top')])
   await open(BENCH, SQUAT)
+  // 오늘은 벤치를 메인으로 해 두었다
+  await setMainItem((await getActiveSession())!.id, 0)
   render(<Harness />)
   await userEvent.click(await screen.findByRole('button', { name: '스쿼트 펼치기' }))
   expect(screen.queryByRole('region', { name: '추천' })).not.toBeInTheDocument()
@@ -216,4 +220,13 @@ test('탑세트 줄에서 세트 추가를 누르면 탑세트가 하나 더 생
   await waitFor(async () => expect((await sets()).at(-1)?.kind).toBe('top'))
   await userEvent.click(screen.getByRole('button', { name: '세트 추가' }))
   await waitFor(async () => expect((await sets()).filter(x => x.kind === 'top')).toHaveLength(1))
+})
+
+test('메인 해제를 누르면 메인 표시와 추천이 사라진다', async () => {
+  await open(BENCH)
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '벤치프레스 메뉴' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '메인 해제' }))
+  await waitFor(async () => expect((await getActiveSession())!.items[0].main).toBeFalsy())
+  expect(screen.queryByText('메인')).not.toBeInTheDocument()
 })

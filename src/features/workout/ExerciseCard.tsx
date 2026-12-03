@@ -315,9 +315,15 @@ export function ExerciseCard({
           </DialogHeader>
           <div className="flex flex-col gap-2">
             <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => setShowInfo(true))}>자세 보기</Button>
-            {canBeMain && !item.main && mode !== 'edit' && (
+            {canBeMain && !item.main && (
               <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => void store.update(items => withMain(items, itemIndex, exercises)))}>
                 메인으로 지정
+              </Button>
+            )}
+            {item.main && (
+              // 웜업처럼 메인이 아닌 종목이 메인으로 잡혔을 때 푼다. 다음에 이 종목을 골라도 메인이 되지 않는다
+              <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => void store.update(items => withMain(items, null, exercises)))}>
+                메인 해제
               </Button>
             )}
             {!isCardio && (

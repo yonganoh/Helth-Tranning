@@ -182,9 +182,11 @@ export async function addItem(sessionId: string, exerciseId: string): Promise<Se
   const [s, ex] = await Promise.all([db.sessions.get(sessionId), db.exercises.get(exerciseId)])
   if (!s || !ex) throw new Error('운동 또는 종목을 찾을 수 없습니다')
   const item: SessionItem = { exerciseId, sets: initialSets(ex, await lastItemFor(exerciseId)), memo: '' }
-  // 그날 처음 고른 근력 종목이 메인이 된다. 운동법은 그 종목에서 지난번에 쓴 것, 없으면 기본값
-  // (지난 날짜의 끝난 운동에 더하는 종목은 메인으로 삼지 않는다)
-  if (s.endedAt === null && canBeMain(ex) && !s.items.some(it => it.main)) Object.assign(item, { main: true, method: methodFor(ex) })
+  // 지난 운동에서 메인이었던 근력 종목을 고르면 메인이 된다. 처음 하는 종목·웜업 종목은 메인이 되지 않는다
+  // 운동법은 그 종목에서 지난번에 쓴 것, 없으면 기본값. 지난 날짜의 끝난 운동에 더하는 종목은 메인으로 삼지 않는다
+  if (s.endedAt === null && canBeMain(ex) && !s.items.some(it => it.main) && (await wasMainLastTime(exerciseId))) {
+    Object.assign(item, { main: true, method: methodFor(ex) })
+  }
   s.items.push(item)
   await db.sessions.put(s)
   await db.exercises.update(exerciseId, { lastUsedAt: Date.now() })
@@ -192,10 +194,20 @@ export async function addItem(sessionId: string, exerciseId: string): Promise<Se
 }
 
 const canBeMain = (ex: Exercise) => ex.mode === 'weight_reps' || ex.mode === 'reps'
+
+/** 그 종목을 가장 최근에 한 끝난 운동에서 메인이었는가 */
+async function wasMainLastTime(exerciseId: string): Promise<boolean> {
+  const rows = (await db.sessions.orderBy('startedAt').reverse().toArray()).filter(s => s.endedAt !== null)
+  for (const s of rows) {
+    const it = s.items.find(x => x.exerciseId === exerciseId)
+    if (it) return Boolean(it.main)
+  }
+  return false
+}
 const methodFor = (ex: Exercise) => ex.method ?? (ex.mode === 'weight_reps' ? 'top_backoff' : 'straight')
 
 /** index번 종목을 메인으로 삼은 목록. 메인은 하나뿐이고 근력 종목만 메인이 될 수 있다 */
-export function withMain(items: SessionItem[], index: number, exercises: Map<string, Exercise>): SessionItem[] {
+export function withMain(items: SessionItem[], index: number | null, exercises: Map<string, Exercise>): SessionItem[] {
   return items.map((it, i) => {
     const ex = exercises.get(it.exerciseId)
     if (i !== index || !ex || !canBeMain(ex)) return { ...it, main: false }
@@ -204,7 +216,7 @@ export function withMain(items: SessionItem[], index: number, exercises: Map<str
 }
 
 /** 그 종목을 그날의 메인으로 바꾼다. 메인은 하나뿐이다 */
-export async function setMainItem(sessionId: string, index: number): Promise<void> {
+export async function setMainItem(sessionId: string, index: number | null): Promise<void> {
   const exercises = await allExercisesMap()
   await updateSession(sessionId, s => ({ ...s, items: withMain(s.items, index, exercises) }))
 }
@@ -239,9 +251,10 @@ export async function addPlanItem(date: string, exerciseId: string): Promise<Pla
   const ex = await db.exercises.get(exerciseId)
   if (!ex) throw new Error('종목을 찾을 수 없습니다')
   const item: SessionItem = { exerciseId, sets: initialSets(ex, await lastItemFor(exerciseId)), memo: '' }
+  const wasMain = canBeMain(ex) && (await wasMainLastTime(exerciseId))
   let out: Plan = { date, items: [] }
   await updatePlan(date, p => {
-    if (canBeMain(ex) && !p.items.some(it => it.main)) Object.assign(item, { main: true, method: methodFor(ex) })
+    if (wasMain && !p.items.some(it => it.main)) Object.assign(item, { main: true, method: methodFor(ex) })
     out = { ...p, items: [...p.items, item] }
     return out
   })

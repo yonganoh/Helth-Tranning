@@ -21,7 +21,7 @@ afterEach(() => vi.useRealTimers())
 async function planToday() {
   await addPlanItem(TODAY, BENCH)
   await addPlanItem(TODAY, SQUAT)
-  await updatePlan(TODAY, p => ({ ...p, items: p.items.map((it, i) => (i === 0 ? { ...it, sets: it.sets.map(s => ({ ...s, weight: 80, reps: 6 })) } : it)) }))
+  await updatePlan(TODAY, p => ({ ...p, items: p.items.map((it, i) => (i === 0 ? { ...it, main: true, method: 'top_backoff' as const, sets: it.sets.map(s => ({ ...s, weight: 80, reps: 6 })) } : it)) }))
 }
 
 async function load() {
