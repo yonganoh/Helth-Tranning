@@ -6,7 +6,7 @@ import * as alarm from '@/lib/alarm'
 import { BENCH, renderAt, resetDb, seedFinished, SQUAT } from '@/test/fixtures'
 import { WorkoutPage } from './WorkoutPage'
 
-vi.mock('@/lib/alarm', () => ({ primeAudio: vi.fn(), playBeep: vi.fn(), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
+vi.mock('@/lib/alarm', () => ({ primeAudio: vi.fn(), playBeep: vi.fn(), scheduleBeep: vi.fn(() => null), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
 
 const NOW = new Date(2026, 10, 28, 9, 0).getTime()
 

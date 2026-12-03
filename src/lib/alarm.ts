@@ -27,6 +27,55 @@ export function playBeep(): void {
   }
 }
 
+/**
+ * 정해진 시각(ms)에 울릴 소리를 오디오 시계에 미리 예약한다. 화면 타이머와 달리 앱을 내려도 소리가 난다.
+ * 기다리는 동안은 들리지 않을 만큼 작은 소리를 계속 내서 브라우저가 소리 장치를 멈추지 않게 한다.
+ * 예약을 못 하면 null. 돌려주는 함수를 부르면 예약을 지운다.
+ */
+export function scheduleBeep(atMs: number): (() => void) | null {
+  primeAudio()
+  const ctx = audio
+  if (!ctx) return null
+  try {
+    const start = ctx.currentTime + Math.max(0, (atMs - Date.now()) / 1000)
+    const nodes: OscillatorNode[] = []
+    const keep = ctx.createOscillator()
+    const keepGain = ctx.createGain()
+    keepGain.gain.value = 0.0005
+    keep.connect(keepGain)
+    keepGain.connect(ctx.destination)
+    keep.start()
+    keep.stop(start + 2)
+    nodes.push(keep)
+    for (const delay of [0, 0.25, 0.5, 1.2, 1.45, 1.7]) {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.frequency.value = 880
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      const t = start + delay
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime)
+      gain.gain.setValueAtTime(0.35, t)
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2)
+      osc.start(t)
+      osc.stop(t + 0.22)
+      nodes.push(osc)
+    }
+    return () => {
+      for (const n of nodes) {
+        try {
+          n.stop()
+          n.disconnect()
+        } catch {
+          // 이미 끝난 소리
+        }
+      }
+    }
+  } catch {
+    return null
+  }
+}
+
 export function vibrate(): void {
   try {
     navigator.vibrate?.([200, 100, 200])

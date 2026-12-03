@@ -1,3 +1,4 @@
+import { PictureInPicture2 } from 'lucide-react'
 import { formatClock } from '@/domain/rest'
 
 interface Props {
@@ -5,11 +6,13 @@ interface Props {
   done: boolean
   onAdd: (deltaSec: number) => void
   onStop: () => void
+  /** 작은 창으로 띄우기. 브라우저가 지원할 때만 */
+  onFloat?: () => void
 }
 
 const chip = 'h-11 rounded-lg border border-current px-2.5 text-sm font-semibold whitespace-nowrap'
 
-export function RestBar({ remaining, done, onAdd, onStop }: Props) {
+export function RestBar({ remaining, done, onAdd, onStop, onFloat }: Props) {
   if (done) {
     return (
       <div className="flex items-center justify-between gap-3 rounded-2xl bg-ok p-4 text-white">
@@ -23,8 +26,15 @@ export function RestBar({ remaining, done, onAdd, onStop }: Props) {
   }
   return (
     <div className="flex items-center justify-between gap-2 rounded-2xl bg-foreground p-3 text-background">
-      <div>
-        <div className="text-xs opacity-75">휴식 중</div>
+      <div className="min-w-0">
+        <div className="flex items-center gap-1 text-xs opacity-75">
+          휴식 중
+          {onFloat && (
+            <button type="button" aria-label="작게 띄우기" className="-my-2 grid size-8 place-items-center rounded-full" onClick={onFloat}>
+              <PictureInPicture2 className="size-4" aria-hidden />
+            </button>
+          )}
+        </div>
         <div role="timer" aria-live="off" className="num text-4xl font-bold leading-none">{formatClock(remaining)}</div>
       </div>
       <div className="flex gap-1">

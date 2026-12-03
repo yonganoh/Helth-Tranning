@@ -4,7 +4,7 @@ import { addItem, getActiveSession, startSession } from '@/db/repo'
 import { resetDb, seedFinished } from '@/test/fixtures'
 import { WorkoutHarness } from './testHarness'
 
-vi.mock('@/lib/alarm', () => ({ primeAudio: vi.fn(), playBeep: vi.fn(), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
+vi.mock('@/lib/alarm', () => ({ primeAudio: vi.fn(), playBeep: vi.fn(), scheduleBeep: vi.fn(() => null), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
 
 const START = new Date(2026, 10, 28, 9, 0).getTime()
 
