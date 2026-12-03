@@ -178,3 +178,9 @@ describe('운동 계획이 들어간 백업', () => {
     expect(readBackup(JSON.stringify(file({ data: { ...file().data, plans: [{ date: 'x', items: [] }] } as never }))).ok).toBe(false)
   })
 })
+
+test('루틴 id가 겹친 백업은 하나만 남긴다', () => {
+  const r = { id: 'r1', part: 'chest', name: '가슴', exerciseIds: ['e'] }
+  const out = normalizeBackup(file({ data: { ...file().data, routines: [r, { ...r, name: '둘째' }] } as never })).data.routines!
+  expect(out.map(x => x.name)).toEqual(['가슴'])
+})

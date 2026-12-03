@@ -22,7 +22,10 @@ export function useRestDock() {
     if (endAt === null || !settings.sound || endAt <= Date.now()) return
     const cancel = scheduleBeep(endAt)
     scheduled.current = Boolean(cancel)
-    return () => cancel?.()
+    return () => {
+      cancel?.()
+      scheduled.current = false
+    }
   }, [endAt, settings.sound])
 
   const pip = useRestPip(rest.endAt === null ? null : { remaining: rest.remaining, done: rest.done })

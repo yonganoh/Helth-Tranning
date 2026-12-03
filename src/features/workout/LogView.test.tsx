@@ -265,6 +265,18 @@ test('휴식이 시작되면 끝나는 시각에 소리를 미리 예약해 두�
   expect(alarm.vibrate).toHaveBeenCalledTimes(1)
 })
 
+test('휴식을 줄여 바로 끝나도 소리가 난다', async () => {
+  vi.mocked(alarm.scheduleBeep).mockReturnValue(vi.fn())
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '1세트 완료' }))
+  await screen.findByText('휴식 중')
+  await waitFor(() => expect(alarm.scheduleBeep).toHaveBeenCalled())
+  await pass(85_000)
+  await userEvent.click(screen.getByRole('button', { name: '-10초' }))
+  expect(await screen.findByText('휴식 끝')).toBeInTheDocument()
+  expect(alarm.playBeep).toHaveBeenCalledTimes(1)
+})
+
 test('소리를 끈 설정이면 소리를 예약하지 않는다', async () => {
   await updateSettings({ sound: false })
   render(<Harness />)

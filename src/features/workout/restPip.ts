@@ -79,9 +79,7 @@ export function useRestPip(view: RestView | null) {
     }
   }, [ok, active, ensure])
 
-  // 휴식이 끝나 닫히면 정리한다
-  useEffect(() => {
-    if (active) return
+  const teardown = useCallback(() => {
     const p = parts.current
     if (!p) return
     parts.current = null
@@ -95,7 +93,14 @@ export function useRestPip(view: RestView | null) {
     p.video.pause()
     p.video.srcObject = null
     p.video.remove()
-  }, [active])
+  }, [])
+
+  // 휴식이 끝나 닫히면 정리한다
+  useEffect(() => {
+    if (!active) teardown()
+  }, [active, teardown])
+  // 화면을 떠나도 정리한다
+  useEffect(() => teardown, [teardown])
 
   const open = useCallback(() => {
     const p = ensure()

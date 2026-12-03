@@ -535,11 +535,24 @@ export async function nextRoutineName(part: PartId, partName: string): Promise<s
   return `${prefix}${Math.max(0, ...used) + 1}`
 }
 
+/** 지워졌거나 숨긴 종목은 루틴에서 불러오지 않는다 */
+const usable = async (id: string) => {
+  const ex = await db.exercises.get(id)
+  return Boolean(ex && !ex.hidden)
+}
+
+/** 루틴에서 실제로 불러올 수 있는 종목 수 */
+export async function usableCount(routine: Routine): Promise<number> {
+  let n = 0
+  for (const id of routine.exerciseIds) if (await usable(id)) n++
+  return n
+}
+
 /** 루틴 종목을 순서대로 운동에 더한다. 이미 있는 종목과 지워진 종목은 건너뛴다 */
 export async function addRoutineToSession(sessionId: string, routine: Routine): Promise<Session | undefined> {
   let s = await db.sessions.get(sessionId)
   for (const id of routine.exerciseIds) {
-    if (!s || s.items.some(it => it.exerciseId === id) || !(await db.exercises.get(id))) continue
+    if (!s || s.items.some(it => it.exerciseId === id) || !(await usable(id))) continue
     s = await addItem(sessionId, id)
   }
   return s
@@ -549,7 +562,7 @@ export async function addRoutineToSession(sessionId: string, routine: Routine): 
 export async function addRoutineToPlan(date: string, routine: Routine): Promise<Plan | undefined> {
   let p = await getPlan(date)
   for (const id of routine.exerciseIds) {
-    if (p?.items.some(it => it.exerciseId === id) || !(await db.exercises.get(id))) continue
+    if (p?.items.some(it => it.exerciseId === id) || !(await usable(id))) continue
     p = await addPlanItem(date, id)
   }
   return p

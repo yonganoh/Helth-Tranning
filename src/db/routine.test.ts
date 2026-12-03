@@ -1,6 +1,6 @@
 import { db } from './db'
 import { exportBackup, importBackup } from './backup'
-import { addRoutine, addRoutineToPlan, addRoutineToSession, deleteRoutine, ensureSeeded, getPlan, getSession, nextRoutineName, renameRoutine, routinesFor, startSession } from './repo'
+import { addRoutine, updateExercise, addRoutineToPlan, addRoutineToSession, deleteRoutine, ensureSeeded, getPlan, getSession, nextRoutineName, renameRoutine, routinesFor, startSession } from './repo'
 
 const BENCH = 'Barbell_Bench_Press_-_Medium_Grip'
 const FLY = 'Dumbbell_Flyes'
@@ -65,4 +65,12 @@ test('루틴은 백업에 들어가고 복원된다', async () => {
   await db.routines.clear()
   await importBackup(file)
   expect((await routinesFor('chest')).map(r => r.name)).toEqual(['가슴'])
+})
+
+test('숨긴 종목은 루틴에서 불러오지 않는다', async () => {
+  await updateExercise(FLY, { hidden: true })
+  const r = await addRoutine({ part: 'chest', name: '가슴', exerciseIds: [FLY, BENCH] })
+  const s = await startSession(Date.now())
+  await addRoutineToSession(s.id, r)
+  expect((await getSession(s.id))?.items.map(it => it.exerciseId)).toEqual([BENCH])
 })

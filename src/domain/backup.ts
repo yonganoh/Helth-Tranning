@@ -155,7 +155,7 @@ export function normalizeBackup(file: BackupFile): BackupFile {
         date: p.date,
         items: cleanItems(p.items).map(it => ({ ...it, sets: it.sets.map(({ auto: _a, ...x }) => ({ ...x, done: false })) })),
       })),
-      routines: (d.routines ?? []).map(r => ({ id: r.id, part: r.part, name: r.name, exerciseIds: [...new Set(r.exerciseIds)] })),
+      routines: (d.routines ?? []).filter((r, i, all) => all.findIndex(x => x.id === r.id) === i).map(r => ({ id: r.id, part: r.part, name: r.name, exerciseIds: [...new Set(r.exerciseIds)] })),
       meals: (d.meals ?? []).map(m => ({
         ...m, name: m.name ?? '',
         items: m.items.map(it => ({ ...it, unit: it.unit === 'ml' ? 'ml' : 'g', per100: { ...it.per100, sugar: numOrNull(it.per100.sugar), sodium: numOrNull(it.per100.sodium) } })),

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { requestDriveBackup } from '@/db/driveSync'
 import { useActiveSession, useExercisesMap, useSettings, useStretches } from '@/db/hooks'
-import { addItem, addRoutineToSession, createSessionOn, deleteSession, finishSession, getSession, loadPlanItems, moveItem, planItemsLeft, removeItem, startSession, updateSession } from '@/db/repo'
+import { addItem, addRoutineToSession, usableCount, createSessionOn, deleteSession, finishSession, getSession, loadPlanItems, moveItem, planItemsLeft, removeItem, startSession, updateSession } from '@/db/repo'
 import { addDays, dateKey, daysBetween, parseDateKey } from '@/domain/date'
 import { completedItems, formatVolume, isStaleSession, sessionTotals, workingItems } from '@/domain/session'
 import { pickStretches } from '@/domain/stretch'
@@ -229,6 +229,10 @@ function WorkoutSession() {
   }
 
   const pickRoutine = async (routine: Routine) => {
+    if ((await usableCount(routine)) === 0) {
+      setPart(null)
+      return
+    }
     const base = session ?? (dateParam ? await createSessionOn(dateParam) : await startSession(Date.now()))
     const before = base.items.length
     const next = await addRoutineToSession(base.id, routine)
@@ -271,7 +275,7 @@ function WorkoutSession() {
     await moveItem(session.id, i, dir)
     const swap = (k: number) => (k === i ? j : k === j ? i : k)
     stopwatch.remap(swap)
-    dock.remapSource(swap)
+    if (live) dock.remapSource(swap)
     // 펼친 카드는 옮긴 뒤에도 같은 종목을 펼친다
     const opened = expanded === undefined ? firstOpen(session) : expanded
     setExpanded(opened === null ? null : swap(opened))
@@ -288,7 +292,7 @@ function WorkoutSession() {
     await removeItem(session.id, i)
     const shift = (k: number) => (k === i ? null : k > i ? k - 1 : k)
     stopwatch.remap(shift)
-    dock.remapSource(shift)
+    if (live) dock.remapSource(shift)
     const opened = expanded === undefined ? firstOpen(session) : expanded
     // 펼친 종목을 지웠으면 남은 것 중 처음 펼칠 종목으로 돌아간다
     setExpanded(opened === null ? null : (shift(opened) ?? undefined))
@@ -519,7 +523,7 @@ function WorkoutSession() {
             commitStopwatch={commitStopwatch}
             onRestStart={dock.start}
             onRestStop={dock.stop}
-            restSource={dock.source?.item === i ? dock.source : null}
+            restSource={live && dock.source?.item === i ? dock.source : null}
             onRestRetarget={dock.retarget}
             onAllDone={() => {
               // 다 한 종목은 접고 아직 남은 다음 종목을 펼친다. 남은 종목이 없으면 그대로 둔다

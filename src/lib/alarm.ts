@@ -35,7 +35,8 @@ export function playBeep(): void {
 export function scheduleBeep(atMs: number): (() => void) | null {
   primeAudio()
   const ctx = audio
-  if (!ctx) return null
+  // 소리 장치가 멈춰 있으면(새로 고친 직후 등) 예약해도 울리지 않으므로, 끝날 때 바로 울리게 맡긴다
+  if (!ctx || ctx.state !== 'running') return null
   try {
     const start = ctx.currentTime + Math.max(0, (atMs - Date.now()) / 1000)
     const nodes: OscillatorNode[] = []
