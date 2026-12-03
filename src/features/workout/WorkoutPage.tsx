@@ -6,11 +6,11 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { requestDriveBackup } from '@/db/driveSync'
 import { useActiveSession, useExercisesMap, useSettings, useStretches } from '@/db/hooks'
-import { addItem, createSessionOn, deleteSession, finishSession, getSession, loadPlanItems, moveItem, planItemsLeft, removeItem, startSession, updateSession } from '@/db/repo'
+import { addItem, addRoutineToSession, createSessionOn, deleteSession, finishSession, getSession, loadPlanItems, moveItem, planItemsLeft, removeItem, startSession, updateSession } from '@/db/repo'
 import { addDays, dateKey, daysBetween, parseDateKey } from '@/domain/date'
 import { completedItems, formatVolume, isStaleSession, sessionTotals, workingItems } from '@/domain/session'
 import { pickStretches } from '@/domain/stretch'
-import type { PartId, Session, SessionItem } from '@/domain/types'
+import type { PartId, Routine, Session, SessionItem } from '@/domain/types'
 import { keepAwake } from '@/lib/alarm'
 import { ExerciseCard } from './ExerciseCard'
 import { sessionStore } from './itemsStore'
@@ -18,6 +18,7 @@ import { ExerciseSheet } from './ExerciseSheet'
 import { PartPicker } from './PartPicker'
 import { PlanPage } from './PlanPage'
 import { useRestDock } from './RestDock'
+import { SaveRoutineDialog } from './SaveRoutineDialog'
 import { StretchList } from './StretchList'
 import { useStopwatch } from './useStopwatch'
 
@@ -110,6 +111,7 @@ function WorkoutSession() {
   const [afterLoad, setAfterLoad] = useState(false)
   const [addFromPlan, setAddFromPlan] = useState<string[] | null>(null)
   const [durationText, setDurationText] = useState<string | null>(null)
+  const [savingRoutine, setSavingRoutine] = useState(false)
 
   const todayKey = dateKey(Date.now())
   const stale = live && !!session && isStaleSession(session, Date.now())
@@ -222,6 +224,16 @@ function WorkoutSession() {
     const next = await addItem(base.id, exerciseId)
     setPart(null)
     setExpanded(next.items.length - 1)
+    setView('list')
+    if (dateParam) navigate(`/workout?edit=${base.id}`, { replace: true })
+  }
+
+  const pickRoutine = async (routine: Routine) => {
+    const base = session ?? (dateParam ? await createSessionOn(dateParam) : await startSession(Date.now()))
+    const before = base.items.length
+    const next = await addRoutineToSession(base.id, routine)
+    setPart(null)
+    setExpanded(next && next.items.length > before ? before : null)
     setView('list')
     if (dateParam) navigate(`/workout?edit=${base.id}`, { replace: true })
   }
@@ -520,6 +532,8 @@ function WorkoutSession() {
             isLast={i === session.items.length - 1}
           />
         ))}
+        <Button variant="outline" className="h-11" onClick={() => setSavingRoutine(true)}>루틴으로 저장</Button>
+        <SaveRoutineDialog exerciseIds={session.items.map(it => it.exerciseId)} open={savingRoutine} onOpenChange={setSavingRoutine} />
         <Button
           variant="outline"
           className="h-12 font-semibold"
@@ -556,7 +570,7 @@ function WorkoutSession() {
       {hasItems && (
         <Button variant="outline" className="h-12 font-semibold" onClick={() => setView('list')}>돌아가기</Button>
       )}
-      {part && <ExerciseSheet part={part} open onOpenChange={open => !open && setPart(null)} onPick={id => void pickExercise(id)} />}
+      {part && <ExerciseSheet part={part} open onOpenChange={open => !open && setPart(null)} onPick={id => void pickExercise(id)} onPickRoutine={r => void pickRoutine(r)} />}
     </div>
   )
 }

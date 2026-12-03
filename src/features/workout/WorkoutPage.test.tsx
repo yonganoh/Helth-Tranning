@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { db } from '@/db/db'
-import { addItem, getActiveSession, getSession, saveSession, sessionsOn, startSession } from '@/db/repo'
+import { addItem, addRoutine, getActiveSession, getSession, routinesFor, saveSession, sessionsOn, startSession } from '@/db/repo'
 import * as alarm from '@/lib/alarm'
 import { BENCH, renderAt, resetDb, seedFinished, SQUAT } from '@/test/fixtures'
 import { WorkoutPage } from './WorkoutPage'
@@ -271,4 +271,31 @@ test('끝난 운동을 고치다 마지막 종목을 지우면 그 날 기록이
   await userEvent.click(within(await screen.findByRole('dialog', { name: /지울까요/ })).getByRole('button', { name: '지우기' }))
   await waitFor(() => expect(where()).toBe('/'))
   expect(await getSession(s.id)).toBeUndefined()
+})
+
+test('오늘 운동을 루틴으로 저장하고, 다음에 부위를 고르면 루틴으로 한 번에 불러온다', async () => {
+  const s = await startSession(NOW)
+  await addItem(s.id, BENCH)
+  await addItem(s.id, 'Dumbbell_Flyes')
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('button', { name: '루틴으로 저장' }))
+  const name = await screen.findByLabelText('루틴 이름')
+  await waitFor(() => expect(name).toHaveValue('가슴 루틴 1'))
+  expect(screen.getByLabelText('루틴 부위')).toHaveValue('chest')
+  await userEvent.click(screen.getByRole('button', { name: '저장' }))
+  await waitFor(async () => expect((await routinesFor('chest')).map(r => r.exerciseIds)).toEqual([[BENCH, 'Dumbbell_Flyes']]))
+})
+
+test('부위를 고르면 그 부위 루틴이 맨 위에 나오고, 누르면 종목이 다 들어간다', async () => {
+  await addRoutine({ part: 'chest', name: '가슴 A', exerciseIds: [BENCH, 'Dumbbell_Flyes'] })
+  await addRoutine({ part: 'leg', name: '하체 A', exerciseIds: [SQUAT] })
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('button', { name: /^가슴/ }))
+  await userEvent.click(await screen.findByRole('button', { name: '건너뛰기' }))
+  const routines = await screen.findByRole('region', { name: '루틴' })
+  expect(within(routines).queryByText('하체 A')).not.toBeInTheDocument()
+  await userEvent.click(within(routines).getByRole('button', { name: /가슴 A/ }))
+  await screen.findByRole('heading', { name: '벤치프레스' })
+  expect(await screen.findByRole('heading', { name: '덤벨 플라이' })).toBeInTheDocument()
+  expect((await getActiveSession())?.items.map(it => it.exerciseId)).toEqual([BENCH, 'Dumbbell_Flyes'])
 })

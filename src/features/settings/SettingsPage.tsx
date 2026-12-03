@@ -15,6 +15,7 @@ import { DietTargetManager } from './DietTargetManager'
 import { DriveManager } from './DriveManager'
 import { ExerciseManager } from './ExerciseManager'
 import { MyFoodManager } from './MyFoodManager'
+import { RoutineManager } from './RoutineManager'
 import { Segmented } from './Segmented'
 import { StretchManager } from './StretchManager'
 
@@ -135,6 +136,10 @@ export function SettingsPage() {
 
       <Group title="운동 종목">
         <ExerciseManager settings={settings} />
+      </Group>
+
+      <Group title="루틴 관리">
+        <RoutineManager settings={settings} />
       </Group>
 
       <Group title="스트레칭">

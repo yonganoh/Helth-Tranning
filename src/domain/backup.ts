@@ -1,4 +1,4 @@
-import type { BodyEntry, BodyMetric, Exercise, Meal, MyFood, Plan, Session, SessionItem, Settings, Stretch } from './types'
+import type { BodyEntry, BodyMetric, Exercise, Meal, MyFood, Plan, Routine, Session, SessionItem, Settings, Stretch } from './types'
 
 export const BACKUP_APP = 'workout-log'
 export const BACKUP_VERSION = 1
@@ -20,6 +20,8 @@ export interface BackupFile {
     myFoods?: MyFood[]
     /** 운동 계획. 예전 백업에는 없다 */
     plans?: Plan[]
+    /** 부위별 루틴. 예전 백업에는 없다 */
+    routines?: Routine[]
     /** 식단 목표와 즐겨찾기·지난번 양 */
     diet?: { target: unknown; prefs: unknown } | null
   }
@@ -94,6 +96,8 @@ export function readBackup(text: string): ReadResult {
     (data.meals === undefined || rows(data.meals, mealOk)) &&
     // 계획은 id 대신 날짜가 열쇠다
     (data.plans === undefined || (Array.isArray(data.plans) && data.plans.every(p => isRecord(p) && planOk(p)))) &&
+    (data.routines === undefined ||
+      rows(data.routines, r => isText(r.name) && PARTS.includes(r.part as string) && Array.isArray(r.exerciseIds) && r.exerciseIds.every(isText))) &&
     (data.myFoods === undefined ||
       rows(data.myFoods, f => isText(f.name) && nutrientsOk(f) && (f.ingredients == null || (Array.isArray(f.ingredients) && f.ingredients.every(itemOk))))) &&
     (data.diet === undefined || data.diet === null || isRecord(data.diet))
@@ -151,6 +155,7 @@ export function normalizeBackup(file: BackupFile): BackupFile {
         date: p.date,
         items: cleanItems(p.items).map(it => ({ ...it, sets: it.sets.map(({ auto: _a, ...x }) => ({ ...x, done: false })) })),
       })),
+      routines: (d.routines ?? []).map(r => ({ id: r.id, part: r.part, name: r.name, exerciseIds: [...new Set(r.exerciseIds)] })),
       meals: (d.meals ?? []).map(m => ({
         ...m, name: m.name ?? '',
         items: m.items.map(it => ({ ...it, unit: it.unit === 'ml' ? 'ml' : 'g', per100: { ...it.per100, sugar: numOrNull(it.per100.sugar), sodium: numOrNull(it.per100.sodium) } })),

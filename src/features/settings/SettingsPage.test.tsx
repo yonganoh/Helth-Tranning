@@ -5,7 +5,7 @@ import { db } from '@/db/db'
 import { saveMyFood } from '@/db/diet'
 import { getDietTarget } from '@/db/dietTarget'
 import { setBodyEntry } from '@/db/repo'
-import { addItem, getSettings, listBodyMetrics, listExercises, sessionsOn, startSession, updateSettings } from '@/db/repo'
+import { addItem, addRoutine, allRoutines, getSettings, listBodyMetrics, listExercises, sessionsOn, startSession, updateSettings } from '@/db/repo'
 import { CalendarPage } from '@/features/calendar/CalendarPage'
 import { BENCH, renderAt, resetDb, seedFinished } from '@/test/fixtures'
 import { SettingsPage } from './SettingsPage'
@@ -371,4 +371,16 @@ test('내 음식을 지울 수 있다', async () => {
   renderAt(<SettingsPage />)
   await userEvent.click(await screen.findByRole('button', { name: '내 도시락 지우기' }))
   await waitFor(async () => expect(await db.myFoods.count()).toBe(0))
+})
+
+test('루틴 이름을 바꾸고 지운다', async () => {
+  await addRoutine({ part: 'chest', name: '가슴 루틴 1', exerciseIds: [BENCH] })
+  renderAt(<SettingsPage />)
+  const box = await screen.findByLabelText('가슴 루틴 1 이름')
+  await userEvent.clear(box)
+  await userEvent.type(box, '가슴 강하게')
+  await userEvent.tab()
+  await waitFor(async () => expect((await allRoutines()).map(r => r.name)).toEqual(['가슴 강하게']))
+  await userEvent.click(await screen.findByRole('button', { name: '가슴 강하게 지우기' }))
+  await waitFor(async () => expect(await allRoutines()).toEqual([]))
 })

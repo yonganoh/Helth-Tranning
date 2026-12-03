@@ -1,0 +1,64 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { useExercisesMap, useSettings } from '@/db/hooks'
+import { addRoutine, nextRoutineName } from '@/db/repo'
+import { PART_IDS } from '@/domain/parts'
+import type { PartId } from '@/domain/types'
+
+/** 지금 목록의 종목을 루틴으로 저장한다. 부위는 가장 많은 종목의 부위, 이름은 "가슴 루틴 n"이 기본 */
+export function SaveRoutineDialog({ exerciseIds, open, onOpenChange }: { exerciseIds: string[]; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const settings = useSettings()
+  const exercises = useExercisesMap()
+  const counts = new Map<PartId, number>()
+  for (const id of exerciseIds) {
+    const p = exercises.get(id)?.part
+    if (p) counts.set(p, (counts.get(p) ?? 0) + 1)
+  }
+  const common = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'chest'
+  const [chosen, setChosen] = useState<PartId | null>(null)
+  const [typed, setTyped] = useState<string | null>(null)
+  const part = chosen ?? common
+  const suggested = useLiveQuery(() => nextRoutineName(part, settings.partNames[part]), [part, settings.partNames[part]])
+  const name = typed ?? suggested ?? ''
+
+  const close = () => {
+    setChosen(null)
+    setTyped(null)
+    onOpenChange(false)
+  }
+  const save = async () => {
+    await addRoutine({ part, name, exerciseIds })
+    close()
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={o => (o ? onOpenChange(true) : close())}>
+      <DialogContent>
+        <DialogHeader className="text-left">
+          <DialogTitle>루틴으로 저장</DialogTitle>
+          <DialogDescription>
+            종목 {new Set(exerciseIds).size}개를 저장합니다. 다음에 부위를 고르면 맨 위에 나옵니다.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-2">
+          <select
+            aria-label="루틴 부위"
+            value={part}
+            onChange={e => setChosen(e.target.value as PartId)}
+            className="h-11 rounded-xl border bg-transparent px-3 text-base"
+          >
+            {PART_IDS.map(p => <option key={p} value={p}>{settings.partNames[p]}</option>)}
+          </select>
+          <Input aria-label="루틴 이름" value={name} onChange={e => setTyped(e.target.value)} className="h-11 text-base" />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" className="h-11" onClick={close}>취소</Button>
+          <Button className="h-11" disabled={!name.trim() || exerciseIds.length === 0} onClick={() => void save()}>저장</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

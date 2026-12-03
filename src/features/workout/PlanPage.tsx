@@ -4,11 +4,12 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { addPlanItem, deletePlan, exercisesInSessionsOn, getPlan, moveItemIn } from '@/db/repo'
+import { addPlanItem, addRoutineToPlan, deletePlan, exercisesInSessionsOn, getPlan, moveItemIn } from '@/db/repo'
 import { parseDateKey } from '@/domain/date'
-import type { PartId } from '@/domain/types'
+import type { PartId, Routine } from '@/domain/types'
 import { ExerciseCard } from './ExerciseCard'
 import { ExerciseSheet } from './ExerciseSheet'
+import { SaveRoutineDialog } from './SaveRoutineDialog'
 import { planStore } from './itemsStore'
 import { PartPicker } from './PartPicker'
 
@@ -28,6 +29,7 @@ export function PlanPage({ date, extra }: { date: string; extra?: (items: number
   const [part, setPart] = useState<PartId | null>(null)
   const [expanded, setExpanded] = useState<number | null>(0)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [savingRoutine, setSavingRoutine] = useState(false)
 
   if (plan === undefined) return null
   const items = plan?.items ?? []
@@ -41,6 +43,14 @@ export function PlanPage({ date, extra }: { date: string; extra?: (items: number
     setPicking(false)
   }
 
+  const pickRoutine = async (routine: Routine) => {
+    const before = items.length
+    const next = await addRoutineToPlan(date, routine)
+    setPart(null)
+    setExpanded(next && next.items.length > before ? before : null)
+    setPicking(false)
+  }
+
   if (showPicker) {
     return (
       <div className="flex flex-col gap-4 p-4">
@@ -48,7 +58,7 @@ export function PlanPage({ date, extra }: { date: string; extra?: (items: number
         <p className="text-sm text-muted-foreground">계획에 넣을 부위를 고르세요.</p>
         <PartPicker onPick={setPart} />
         {items.length > 0 && <Button variant="outline" className="h-12" onClick={() => setPicking(false)}>돌아가기</Button>}
-        {part && <ExerciseSheet part={part} open onOpenChange={open => !open && setPart(null)} onPick={id => void pick(id)} />}
+        {part && <ExerciseSheet part={part} open onOpenChange={open => !open && setPart(null)} onPick={id => void pick(id)} onPickRoutine={r => void pickRoutine(r)} />}
       </div>
     )
   }
@@ -85,6 +95,8 @@ export function PlanPage({ date, extra }: { date: string; extra?: (items: number
           badge={loaded?.has(it.exerciseId) ? '불러옴' : undefined}
         />
       ))}
+      <Button variant="outline" className="h-11" onClick={() => setSavingRoutine(true)}>루틴으로 저장</Button>
+      <SaveRoutineDialog exerciseIds={items.map(it => it.exerciseId)} open={savingRoutine} onOpenChange={setSavingRoutine} />
       <Button variant="outline" className="h-12 text-destructive" onClick={() => setConfirmDelete(true)}>계획 지우기</Button>
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent>

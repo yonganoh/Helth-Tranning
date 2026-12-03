@@ -1,0 +1,68 @@
+import { db } from './db'
+import { exportBackup, importBackup } from './backup'
+import { addRoutine, addRoutineToPlan, addRoutineToSession, deleteRoutine, ensureSeeded, getPlan, getSession, nextRoutineName, renameRoutine, routinesFor, startSession } from './repo'
+
+const BENCH = 'Barbell_Bench_Press_-_Medium_Grip'
+const FLY = 'Dumbbell_Flyes'
+const SQUAT = 'Barbell_Squat'
+
+beforeEach(async () => {
+  await db.delete()
+  await db.open()
+  await ensureSeeded()
+})
+
+test('부위마다 루틴을 여러 개 만들고, 이름 순으로 그 부위 것만 보인다', async () => {
+  await addRoutine({ part: 'chest', name: '가슴 B', exerciseIds: [BENCH] })
+  await addRoutine({ part: 'chest', name: '가슴 A', exerciseIds: [FLY, BENCH] })
+  await addRoutine({ part: 'leg', name: '하체', exerciseIds: [SQUAT] })
+  const chest = await routinesFor('chest')
+  expect(chest.map(r => r.name)).toEqual(['가슴 A', '가슴 B'])
+  expect(chest[0].exerciseIds).toEqual([FLY, BENCH])
+})
+
+test('같은 종목이 두 번 들어가면 한 번만 남기고, 빈 루틴이나 빈 이름은 만들지 않는다', async () => {
+  const r = await addRoutine({ part: 'chest', name: '  가슴  ', exerciseIds: [BENCH, BENCH, FLY] })
+  expect(r.name).toBe('가슴')
+  expect(r.exerciseIds).toEqual([BENCH, FLY])
+  await expect(addRoutine({ part: 'chest', name: '가슴', exerciseIds: [] })).rejects.toThrow()
+  await expect(addRoutine({ part: 'chest', name: ' ', exerciseIds: [BENCH] })).rejects.toThrow()
+})
+
+test('기본 이름은 "가슴 루틴 n"으로, 이미 있는 번호 다음이다', async () => {
+  expect(await nextRoutineName('chest', '가슴')).toBe('가슴 루틴 1')
+  await addRoutine({ part: 'chest', name: '가슴 루틴 1', exerciseIds: [BENCH] })
+  await addRoutine({ part: 'chest', name: '가슴 루틴 3', exerciseIds: [BENCH] })
+  expect(await nextRoutineName('chest', '가슴')).toBe('가슴 루틴 4')
+})
+
+test('이름을 바꾸고 지울 수 있다', async () => {
+  const r = await addRoutine({ part: 'chest', name: '가슴', exerciseIds: [BENCH] })
+  await renameRoutine(r.id, '가슴 강하게')
+  expect((await routinesFor('chest'))[0].name).toBe('가슴 강하게')
+  await deleteRoutine(r.id)
+  expect(await routinesFor('chest')).toEqual([])
+})
+
+test('루틴을 오늘 운동에 불러오면 순서대로 들어가고, 이미 있는 종목과 지워진 종목은 건너뛴다', async () => {
+  const r = await addRoutine({ part: 'chest', name: '가슴', exerciseIds: [BENCH, 'gone', FLY] })
+  const s = await startSession(Date.now())
+  await addRoutineToSession(s.id, { ...r, exerciseIds: [BENCH, 'gone', FLY] })
+  await addRoutineToSession(s.id, r)
+  expect((await getSession(s.id))?.items.map(it => it.exerciseId)).toEqual([BENCH, FLY])
+})
+
+test('루틴을 계획에 불러온다', async () => {
+  const r = await addRoutine({ part: 'chest', name: '가슴', exerciseIds: [FLY, BENCH] })
+  await addRoutineToPlan('2026-12-05', r)
+  expect((await getPlan('2026-12-05'))?.items.map(it => it.exerciseId)).toEqual([FLY, BENCH])
+})
+
+test('루틴은 백업에 들어가고 복원된다', async () => {
+  await addRoutine({ part: 'chest', name: '가슴', exerciseIds: [BENCH] })
+  const file = await exportBackup(1)
+  expect(file.data.routines).toHaveLength(1)
+  await db.routines.clear()
+  await importBackup(file)
+  expect((await routinesFor('chest')).map(r => r.name)).toEqual(['가슴'])
+})

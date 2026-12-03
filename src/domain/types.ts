@@ -72,6 +72,14 @@ export interface SetEntry {
 }
 
 /** 그 날 할 운동 계획. 날짜마다 하나. 세트는 늘 미완료다. 실제 기록이 아니므로 통계·추천에 쓰지 않는다 */
+/** 부위별로 저장해 두고 한 번에 불러오는 종목 묶음 */
+export interface Routine {
+  id: string
+  part: PartId
+  name: string
+  exerciseIds: string[]
+}
+
 export interface Plan {
   date: string
   items: SessionItem[]

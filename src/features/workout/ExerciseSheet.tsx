@@ -1,12 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Info, Plus, Search } from 'lucide-react'
+import { Info, ListChecks, Plus, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
 import { Input } from '@/components/ui/input'
-import { useSettings } from '@/db/hooks'
-import { addExercise, lastItemsMap, matchExercises, visibleExercises } from '@/db/repo'
+import { useExercisesMap, useSettings } from '@/db/hooks'
+import { addExercise, lastItemsMap, matchExercises, routinesFor, visibleExercises } from '@/db/repo'
 import { formatDuration, formatWeight } from '@/domain/session'
-import type { Exercise, PartId, RecordMode, SessionItem } from '@/domain/types'
+import type { Exercise, PartId, RecordMode, Routine, SessionItem } from '@/domain/types'
 import { ExerciseInfo } from './ExerciseInfo'
 
 function lastText(ex: Exercise, last: SessionItem | undefined): string {
@@ -25,6 +25,8 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   onPick: (exerciseId: string) => void
+  /** 있으면 그 부위 루틴을 맨 위에 보여 준다 */
+  onPickRoutine?: (routine: Routine) => void
 }
 
 const STRENGTH_MODES: { mode: RecordMode; label: string }[] = [
@@ -34,7 +36,7 @@ const STRENGTH_MODES: { mode: RecordMode; label: string }[] = [
 ]
 const CARDIO_MODES: { mode: RecordMode; label: string }[] = [{ mode: 'time_distance', label: '시간·거리' }]
 
-export function ExerciseSheet({ part, open, onOpenChange, onPick }: Props) {
+export function ExerciseSheet({ part, open, onOpenChange, onPick, onPickRoutine }: Props) {
   const settings = useSettings()
   const [q, setQ] = useState('')
   const [infoId, setInfoId] = useState<string | null>(null)
@@ -46,6 +48,9 @@ export function ExerciseSheet({ part, open, onOpenChange, onPick }: Props) {
   const partCount = inPart?.length
   const last = useLiveQuery(lastItemsMap, [])
   const exists = rows?.some(e => e.name === query)
+  const routines = useLiveQuery(() => routinesFor(part), [part])
+  const names = useExercisesMap()
+  const showRoutines = onPickRoutine && !query && routines && routines.length > 0
 
   const addNew = async (mode: RecordMode) => {
     const ex = await addExercise({ name: query, part, mode })
@@ -73,6 +78,28 @@ export function ExerciseSheet({ part, open, onOpenChange, onPick }: Props) {
           />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-1">
+          {showRoutines && (
+            <section aria-label="루틴" className="mb-2 flex flex-col gap-2 border-b pb-3 pt-2">
+              <h3 className="text-xs font-semibold text-muted-foreground">루틴 · 누르면 종목이 한 번에 들어갑니다</h3>
+              {routines.map(r => {
+                const list = r.exerciseIds.map(id => names.get(id)?.name).filter(Boolean)
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => onPickRoutine(r)}
+                    className="flex min-h-14 items-center gap-3 rounded-xl bg-surface-2 px-3 py-2 text-left shadow-btn"
+                  >
+                    <ListChecks className="size-5 shrink-0 text-primary" aria-hidden />
+                    <span className="min-w-0">
+                      <span className="block font-semibold">{r.name}</span>{' '}
+                      <span className="block truncate text-xs text-muted-foreground">{list.length}종목 · {list.join(' · ')}</span>
+                    </span>
+                  </button>
+                )
+              })}
+            </section>
+          )}
           {rows?.map(ex => (
             <div key={ex.id} className="flex items-stretch border-b">
               <button type="button" onClick={() => onPick(ex.id)} className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-3 py-2 text-left">

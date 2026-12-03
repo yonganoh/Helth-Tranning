@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { getActiveSession, getPlan } from '@/db/repo'
+import { addRoutine, getActiveSession, getPlan } from '@/db/repo'
 import { renderAt, resetDb } from '@/test/fixtures'
 import { WorkoutPage } from './WorkoutPage'
 
@@ -77,4 +77,14 @@ test('그날 운동에 이미 들어간 계획 종목에는 불러옴 표시가 
   const bench = await screen.findByRole('region', { name: '벤치프레스' })
   expect(within(bench).getByText('불러옴')).toBeInTheDocument()
   expect(within(screen.getByRole('region', { name: '스쿼트' })).queryByText('불러옴')).not.toBeInTheDocument()
+})
+
+test('계획 화면에서도 루틴을 골라 한 번에 넣는다', async () => {
+  await addRoutine({ part: 'chest', name: '가슴 A', exerciseIds: ['Barbell_Bench_Press_-_Medium_Grip', 'Dumbbell_Flyes'] })
+  renderAt(<WorkoutPage />, '/workout?plan=2026-12-03')
+  await userEvent.click(await screen.findByRole('button', { name: /^가슴/ }))
+  const routines = await screen.findByRole('region', { name: '루틴' })
+  await userEvent.click(within(routines).getByRole('button', { name: /가슴 A/ }))
+  await waitFor(async () => expect((await getPlan('2026-12-03'))?.items.map(it => it.exerciseId)).toEqual(['Barbell_Bench_Press_-_Medium_Grip', 'Dumbbell_Flyes']))
+  expect(await screen.findByRole('heading', { name: '덤벨 플라이' })).toBeInTheDocument()
 })

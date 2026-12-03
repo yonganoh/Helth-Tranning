@@ -4,7 +4,7 @@ import { dateKey } from '@/domain/date'
 import { DEFAULT_SETTINGS } from '@/domain/parts'
 import { completedItems, initialSets, workingItems } from '@/domain/session'
 import type {
-  BodyEntry, BodyMetric, Exercise, PartId, Plan, RecordMode, Session, SessionItem, Settings, Stretch, StretchWhen,
+  BodyEntry, BodyMetric, Exercise, PartId, Plan, RecordMode, Routine, Session, SessionItem, Settings, Stretch, StretchWhen,
 } from '@/domain/types'
 import { db } from './db'
 
@@ -496,4 +496,61 @@ export async function setBodyEntry(metricId: string, date: string, value: number
   const id = `${metricId}|${date}`
   if (value === null) await db.bodyEntries.delete(id)
   else await db.bodyEntries.put({ id, metricId, date, value })
+}
+
+/** 그 부위의 루틴, 이름 순 */
+export async function routinesFor(part: PartId): Promise<Routine[]> {
+  return (await db.routines.where('part').equals(part).toArray()).sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }))
+}
+
+export async function allRoutines(): Promise<Routine[]> {
+  return (await db.routines.toArray()).sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }))
+}
+
+/** 같은 종목은 한 번만. 이름과 종목이 비면 만들지 않는다 */
+export async function addRoutine(input: Omit<Routine, 'id'>): Promise<Routine> {
+  const name = input.name.trim()
+  const exerciseIds = [...new Set(input.exerciseIds)]
+  if (!name || exerciseIds.length === 0) throw new Error('루틴 이름과 종목이 필요합니다')
+  const r: Routine = { id: crypto.randomUUID(), part: input.part, name, exerciseIds }
+  await db.routines.add(r)
+  return r
+}
+
+export async function renameRoutine(id: string, name: string): Promise<void> {
+  const next = name.trim()
+  if (next) await db.routines.update(id, { name: next })
+}
+
+export async function deleteRoutine(id: string): Promise<void> {
+  await db.routines.delete(id)
+}
+
+/** "가슴 루틴 n": 그 부위에 이미 있는 가장 큰 번호 다음 */
+export async function nextRoutineName(part: PartId, partName: string): Promise<string> {
+  const prefix = `${partName} 루틴 `
+  const used = (await db.routines.where('part').equals(part).toArray())
+    .map(r => (r.name.startsWith(prefix) ? Number(r.name.slice(prefix.length)) : 0))
+    .filter(n => Number.isInteger(n))
+  return `${prefix}${Math.max(0, ...used) + 1}`
+}
+
+/** 루틴 종목을 순서대로 운동에 더한다. 이미 있는 종목과 지워진 종목은 건너뛴다 */
+export async function addRoutineToSession(sessionId: string, routine: Routine): Promise<Session | undefined> {
+  let s = await db.sessions.get(sessionId)
+  for (const id of routine.exerciseIds) {
+    if (!s || s.items.some(it => it.exerciseId === id) || !(await db.exercises.get(id))) continue
+    s = await addItem(sessionId, id)
+  }
+  return s
+}
+
+/** 루틴 종목을 그 날 계획에 더한다. 이미 있는 종목과 지워진 종목은 건너뛴다 */
+export async function addRoutineToPlan(date: string, routine: Routine): Promise<Plan | undefined> {
+  let p = await getPlan(date)
+  for (const id of routine.exerciseIds) {
+    if (p?.items.some(it => it.exerciseId === id) || !(await db.exercises.get(id))) continue
+    p = await addPlanItem(date, id)
+  }
+  return p
 }

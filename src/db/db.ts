@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { BodyEntry, BodyMetric, Exercise, Meal, MyFood, Plan, Session, Stretch } from '@/domain/types'
+import type { BodyEntry, BodyMetric, Exercise, Meal, MyFood, Plan, Routine, Session, Stretch } from '@/domain/types'
 
 export interface KeyValue {
   key: string
@@ -15,6 +15,7 @@ export class AppDb extends Dexie {
   meals!: EntityTable<Meal, 'id'>
   myFoods!: EntityTable<MyFood, 'id'>
   plans!: EntityTable<Plan, 'date'>
+  routines!: EntityTable<Routine, 'id'>
   kv!: EntityTable<KeyValue, 'key'>
 
   constructor() {
@@ -37,6 +38,9 @@ export class AppDb extends Dexie {
     })
     this.version(5).stores({
       plans: 'date',
+    })
+    this.version(6).stores({
+      routines: 'id, part',
     })
   }
 }
