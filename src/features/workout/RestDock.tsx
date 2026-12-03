@@ -12,5 +12,5 @@ export function useRestDock() {
   })
   const bar =
     rest.endAt === null ? null : <RestBar remaining={rest.remaining} done={rest.done} onAdd={rest.add} onStop={rest.stop} />
-  return { start: rest.start, stop: rest.stop, bar }
+  return { start: rest.start, stop: rest.stop, bar, source: rest.endAt === null ? null : rest.source, retarget: rest.retarget, remapSource: rest.remapSource }
 }

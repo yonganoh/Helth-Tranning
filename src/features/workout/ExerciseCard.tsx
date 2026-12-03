@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, MoreVertical } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -58,7 +58,11 @@ interface Props {
   stopwatch?: Stopwatch
   /** 돌고 있는 스톱워치를 멈추고 잰 시간을 적는다. 멈춘 줄을 돌려준다 */
   commitStopwatch?: () => { item: number; index: number } | null
-  onRestStart?: (sec: number) => void
+  onRestStart?: (sec: number, from?: { item: number; index: number }) => void
+  /** 돌고 있는 휴식이 이 종목의 세트 뒤 휴식이면 그 정보 */
+  restSource?: { index: number; sec: number } | null
+  /** 그 세트의 휴식 값이 바뀌었을 때 새 값(초)을 알린다 */
+  onRestRetarget?: (sec: number) => void
   onRestStop?: () => void
   /** 이 종목의 세트를 모두 완료했다 */
   onAllDone?: () => void
@@ -71,7 +75,7 @@ interface Props {
 }
 
 export function ExerciseCard({
-  store, itemIndex, mode, expanded, onExpand, stopwatch, commitStopwatch = () => null, onRestStart = () => {}, onRestStop = () => {}, onAllDone = () => {},
+  store, itemIndex, mode, expanded, onExpand, stopwatch, commitStopwatch = () => null, onRestStart = () => {}, onRestStop = () => {}, restSource = null, onRestRetarget = () => {}, onAllDone = () => {},
   onMove, onRemove, isFirst, isLast, badge,
 }: Props) {
   const settings = useSettings()
@@ -92,6 +96,13 @@ export function ExerciseCard({
   const [menu, setMenu] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [kindFor, setKindFor] = useState<number | null>(null)
+
+  // 휴식 중에 그 세트 휴식 칸이나 종목 기본 휴식을 바꾸면 돌고 있는 타이머도 바뀐 만큼 움직인다
+  const sourceIndex = restSource?.index ?? null
+  const liveRest = item && ex && sourceIndex !== null && sourceIndex < item.sets.length ? restAfter(item.sets, sourceIndex, effectiveRest(ex, settings)) : null
+  useEffect(() => {
+    if (liveRest !== null && restSource && liveRest !== restSource.sec) onRestRetarget(liveRest)
+  }, [liveRest, restSource, onRestRetarget])
 
   if (!item || !ex) return null
 
@@ -122,8 +133,9 @@ export function ExerciseCard({
   const restFor = (i: number, sets = item.sets) => {
     const sec = restAfter(sets, i, exRest)
     if (sec === null) onRestStop()
-    else onRestStart(sec)
+    else onRestStart(sec, { item: itemIndex, index: i })
   }
+
 
   const toggle = (i: number) => {
     primeAudio()
