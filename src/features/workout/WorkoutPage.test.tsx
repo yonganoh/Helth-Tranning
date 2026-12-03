@@ -192,6 +192,29 @@ test('끝난 운동을 수정하면 날짜와 시각은 그대로다', async () 
   expect(after?.endedAt).toBe(s.endedAt)
 })
 
+test('끝난 운동은 운동 시간을 눌러 분으로 고칠 수 있다', async () => {
+  const s = await seedFinished('2026-11-25', [[SQUAT, [[80, 8]]]], 45)
+  renderAt(<WorkoutPage />, `/workout?edit=${s.id}`)
+  await userEvent.click(await screen.findByRole('button', { name: '운동 시간 45분 고치기' }))
+  const box = await screen.findByLabelText('운동 시간 (분)')
+  expect(box).toHaveValue(45)
+  await userEvent.clear(box)
+  await userEvent.type(box, '70')
+  await userEvent.click(screen.getByRole('button', { name: '저장' }))
+  await waitFor(async () => expect((await getSession(s.id))?.endedAt).toBe(s.startedAt + 70 * 60_000))
+  expect(await screen.findByRole('button', { name: '운동 시간 1시간 10분 고치기' })).toBeInTheDocument()
+  // 0분이나 빈 값은 저장할 수 없다
+  await userEvent.click(screen.getByRole('button', { name: '운동 시간 1시간 10분 고치기' }))
+  await userEvent.clear(await screen.findByLabelText('운동 시간 (분)'))
+  expect(screen.getByRole('button', { name: '저장' })).toBeDisabled()
+})
+
+test('진행 중인 운동은 운동 시간을 고치는 버튼이 없다', async () => {
+  renderAt(<WorkoutPage />, '/workout')
+  await pickBench()
+  expect(screen.queryByRole('button', { name: /운동 시간 .* 고치기/ })).not.toBeInTheDocument()
+})
+
 test('운동 전체 메모가 저장된다', async () => {
   renderAt(<WorkoutPage />, '/workout')
   await pickBench()

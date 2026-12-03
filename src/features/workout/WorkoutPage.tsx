@@ -51,6 +51,12 @@ const formatElapsed = (ms: number) => {
   return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${m % 60}분`
 }
 
+/** 1~600분 정수만 받는다 */
+const validMinutes = (text: string | null): number | null => {
+  const m = Number(text)
+  return text && Number.isInteger(m) && m >= 1 && m <= 600 ? m : null
+}
+
 /** 처음 펼칠 카드: 아직 안 끝난 세트가 있는 첫 종목 */
 const firstOpen = (s: Session, after = -1): number | null => {
   const i = s.items.findIndex((it, k) => k > after && it.sets.some(x => !x.done))
@@ -103,6 +109,7 @@ function WorkoutSession() {
   const planLeft = useLiveQuery(() => (live ? planItemsLeft(dateKey(Date.now())) : Promise.resolve([])), [live]) ?? []
   const [afterLoad, setAfterLoad] = useState(false)
   const [addFromPlan, setAddFromPlan] = useState<string[] | null>(null)
+  const [durationText, setDurationText] = useState<string | null>(null)
 
   const todayKey = dateKey(Date.now())
   const stale = live && !!session && isStaleSession(session, Date.now())
@@ -346,7 +353,20 @@ function WorkoutSession() {
         <dl aria-label="오늘 요약" className="grid grid-cols-3 gap-2 rounded-2xl bg-muted p-3 text-center">
           <div>
             <dt className="text-[11px] text-muted-foreground">운동 시간</dt>
-            <dd className="num text-base font-bold">{formatElapsed(minutes)}</dd>
+            <dd className="num text-base font-bold">
+              {!live && session.endedAt !== null ? (
+                <button
+                  type="button"
+                  aria-label={`운동 시간 ${formatElapsed(minutes)} 고치기`}
+                  className="underline decoration-dotted underline-offset-4"
+                  onClick={() => setDurationText(String(Math.max(1, Math.round(minutes / 60_000))))}
+                >
+                  {formatElapsed(minutes)}
+                </button>
+              ) : (
+                formatElapsed(minutes)
+              )}
+            </dd>
           </div>
           <div>
             <dt className="text-[11px] text-muted-foreground">완료 세트</dt>
@@ -357,6 +377,41 @@ function WorkoutSession() {
             <dd className="num text-base font-bold">{formatVolume(totals.volume)}</dd>
           </div>
         </dl>
+        <Dialog open={durationText !== null} onOpenChange={open => !open && setDurationText(null)}>
+          <DialogContent>
+            <DialogHeader className="text-left">
+              <DialogTitle>운동 시간 고치기</DialogTitle>
+              <DialogDescription>시작 시각은 그대로 두고 끝난 시각을 맞춥니다.</DialogDescription>
+            </DialogHeader>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={600}
+                aria-label="운동 시간 (분)"
+                value={durationText ?? ''}
+                onChange={e => setDurationText(e.target.value)}
+                className="num h-12 w-28 rounded-xl border bg-transparent px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              분
+            </label>
+            <DialogFooter>
+              <Button variant="outline" className="h-11" onClick={() => setDurationText(null)}>취소</Button>
+              <Button
+                className="h-11"
+                disabled={!validMinutes(durationText)}
+                onClick={() => {
+                  const m = validMinutes(durationText)
+                  setDurationText(null)
+                  if (m) void updateSession(session.id, x => ({ ...x, endedAt: x.startedAt + m * 60_000 }))
+                }}
+              >
+                저장
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
         {live && dock.bar}
         {live && planLeft.length > 0 && (
           <Button variant="outline" className="h-11" onClick={() => setAddFromPlan([])}>계획에서 종목 더하기</Button>
