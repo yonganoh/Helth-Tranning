@@ -1,6 +1,6 @@
 import {
   clampKm, clampReps, clampSec, clampWeight, completedItems, formatDuration, initialSets, isStaleSession, parseDuration, partRecency,
-  stepWeight, summarizeDay,
+  stepWeight, summarizeDay, withReps,
 } from './session'
 import type { Exercise, Session, SetEntry } from './types'
 
@@ -209,5 +209,26 @@ describe('워밍업 세트', () => {
   test('다음에 지난 값을 깔 때 워밍업은 빼고 세트 종류는 지운다', () => {
     const last = { exerciseId: 'bench', memo: '', sets: [warm(40, 8), top(80, 6), { ...set(72.5, 9, true), kind: 'backoff' as const }] }
     expect(initialSets(bench, last)).toEqual([set(80, 6, false), set(72.5, 9, false)])
+  })
+})
+
+describe('계획보다 적게 하면 실패 세트', () => {
+  const base: SetEntry = { weight: 60, reps: 10, sec: null, km: null, done: false }
+  test('채워 둔 횟수보다 적게 적으면 실패로 바뀌고 계획 횟수를 남긴다', () => {
+    expect(withReps(base, 7)).toEqual({ reps: 7, target: 10, failed: true })
+  })
+  test('다시 고쳐도 처음 계획 횟수를 기준으로 본다', () => {
+    const failed = { ...base, ...withReps(base, 7) }
+    expect(withReps(failed, 8)).toEqual({ reps: 8, target: 10, failed: true })
+  })
+  test('계획만큼 또는 더 하면 실패가 풀린다', () => {
+    const failed = { ...base, ...withReps(base, 7) }
+    expect(withReps(failed, 10)).toEqual({ reps: 10, target: undefined, failed: undefined })
+    expect(withReps(base, 12)).toEqual({ reps: 12, target: undefined, failed: undefined })
+  })
+  test('다음 운동에는 실패한 횟수 대신 계획 횟수를 깐다', () => {
+    const ex = { mode: 'weight_reps' } as Exercise
+    const last = { exerciseId: 'e', memo: '', sets: [{ ...base, reps: 7, target: 10, failed: true, done: true }] }
+    expect(initialSets(ex, last)).toEqual([{ ...base, reps: 10 }])
   })
 })

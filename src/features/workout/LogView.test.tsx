@@ -284,3 +284,21 @@ test('소리를 끈 설정이면 소리를 예약하지 않는다', async () => 
   await screen.findByText('휴식 중')
   expect(alarm.scheduleBeep).not.toHaveBeenCalled()
 })
+
+test('계획한 횟수보다 적게 적으면 실패 세트가 되고, 계획 횟수는 그어서 보여 준다', async () => {
+  render(<Harness />)
+  const reps = await screen.findByLabelText('1세트 횟수')
+  await userEvent.clear(reps)
+  await userEvent.type(reps, '7')
+  await userEvent.tab()
+  expect(await screen.findByRole('button', { name: '1세트 종류: 실패' })).toBeInTheDocument()
+  expect(screen.getByLabelText('1세트 계획 10회')).toHaveTextContent('10')
+  expect(reps).toHaveValue('7')
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0]).toMatchObject({ reps: 7, target: 10, failed: true }))
+  // 다시 계획만큼 고치면 풀린다
+  await userEvent.clear(reps)
+  await userEvent.type(reps, '10')
+  await userEvent.tab()
+  expect(await screen.findByRole('button', { name: '1세트 종류: 일반' })).toBeInTheDocument()
+  expect(screen.queryByLabelText('1세트 계획 10회')).not.toBeInTheDocument()
+})

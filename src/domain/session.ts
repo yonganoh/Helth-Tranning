@@ -23,7 +23,8 @@ export function initialSets(ex: Exercise, last: SessionItem | undefined): SetEnt
   if (ex.mode === 'time_distance') return [blankSet(ex.mode)]
   // 지난번에 완료한 세트를 깐다. 워밍업은 빼고, 탑·백오프 같은 세트 종류 표시는 지운다
   const done = last?.sets.filter(s => s.done && s.kind !== 'warmup') ?? []
-  if (done.length > 0) return done.map(({ kind: _kind, ...s }) => ({ ...s, done: false }))
+  // 못 채운 세트는 실제 횟수 대신 계획했던 횟수를 다시 목표로 깐다
+  if (done.length > 0) return done.map(({ kind: _kind, target, failed: _f, ...s }) => ({ ...s, reps: target ?? s.reps, done: false }))
   return Array.from({ length: FIRST_TIME_SETS }, () => blankSet(ex.mode))
 }
 
@@ -38,6 +39,16 @@ const round2 = (n: number) => Math.round(n * 100) / 100
 export function clampWeight(v: unknown): number {
   const n = toNumber(v)
   return Number.isNaN(n) || n < 0 ? 0 : round2(n)
+}
+
+/**
+ * 횟수를 고친다. 채워 둔(계획한) 횟수보다 적으면 실패 세트로 표시하고 계획 횟수를 남긴다.
+ * 계획만큼 다시 고치면 실패 표시를 지운다.
+ */
+export function withReps(set: SetEntry, reps: number): Partial<SetEntry> {
+  const target = set.target ?? set.reps
+  if (target !== null && reps < target) return { reps, target, failed: true }
+  return { reps, target: undefined, failed: undefined }
 }
 
 export function clampReps(v: unknown): number {

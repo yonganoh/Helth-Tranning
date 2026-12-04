@@ -1,6 +1,6 @@
 import { Check, Square, Timer } from 'lucide-react'
 import { useState } from 'react'
-import { clampKm, clampReps, clampSec, clampWeight, formatDuration, parseDuration, parseRest } from '@/domain/session'
+import { clampKm, clampReps, clampSec, clampWeight, formatDuration, parseDuration, parseRest, withReps } from '@/domain/session'
 import { KIND_NAMES } from '@/domain/method'
 import type { RecordMode, SetEntry, SetKind } from '@/domain/types'
 import { cn } from '@/lib/utils'
@@ -145,16 +145,22 @@ export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, 
       ) : (
         <button
           type="button"
-          aria-label={`${name} 종류: ${set.kind ? KIND_NAMES[set.kind] : '일반'}`}
+          aria-label={`${name} 종류: ${set.failed ? '실패' : set.kind ? KIND_NAMES[set.kind] : '일반'}`}
           data-kind={set.kind}
           onClick={onKind}
           className={cn(
             'grid h-11 place-items-center rounded-xl border text-xs font-bold',
             set.kind === 'warmup' && 'text-muted-foreground',
             set.kind && set.kind !== 'warmup' && 'border-primary text-primary',
+            set.failed && 'border-destructive bg-destructive/10 text-destructive',
           )}
         >
-          {set.kind ? KIND_SHORT[set.kind] : <span className="num text-sm font-normal">{n}</span>}
+          {set.failed ? (
+            <span className="flex flex-col leading-tight">
+              실패
+              {set.kind && <span className="text-[10px] font-normal">{KIND_SHORT[set.kind]}</span>}
+            </span>
+          ) : set.kind ? KIND_SHORT[set.kind] : <span className="num text-sm font-normal">{n}</span>}
         </button>
       )}
       {layout === 'weight' && (
@@ -164,10 +170,17 @@ export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, 
         />
       )}
       {(layout === 'weight' || layout === 'reps') && (
-        <Field
-          label={`${name} 횟수`} value={set.reps ?? 1} format={num} normalize={clampReps} inputMode="numeric" dim={set.done}
-          onCommit={reps => onPatch(() => ({ reps }))}
-        />
+        <div className="relative">
+          <Field
+            label={`${name} 횟수`} value={set.reps ?? 1} format={num} normalize={clampReps} inputMode="numeric" dim={set.done}
+            onCommit={reps => onPatch(s => (planning ? { reps } : withReps(s, reps)))}
+          />
+          {set.failed && set.target !== undefined && (
+            <s aria-label={`${name} 계획 ${set.target}회`} className="num pointer-events-none absolute left-1.5 top-0.5 text-[11px] font-semibold text-muted-foreground">
+              {set.target}
+            </s>
+          )}
+        </div>
       )}
       {layout === 'time' && (
         <Field

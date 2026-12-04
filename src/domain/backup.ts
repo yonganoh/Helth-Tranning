@@ -117,6 +117,7 @@ const cleanItems = (items: SessionItem[]): SessionItem[] =>
       ...(KINDS.includes(x.kind as string) ? { kind: x.kind } : {}),
       ...(x.auto === true ? { auto: true } : {}),
       ...(isNum(x.restSec) && x.restSec >= 0 ? { restSec: Math.min(3600, Math.round(x.restSec)) } : {}),
+      ...(x.failed === true && isNum(x.target) ? { target: x.target, failed: true } : {}),
     })),
   }))
 

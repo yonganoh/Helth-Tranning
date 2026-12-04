@@ -69,6 +69,10 @@ export interface SetEntry {
   auto?: boolean
   /** 이 세트를 마친 뒤 쉬는 초. 없으면 종목의 쉬는 시간 */
   restSec?: number
+  /** 계획한 횟수. 그보다 적게 했을 때만 남는다 */
+  target?: number
+  /** 계획한 횟수를 못 채운 세트 */
+  failed?: boolean
 }
 
 /** 그 날 할 운동 계획. 날짜마다 하나. 세트는 늘 미완료다. 실제 기록이 아니므로 통계·추천에 쓰지 않는다 */

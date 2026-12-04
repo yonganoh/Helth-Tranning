@@ -296,7 +296,8 @@ export async function copySessionToPlan(sessionId: string, date: string, how: 'r
   if (!s) throw new Error('운동을 찾을 수 없습니다')
   const items = completedItems(s).map(it => ({
     ...it,
-    sets: it.sets.map(({ auto: _auto, ...x }) => ({ ...x, done: false })),
+    // 못 채운 세트는 계획했던 횟수로 옮긴다
+    sets: it.sets.map(({ auto: _auto, target, failed: _f, ...x }) => ({ ...x, reps: target ?? x.reps, done: false })),
   }))
   await updatePlan(date, p => {
     if (how === 'replace') return { ...p, items }
