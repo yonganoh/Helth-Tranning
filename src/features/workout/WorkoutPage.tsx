@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { requestDriveBackup } from '@/db/driveSync'
 import { useActiveSession, useExercisesMap, useSettings, useStretches } from '@/db/hooks'
-import { addItem, addRoutineToSession, usableCount, createSessionOn, deleteSession, finishSession, getSession, loadPlanItems, moveItem, planItemsLeft, removeItem, startSession, updateSession } from '@/db/repo'
+import { addItem, addRoutineToSession, usableCount, createSessionOn, lastItemsOfPart, deleteSession, finishSession, getSession, loadPlanItems, moveItem, planItemsLeft, removeItem, startSession, updateSession } from '@/db/repo'
 import { addDays, dateKey, daysBetween, parseDateKey } from '@/domain/date'
 import { completedItems, formatVolume, isStaleSession, sessionTotals, workingItems } from '@/domain/session'
 import { muscleFocus, pickStretches } from '@/domain/stretch'
@@ -107,6 +107,8 @@ function WorkoutSession() {
   const now = useNow(live && !!session)
   const [stretchOpen, setStretchOpen] = useState(false)
   // 오늘 계획 중 아직 운동에 넣지 않은 종목 (지금 하는 운동에서만)
+  // 운동 전 스트레칭: 오늘 고른 종목·계획이 없으면 지난번 그 부위 운동에 맞춘다
+  const pastOfPart = useLiveQuery(() => (prePart ? lastItemsOfPart(prePart) : Promise.resolve([])), [prePart]) ?? []
   const planLeft = useLiveQuery(() => (live ? planItemsLeft(dateKey(Date.now())) : Promise.resolve([])), [live]) ?? []
   const [afterLoad, setAfterLoad] = useState(false)
   const [addFromPlan, setAddFromPlan] = useState<string[] | null>(null)
@@ -305,13 +307,30 @@ function WorkoutSession() {
   // 그날 끝낸 종목의 근육에 맞춘다. 메인 종목의 근육이 먼저다
   const postStretches = pickStretches(stretches, doneParts, 'post', 3, session ? muscleFocus(completedItems(session), exercises) : undefined)
   /** 그 부위 종목만의 근육. 다른 부위 근육 동작이 섞이지 않게 한다 */
-  const focusFor = (part: PartId) => muscleFocus((session?.items ?? []).filter(it => exercises.get(it.exerciseId)?.part === part), exercises)
+  const ofPart = (items: SessionItem[], part: PartId) => items.filter(it => exercises.get(it.exerciseId)?.part === part)
+  /** 준비 스트레칭의 기준: 오늘 넣은 종목 → 오늘 계획 → 지난번 그 부위 운동 */
+  const preBasis = (part: PartId): { items: SessionItem[]; from: 'today' | 'plan' | 'past' | null } => {
+    const today = ofPart(session?.items ?? [], part)
+    if (today.length > 0) return { items: today, from: 'today' }
+    const planned = ofPart(planLeft, part)
+    if (planned.length > 0) return { items: planned, from: 'plan' }
+    return pastOfPart.length > 0 ? { items: pastOfPart, from: 'past' } : { items: [], from: null }
+  }
+  const focusFor = (part: PartId) => muscleFocus(preBasis(part).items, exercises)
 
   if (prePart) {
     return (
       <div className="flex flex-col gap-4 p-4">
         <h1 className="text-xl font-bold">{settings.partNames[prePart]} 준비 스트레칭</h1>
         <p className="text-sm text-muted-foreground">한 동작만 체크하세요. 이름을 누르면 사진과 타이머가 뜹니다. 건너뛰어도 됩니다.</p>
+        {(() => {
+          const basis = preBasis(prePart)
+          if (!basis.from) return null
+          const main = basis.items.find(it => it.main)
+          const mainName = main ? exercises.get(main.exerciseId)?.name : undefined
+          const label = { today: '오늘 고른 종목', plan: '오늘 계획', past: `지난 ${settings.partNames[prePart]} 운동` }[basis.from]
+          return <p className="text-xs text-muted-foreground">{label}{mainName ? `(메인 ${mainName})` : ''}에 맞춰 골랐습니다.</p>
+        })()}
         <StretchList stretches={pickStretches(stretches, [prePart], 'pre', 4, focusFor(prePart))} checked={session?.stretchPre ?? []} onToggle={id => void togglePre(id)} />
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" className="h-12" onClick={leavePre}>건너뛰기</Button>

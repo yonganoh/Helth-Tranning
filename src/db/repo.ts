@@ -568,3 +568,14 @@ export async function addRoutineToPlan(date: string, routine: Routine): Promise<
   }
   return p
 }
+
+/** 그 부위를 한 가장 최근 끝난 운동에서, 그 부위 종목만 (메인 표시 포함). 없으면 빈 목록 */
+export async function lastItemsOfPart(part: PartId): Promise<SessionItem[]> {
+  const parts = new Map((await db.exercises.toArray()).map(e => [e.id, e.part]))
+  const sessions = (await db.sessions.orderBy('startedAt').reverse().toArray()).filter(s => s.endedAt !== null)
+  for (const s of sessions) {
+    const items = s.items.filter(it => parts.get(it.exerciseId) === part && it.sets.some(x => x.done))
+    if (items.length > 0) return items
+  }
+  return []
+}

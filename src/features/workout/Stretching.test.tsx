@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { db } from '@/db/db'
 import { addItem, getActiveSession, sessionsOn, setMainItem, startSession, updateSession, updateSettings } from '@/db/repo'
 import * as alarm from '@/lib/alarm'
-import { renderAt, resetDb } from '@/test/fixtures'
+import { renderAt, resetDb, seedFinished } from '@/test/fixtures'
 import { StretchList } from './StretchList'
 import { WorkoutPage } from './WorkoutPage'
 
@@ -260,4 +260,19 @@ test('루마니안 데드리프트를 메인으로 한 날 마무리 스트레�
   expect(picked[0]?.muscles?.[0]).toBe('hamstrings')
   // 하지 않은 가슴·어깨 동작은 없다
   for (const row of picked) expect(['chest', 'shoulders']).not.toContain(row?.muscles?.[0])
+})
+
+test('계획이 없어도 지난번 그 부위 운동(메인 포함)에 맞춰 준비 스트레칭을 고른다', async () => {
+  const past = await seedFinished('2026-11-25', [['Leg_Extensions', [[30, 12]]], ['Romanian_Deadlift', [[60, 8]]]])
+  await updateSession(past.id, x => ({ ...x, items: x.items.map(it => (it.exerciseId === 'Romanian_Deadlift' ? { ...it, main: true } : it)) }))
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('button', { name: /^하체/ }))
+  expect(await screen.findByRole('heading', { name: '하체 준비 스트레칭' })).toBeInTheDocument()
+  expect(await screen.findByText('지난 하체 운동(메인 루마니안 데드리프트)에 맞춰 골랐습니다.')).toBeInTheDocument()
+  // 늘 보이는 무릎 관리 동작 다음 첫 동작은 햄스트링을 주로 늘린다
+  const rows = await db.stretches.toArray()
+  const picked = screen.getAllByRole('button', { name: /완료$/ })
+    .map(b => rows.find(r => r.name === b.getAttribute('aria-label')!.replace(/ 완료$/, '')))
+    .filter(r => r && !r.pinned)
+  expect(picked[0]?.muscles?.[0]).toBe('hamstrings')
 })
