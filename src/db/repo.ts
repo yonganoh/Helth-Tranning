@@ -33,7 +33,7 @@ const CARDIO: SeedRow[] = [
 
 const SEED = [...(seed as SeedRow[]), ...CARDIO]
 
-type StretchSeedRow = Pick<Stretch, 'id' | 'name' | 'nameEn' | 'part' | 'when' | 'sec' | 'images' | 'order' | 'pinned'>
+type StretchSeedRow = Pick<Stretch, 'id' | 'name' | 'nameEn' | 'part' | 'when' | 'sec' | 'images' | 'order' | 'pinned'> & { muscles: string[] }
 const STRETCH_SEED = stretchSeed as StretchSeedRow[]
 
 /** 종목·스트레칭 데이터가 바뀌었는지 가리는 값 */
@@ -43,7 +43,7 @@ function seedSignature(): string {
     for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0
   }
   for (const e of SEED) add(`${e.id}|${e.name}|${e.part}|${e.mode}|${e.featured}|${e.primaryMuscles.length}|${e.images.length}`)
-  for (const s of STRETCH_SEED) add(`${s.id}|${s.name}|${s.part}|${s.when}|${s.sec}|${s.order}|${s.pinned}`)
+  for (const s of STRETCH_SEED) add(`${s.id}|${s.name}|${s.part}|${s.when}|${s.sec}|${s.order}|${s.pinned}|${s.muscles.join(',')}`)
   return `${SEED.length}:${STRETCH_SEED.length}:${h}`
 }
 
@@ -96,7 +96,7 @@ export async function ensureSeeded(): Promise<void> {
         if (!old) return { ...s, custom: false, hidden: false, seedName: s.name }
         const renamedByUser = old.name !== (old.seedName ?? old.name) && old.name !== s.name
         return {
-          ...old, nameEn: s.nameEn, images: s.images, order: s.order,
+          ...old, nameEn: s.nameEn, images: s.images, muscles: s.muscles, order: s.order,
           // 이 칸이 생기기 전에 설치된 동작만 데이터의 값을 받는다. 사용자가 끄고 켠 것은 그대로 둔다
           pinned: old.pinned ?? s.pinned,
           name: renamedByUser ? old.name : s.name, seedName: s.name,

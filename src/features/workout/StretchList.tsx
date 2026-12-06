@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useSettings } from '@/db/hooks'
 import { updateStretch } from '@/db/repo'
-import { exerciseImageUrls, videoSearchUrl } from '@/domain/muscles'
+import { exerciseImageUrls, MUSCLE_KO, videoSearchUrl } from '@/domain/muscles'
 import { formatClock, MIN_REST_SEC, remainingSec } from '@/domain/rest'
 import type { Stretch } from '@/domain/types'
 import { keepAwake, playBeep, primeAudio, vibrate } from '@/lib/alarm'
@@ -164,7 +164,12 @@ export function StretchList({ stretches, checked, onToggle }: Props) {
                 <Check className="size-5" aria-hidden />
               </button>
               <button type="button" onClick={() => setOpenId(s.id)} className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 text-left">
-                <span className={cn('min-w-0', done && 'text-muted-foreground')}>{s.name}</span>{' '}
+                <span className={cn('min-w-0', done && 'text-muted-foreground')}>
+                  <span className="block">{s.name}</span>
+                  {s.muscles && s.muscles.length > 0 && (
+                    <span className="block truncate text-xs text-muted-foreground">{s.muscles.slice(0, 3).map(m => MUSCLE_KO[m] ?? m).join(' · ')}</span>
+                  )}
+                </span>{' '}
                 <span className="num shrink-0 text-sm text-muted-foreground">{s.sec}초</span>
               </button>
             </li>

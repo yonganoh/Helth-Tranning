@@ -1,5 +1,5 @@
-import { pickStretches, stretchPartsOf } from './stretch'
-import type { PartId, Stretch, StretchWhen } from './types'
+import { muscleFocus, pickStretches, stretchPartsOf } from './stretch'
+import type { Exercise, PartId, SessionItem, Stretch, StretchWhen } from './types'
 
 const st = (id: string, part: PartId, when: StretchWhen, extra: Partial<Stretch> = {}): Stretch => ({
   id, name: id, nameEn: null, part, when, sec: 30, images: [], order: 999, pinned: false, custom: false, hidden: false, seedName: null, ...extra,
@@ -63,4 +63,45 @@ test('항상 보여 주는 동작도 숨기면 나오지 않고, 그 부위 개�
     st('leg-1', 'leg', 'post'), st('leg-2', 'leg', 'post'), st('leg-3', 'leg', 'post'),
   ]
   expect(ids(pickStretches(list, ['leg'], 'post', 2))).toEqual(['pin', 'leg-1', 'leg-2'])
+})
+
+describe('그날 한 운동의 근육에 맞춰 고른다', () => {
+  const ex = (id: string, part: PartId, primary: string[], secondary: string[] = []) =>
+    ({ id, part, primaryMuscles: primary, secondaryMuscles: secondary }) as Exercise
+  const exercises = new Map([
+    ['rdl', ex('rdl', 'leg', ['hamstrings'], ['glutes', 'lower back'])],
+    ['ext', ex('ext', 'leg', ['quadriceps'])],
+    ['bench', ex('bench', 'chest', ['chest'], ['triceps'])],
+  ])
+  const item = (exerciseId: string, main = false): SessionItem => ({ exerciseId, memo: '', sets: [], ...(main ? { main: true } : {}) })
+  const legPost = [
+    st('quad', 'leg', 'post', { order: 1, muscles: ['quadriceps'] }),
+    st('calf', 'leg', 'post', { order: 2, muscles: ['calves'] }),
+    st('glute', 'leg', 'post', { order: 50, muscles: ['glutes', 'adductors'] }),
+    st('ham', 'leg', 'post', { order: 99, muscles: ['hamstrings', 'calves'] }),
+    st('lowback', 'back', 'post', { order: 3, muscles: ['lower back', 'glutes'] }),
+    st('chest', 'chest', 'post', { order: 0, muscles: ['chest', 'shoulders'] }),
+    st('pin', 'leg', 'post', { pinned: true, muscles: ['calves'] }),
+  ]
+
+  test('메인 종목(루마니안 데드리프트)의 주 근육 햄스트링 스트레칭이 맨 앞. 허리처럼 다른 부위로 분류된 동작도 고른다', () => {
+    const focus = muscleFocus([item('ext'), item('rdl', true)], exercises)
+    expect(ids(pickStretches(legPost, ['leg'], 'post', 3, focus))).toEqual(['pin', 'ham', 'quad', 'lowback'])
+  })
+
+  test('메인이 없으면 종목마다 같은 무게로 본다', () => {
+    const focus = muscleFocus([item('ext'), item('rdl')], exercises)
+    expect(ids(pickStretches(legPost, ['leg'], 'post', 2, focus)).slice(1)).toEqual(['quad', 'ham'])
+  })
+
+  test('그날 하지 않은 근육(종아리) 동작은 고르지 않는다', () => {
+    const focus = muscleFocus([item('rdl', true)], exercises)
+    expect(ids(pickStretches(legPost, ['leg'], 'post', 3, focus))).not.toContain('calf')
+  })
+
+  test('맞는 동작이 모자라면 부위 기준으로 채운다', () => {
+    const focus = muscleFocus([item('bench', true)], exercises)
+    expect(ids(pickStretches(legPost, ['chest'], 'post', 3, focus))).toEqual(['pin', 'chest'])
+    expect(ids(pickStretches(legPost, ['leg'], 'post', 2, muscleFocus([], exercises)))).toEqual(['pin', 'quad', 'calf'])
+  })
 })

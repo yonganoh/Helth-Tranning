@@ -136,6 +136,8 @@ export interface Stretch {
   /** 타이머 기본 시간(초) */
   sec: number
   images: string[]
+  /** 늘려 주는 근육. 앞이 주 근육. 직접 만든 동작에는 없다 */
+  muscles?: string[]
   /** 흔한 동작이 먼저 나오게 하는 순서 (작을수록 먼저) */
   order: number
   /** 그날 부위와 상관없이 항상 보여 준다 (예: 무릎 관리) */

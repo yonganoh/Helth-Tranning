@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { db } from '@/db/db'
-import { getActiveSession, sessionsOn, updateSettings } from '@/db/repo'
+import { addItem, getActiveSession, sessionsOn, setMainItem, startSession, updateSession, updateSettings } from '@/db/repo'
 import * as alarm from '@/lib/alarm'
 import { renderAt, resetDb } from '@/test/fixtures'
 import { StretchList } from './StretchList'
@@ -216,7 +216,7 @@ describe('무릎 관리와 영상 찾기', () => {
   test('타이머 창에서 유튜브 영상 찾기로 갈 수 있다', async () => {
     renderAt(<WorkoutPage />, '/workout')
     await userEvent.click(await screen.findByRole('button', { name: /^가슴/ }))
-    await userEvent.click(await screen.findByRole('button', { name: /^대퇴사두 폼롤러 30초/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^대퇴사두 폼롤러.*30초/ }))
     const link = within(await screen.findByRole('dialog')).getByRole('link', { name: '영상 찾기 (유튜브)' })
     expect(link).toHaveAttribute('href', expect.stringContaining('youtube.com/results?search_query='))
     expect(decodeURIComponent(link.getAttribute('href')!)).toContain('Quadriceps-SMR')
@@ -241,4 +241,23 @@ describe('카드 목록의 스트레칭 카드', () => {
     await waitFor(async () => expect((await getActiveSession())?.stretchPost).toHaveLength(1))
     expect(await within(card).findByText('준비 1 · 마무리 1')).toBeInTheDocument()
   })
+})
+
+test('루마니안 데드리프트를 메인으로 한 날 마무리 스트레칭은 햄스트링 동작이 먼저다', async () => {
+  const s = await startSession(NOW)
+  await addItem(s.id, 'Romanian_Deadlift')
+  await addItem(s.id, 'Leg_Extensions')
+  await setMainItem(s.id, 0)
+  await updateSession(s.id, x => ({ ...x, items: x.items.map(it => ({ ...it, sets: it.sets.map(st => ({ ...st, done: true })) })) }))
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('button', { name: '운동 끝내기' }))
+  const section = await screen.findByRole('region', { name: '마무리 스트레칭' })
+  const names = within(section).getAllByRole('button', { name: /완료$/ }).map(b => b.getAttribute('aria-label')!.replace(/ 완료$/, ''))
+  // 항상 보이는 무릎 관리 동작 다음 첫 동작은 햄스트링을 주로 늘린다
+  const rows = await db.stretches.toArray()
+  const byName = (n: string) => rows.find(r => r.name === n)
+  const picked = names.map(byName).filter(r => r && !r.pinned)
+  expect(picked[0]?.muscles?.[0]).toBe('hamstrings')
+  // 하지 않은 가슴·어깨 동작은 없다
+  for (const row of picked) expect(['chest', 'shoulders']).not.toContain(row?.muscles?.[0])
 })

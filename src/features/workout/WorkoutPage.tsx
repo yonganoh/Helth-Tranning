@@ -9,7 +9,7 @@ import { useActiveSession, useExercisesMap, useSettings, useStretches } from '@/
 import { addItem, addRoutineToSession, usableCount, createSessionOn, deleteSession, finishSession, getSession, loadPlanItems, moveItem, planItemsLeft, removeItem, startSession, updateSession } from '@/db/repo'
 import { addDays, dateKey, daysBetween, parseDateKey } from '@/domain/date'
 import { completedItems, formatVolume, isStaleSession, sessionTotals, workingItems } from '@/domain/session'
-import { pickStretches } from '@/domain/stretch'
+import { muscleFocus, pickStretches } from '@/domain/stretch'
 import type { PartId, Routine, Session, SessionItem } from '@/domain/types'
 import { keepAwake } from '@/lib/alarm'
 import { ExerciseCard } from './ExerciseCard'
@@ -302,14 +302,17 @@ function WorkoutSession() {
   const doneParts = session
     ? [...new Set(completedItems(session).flatMap(it => exercises.get(it.exerciseId)?.part ?? []))]
     : []
-  const postStretches = pickStretches(stretches, doneParts, 'post', 3)
+  // 그날 끝낸 종목의 근육에 맞춘다. 메인 종목의 근육이 먼저다
+  const postStretches = pickStretches(stretches, doneParts, 'post', 3, session ? muscleFocus(completedItems(session), exercises) : undefined)
+  /** 그 부위 종목만의 근육. 다른 부위 근육 동작이 섞이지 않게 한다 */
+  const focusFor = (part: PartId) => muscleFocus((session?.items ?? []).filter(it => exercises.get(it.exerciseId)?.part === part), exercises)
 
   if (prePart) {
     return (
       <div className="flex flex-col gap-4 p-4">
         <h1 className="text-xl font-bold">{settings.partNames[prePart]} 준비 스트레칭</h1>
         <p className="text-sm text-muted-foreground">한 동작만 체크하세요. 이름을 누르면 사진과 타이머가 뜹니다. 건너뛰어도 됩니다.</p>
-        <StretchList stretches={pickStretches(stretches, [prePart], 'pre', 4)} checked={session?.stretchPre ?? []} onToggle={id => void togglePre(id)} />
+        <StretchList stretches={pickStretches(stretches, [prePart], 'pre', 4, focusFor(prePart))} checked={session?.stretchPre ?? []} onToggle={id => void togglePre(id)} />
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" className="h-12" onClick={leavePre}>건너뛰기</Button>
           <Button className="h-12 font-semibold" onClick={leavePre}>종목 고르기</Button>
@@ -473,8 +476,9 @@ function WorkoutSession() {
         {(() => {
           // 오늘 고른 종목의 부위. 아직 세트를 안 했어도 넣는다
           const parts = [...new Set(session.items.flatMap(it => exercises.get(it.exerciseId)?.part ?? []))]
-          const pre = pickStretches(stretches, parts, 'pre', 4)
-          const post = pickStretches(stretches, parts, 'post', 3)
+          const focus = muscleFocus(session.items, exercises)
+          const pre = pickStretches(stretches, parts, 'pre', 4, focus)
+          const post = pickStretches(stretches, parts, 'post', 3, focus)
           if (pre.length + post.length === 0) return null
           return (
             <section aria-label="스트레칭" className="flex flex-col gap-3 rounded-2xl border p-3">

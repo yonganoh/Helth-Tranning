@@ -91,6 +91,8 @@ const stretches = raw
     const rank = stretchTerms.featured.indexOf(e.id)
     return {
       id: e.id, name, nameEn: e.name, part: MUSCLE_TO_PART[e.primaryMuscles[0]], when, sec: 30, images: e.images ?? [],
+      // 늘려 주는 근육. 앞이 주 근육이다. 그날 한 운동의 근육에 맞춰 동작을 고를 때 쓴다
+      muscles: [...new Set([...(e.primaryMuscles ?? []), ...(e.secondaryMuscles ?? [])])],
       // 흔한 동작이 먼저 나오게 하는 순서. 목록에 없으면 뒤로 간다
       order: rank === -1 ? 999 : rank,
       // 부위와 상관없이 항상 보여 주는 동작 (무릎 관리 묶음). 설정에서 끄고 켠다
