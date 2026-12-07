@@ -126,6 +126,8 @@ interface Props {
 
 export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, onToggle, onStopwatch, planning = false }: Props) {
   const n = index + 1
+  // 실패는 완료한 세트에만 보인다 (예전에 미완료 세트에 붙은 표시는 무시)
+  const failed = set.done && set.failed
   const name = layout === 'cardio' ? `${n}번` : `${n}세트`
   const num = String
   const stopwatch = (
@@ -145,17 +147,17 @@ export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, 
       ) : (
         <button
           type="button"
-          aria-label={`${name} 종류: ${set.failed ? '실패' : set.kind ? KIND_NAMES[set.kind] : '일반'}`}
+          aria-label={`${name} 종류: ${failed ? '실패' : set.kind ? KIND_NAMES[set.kind] : '일반'}`}
           data-kind={set.kind}
           onClick={onKind}
           className={cn(
             'grid h-11 place-items-center rounded-xl border text-xs font-bold',
             set.kind === 'warmup' && 'text-muted-foreground',
             set.kind && set.kind !== 'warmup' && 'border-primary text-primary',
-            set.failed && 'border-destructive bg-destructive/10 text-destructive',
+            failed && 'border-destructive bg-destructive/10 text-destructive',
           )}
         >
-          {set.failed ? (
+          {failed ? (
             <span className="flex flex-col leading-tight">
               실패
               {set.kind && <span className="text-[10px] font-normal">{KIND_SHORT[set.kind]}</span>}
@@ -175,7 +177,7 @@ export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, 
             label={`${name} 횟수`} value={set.reps ?? 1} format={num} normalize={clampReps} inputMode="numeric" dim={set.done}
             onCommit={reps => onPatch(s => (planning ? { reps } : withReps(s, reps)))}
           />
-          {set.failed && set.target !== undefined && (
+          {failed && set.target !== undefined && (
             <s aria-label={`${name} 계획 ${set.target}회`} className="num pointer-events-none absolute left-1.5 top-0.5 text-[11px] font-semibold text-muted-foreground">
               {set.target}
             </s>

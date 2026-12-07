@@ -213,7 +213,14 @@ describe('워밍업 세트', () => {
 })
 
 describe('계획보다 적게 하면 실패 세트', () => {
-  const base: SetEntry = { weight: 60, reps: 10, sec: null, km: null, done: false }
+  // 완료한 세트의 횟수를 줄일 때만 실패다
+  const base: SetEntry = { weight: 60, reps: 10, sec: null, km: null, done: true }
+  test('완료 전에 횟수를 바꾸면 계획을 고친 것이라 실패가 아니다', () => {
+    const todo = { ...base, done: false }
+    expect(withReps(todo, 8)).toEqual({ reps: 8, target: undefined, failed: undefined })
+    // 예전 방식으로 실패가 붙어 있던 미완료 세트도 고치면 풀린다
+    expect(withReps({ ...todo, reps: 8, target: 10, failed: true }, 8)).toEqual({ reps: 8, target: undefined, failed: undefined })
+  })
   test('채워 둔 횟수보다 적게 적으면 실패로 바뀌고 계획 횟수를 남긴다', () => {
     expect(withReps(base, 7)).toEqual({ reps: 7, target: 10, failed: true })
   })
@@ -229,6 +236,6 @@ describe('계획보다 적게 하면 실패 세트', () => {
   test('다음 운동에는 실패한 횟수 대신 계획 횟수를 깐다', () => {
     const ex = { mode: 'weight_reps' } as Exercise
     const last = { exerciseId: 'e', memo: '', sets: [{ ...base, reps: 7, target: 10, failed: true, done: true }] }
-    expect(initialSets(ex, last)).toEqual([{ ...base, reps: 10 }])
+    expect(initialSets(ex, last)).toEqual([{ ...base, reps: 10, done: false }])
   })
 })

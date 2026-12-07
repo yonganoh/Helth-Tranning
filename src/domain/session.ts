@@ -42,10 +42,12 @@ export function clampWeight(v: unknown): number {
 }
 
 /**
- * 횟수를 고친다. 채워 둔(계획한) 횟수보다 적으면 실패 세트로 표시하고 계획 횟수를 남긴다.
+ * 횟수를 고친다. 완료하기 전에 고치면 계획을 바꾼 것이다.
+ * 완료한 세트를 채워 둔(계획한) 횟수보다 적게 고치면 실패 세트로 표시하고 계획 횟수를 남긴다.
  * 계획만큼 다시 고치면 실패 표시를 지운다.
  */
 export function withReps(set: SetEntry, reps: number): Partial<SetEntry> {
+  if (!set.done) return { reps, target: undefined, failed: undefined }
   const target = set.target ?? set.reps
   if (target !== null && reps < target) return { reps, target, failed: true }
   return { reps, target: undefined, failed: undefined }

@@ -149,7 +149,8 @@ export function ExerciseCard({
     const done = !item.sets[i].done
     void (async () => {
       // 저장이 끝난 최신 값으로 판단한다. 휴식 칸을 고치자마자 눌러도, 두 세트를 빠르게 눌러도 맞다
-      await patchSet(i, () => ({ done }))
+      // 완료를 누르거나 풀 때는 실패 표시를 지운다. 실패는 완료한 뒤 횟수를 줄일 때만 생긴다
+      await patchSet(i, () => ({ done, target: undefined, failed: undefined }))
       const sets = await latestSets()
       if (done && sets.every(x => x.done)) onAllDone()
       if (editing || isCardio) return

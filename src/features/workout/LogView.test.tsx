@@ -285,20 +285,25 @@ test('소리를 끈 설정이면 소리를 예약하지 않는다', async () => 
   expect(alarm.scheduleBeep).not.toHaveBeenCalled()
 })
 
-test('계획한 횟수보다 적게 적으면 실패 세트가 되고, 계획 횟수는 그어서 보여 준다', async () => {
+test('완료 전에 횟수를 줄이면 계획을 고친 것이고, 완료한 뒤 줄이면 실패 세트가 된다', async () => {
   render(<Harness />)
   const reps = await screen.findByLabelText('1세트 횟수')
+  // 오늘은 8회로 하기로 계획을 고친다
   await userEvent.clear(reps)
-  await userEvent.type(reps, '7')
+  await userEvent.type(reps, '8')
+  await userEvent.tab()
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0].reps).toBe(8))
+  expect(screen.getByRole('button', { name: '1세트 종류: 일반' })).toBeInTheDocument()
+  // 하고 나서 6회밖에 못 했다
+  await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
+  await userEvent.clear(reps)
+  await userEvent.type(reps, '6')
   await userEvent.tab()
   expect(await screen.findByRole('button', { name: '1세트 종류: 실패' })).toBeInTheDocument()
-  expect(screen.getByLabelText('1세트 계획 10회')).toHaveTextContent('10')
-  expect(reps).toHaveValue('7')
-  await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0]).toMatchObject({ reps: 7, target: 10, failed: true }))
-  // 다시 계획만큼 고치면 풀린다
-  await userEvent.clear(reps)
-  await userEvent.type(reps, '10')
-  await userEvent.tab()
+  expect(screen.getByLabelText('1세트 계획 8회')).toHaveTextContent('8')
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0]).toMatchObject({ reps: 6, target: 8, failed: true, done: true }))
+  // 완료를 풀면 실패 표시도 풀린다
+  await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
   expect(await screen.findByRole('button', { name: '1세트 종류: 일반' })).toBeInTheDocument()
-  expect(screen.queryByLabelText('1세트 계획 10회')).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('1세트 계획 8회')).not.toBeInTheDocument()
 })
