@@ -1,6 +1,6 @@
 import { db } from './db'
 import { exportBackup, importBackup } from './backup'
-import { addRoutine, updateExercise, addRoutineToPlan, addRoutineToSession, deleteRoutine, ensureSeeded, getPlan, getSession, nextRoutineName, renameRoutine, routinesFor, startSession } from './repo'
+import { addRoutine, overwriteRoutine, updateExercise, addRoutineToPlan, addRoutineToSession, deleteRoutine, ensureSeeded, getPlan, getSession, nextRoutineName, renameRoutine, routinesFor, startSession } from './repo'
 
 const BENCH = 'Barbell_Bench_Press_-_Medium_Grip'
 const FLY = 'Dumbbell_Flyes'
@@ -73,4 +73,12 @@ test('숨긴 종목은 루틴에서 불러오지 않는다', async () => {
   const s = await startSession(Date.now())
   await addRoutineToSession(s.id, r)
   expect((await getSession(s.id))?.items.map(it => it.exerciseId)).toEqual([BENCH])
+})
+
+test('루틴을 지금 종목으로 덮어쓴다. 이름과 부위는 그대로다', async () => {
+  const r = await addRoutine({ part: 'chest', name: '가슴 A', exerciseIds: [BENCH] })
+  await overwriteRoutine(r.id, [FLY, BENCH, FLY])
+  const [after] = await routinesFor('chest')
+  expect(after).toEqual({ ...r, exerciseIds: [FLY, BENCH] })
+  await expect(overwriteRoutine(r.id, [])).rejects.toThrow()
 })

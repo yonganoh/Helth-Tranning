@@ -518,6 +518,13 @@ export async function addRoutine(input: Omit<Routine, 'id'>): Promise<Routine> {
   return r
 }
 
+/** 루틴의 종목을 지금 목록으로 바꾼다. 이름과 부위는 그대로 */
+export async function overwriteRoutine(id: string, exerciseIds: string[]): Promise<void> {
+  const ids = [...new Set(exerciseIds)]
+  if (ids.length === 0) throw new Error('덮어쓸 종목이 없습니다')
+  await db.routines.update(id, { exerciseIds: ids })
+}
+
 export async function renameRoutine(id: string, name: string): Promise<void> {
   const next = name.trim()
   if (next) await db.routines.update(id, { name: next })
