@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { exportBackup, lastBackupAt } from '@/db/backup'
 import { db } from '@/db/db'
-import { saveMyFood } from '@/db/diet'
+import { addMeal, addMealItem, saveMyFood } from '@/db/diet'
 import { getDietTarget } from '@/db/dietTarget'
 import { setBodyEntry } from '@/db/repo'
 import { addItem, addRoutine, allRoutines, getSettings, listBodyMetrics, listExercises, sessionsOn, startSession, updateSettings } from '@/db/repo'
@@ -371,6 +371,25 @@ test('내 음식을 지울 수 있다', async () => {
   renderAt(<SettingsPage />)
   await userEvent.click(await screen.findByRole('button', { name: '내 도시락 지우기' }))
   await waitFor(async () => expect(await db.myFoods.count()).toBe(0))
+})
+
+test('내 음식 이름의 오타를 고치면 이미 기록한 끼니의 이름도 바뀐다', async () => {
+  const food = await saveMyFood({ name: '내 도시락ㄱ', unit: 'g', serving: 300, ingredients: null, kcal: 150, carb: 15, prot: 12, fat: 4, sugar: null, sodium: null })
+  const meal = await addMeal('2026-12-07', 1)
+  await addMealItem(meal.id, { foodId: food.id, name: food.name, unit: 'g', amount: 300, per100: { kcal: 150, carb: 15, prot: 12, fat: 4, sugar: null, sodium: null } })
+  renderAt(<SettingsPage />)
+  const box = await screen.findByLabelText('내 도시락ㄱ 이름')
+  await userEvent.clear(box)
+  await userEvent.type(box, '내 도시락')
+  await userEvent.tab()
+  await waitFor(async () => expect((await db.myFoods.get(food.id))?.name).toBe('내 도시락'))
+  expect((await db.meals.get(meal.id))?.items[0].name).toBe('내 도시락')
+  // 빈 이름은 받지 않는다
+  const again = await screen.findByLabelText('내 도시락 이름')
+  await userEvent.clear(again)
+  await userEvent.tab()
+  expect(again).toHaveValue('내 도시락')
+  expect((await db.myFoods.get(food.id))?.name).toBe('내 도시락')
 })
 
 test('루틴 이름을 바꾸고 지운다', async () => {

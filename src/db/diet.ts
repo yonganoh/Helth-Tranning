@@ -205,6 +205,17 @@ export async function saveMyFood(input: Omit<MyFood, 'id'> & { id?: string }): P
   return food
 }
 
+/** 내 음식 이름을 고친다. 이미 기록한 끼니에 들어간 그 음식 이름도 같이 고친다 (오타 고치기) */
+export async function renameMyFood(id: string, name: string): Promise<void> {
+  const next = name.trim()
+  if (!next) return
+  await db.transaction('rw', db.myFoods, db.meals, async () => {
+    await db.myFoods.update(id, { name: next })
+    const meals = (await db.meals.toArray()).filter(m => m.items.some(it => it.foodId === id))
+    for (const m of meals) await db.meals.put({ ...m, items: m.items.map(it => (it.foodId === id ? { ...it, name: next } : it)) })
+  })
+}
+
 export async function deleteMyFood(id: string): Promise<void> {
   await db.myFoods.delete(id)
 }
