@@ -18,6 +18,7 @@ import { ExerciseSheet } from './ExerciseSheet'
 import { PartPicker } from './PartPicker'
 import { PlanPage } from './PlanPage'
 import { useRestDock } from './RestDock'
+import { LoadRoutineButton } from './LoadRoutineButton'
 import { SaveRoutineDialog } from './SaveRoutineDialog'
 import { StretchList } from './StretchList'
 import { useStopwatch } from './useStopwatch'
@@ -237,11 +238,18 @@ function WorkoutSession() {
     }
     const base = session ?? (dateParam ? await createSessionOn(dateParam) : await startSession(Date.now()))
     const before = base.items.length
+    const trained = new Set(base.items.flatMap(it => exercises.get(it.exerciseId)?.part ?? []))
     const next = await addRoutineToSession(base.id, routine)
+    const fromSheet = part !== null
     setPart(null)
     setExpanded(next && next.items.length > before ? before : null)
-    setView('list')
     if (dateParam) navigate(`/workout?edit=${base.id}`, { replace: true })
+    // 첫 화면에서 루틴을 바로 고르면, 처음 하는 부위일 때 준비 스트레칭을 한 번 보여 준다 (부위를 고를 때와 같다)
+    const p = routine.part
+    if (live && !fromSheet && !trained.has(p) && !offered.includes(p) && pickStretches(stretches, [p], 'pre', 4).length > 0) {
+      setAfterLoad(true)
+      setPrePart(p)
+    } else setView('list')
   }
 
   const finish = async () => {
@@ -559,7 +567,10 @@ function WorkoutSession() {
             isLast={i === session.items.length - 1}
           />
         ))}
-        <Button variant="outline" className="h-11" onClick={() => setSavingRoutine(true)}>루틴으로 저장</Button>
+        <div className="grid grid-cols-2 gap-2 [&>*:only-child]:col-span-2">
+          <LoadRoutineButton onPick={r => void pickRoutine(r)} />
+          <Button variant="outline" className="h-12" onClick={() => setSavingRoutine(true)}>루틴으로 저장</Button>
+        </div>
         <SaveRoutineDialog exerciseIds={session.items.map(it => it.exerciseId)} open={savingRoutine} onOpenChange={setSavingRoutine} />
         <Button
           variant="outline"
@@ -588,6 +599,7 @@ function WorkoutSession() {
           <p className="text-xs text-muted-foreground">불러온 뒤에도 마음대로 고칠 수 있습니다. 아래에서 부위를 골라 따로 시작해도 됩니다.</p>
         </section>
       )}
+      <LoadRoutineButton onPick={r => void pickRoutine(r)} />
       <PartPicker onPick={choosePart} />
       {live && (
         <Button asChild variant="outline" className="h-11">

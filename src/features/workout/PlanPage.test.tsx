@@ -88,3 +88,11 @@ test('계획 화면에서도 루틴을 골라 한 번에 넣는다', async () =>
   await waitFor(async () => expect((await getPlan('2026-12-03'))?.items.map(it => it.exerciseId)).toEqual(['Barbell_Bench_Press_-_Medium_Grip', 'Dumbbell_Flyes']))
   expect(await screen.findByRole('heading', { name: '덤벨 플라이' })).toBeInTheDocument()
 })
+
+test('계획 첫 화면에서도 루틴 불러오기로 넣는다', async () => {
+  await addRoutine({ part: 'leg', name: '하체 A', exerciseIds: ['Barbell_Squat'] })
+  renderAt(<WorkoutPage />, '/workout?plan=2026-12-03')
+  await userEvent.click(await screen.findByRole('button', { name: '루틴 불러오기' }))
+  await userEvent.click(within(await screen.findByRole('dialog', { name: '루틴 불러오기' })).getByRole('button', { name: /하체 A/ }))
+  await waitFor(async () => expect((await getPlan('2026-12-03'))?.items.map(it => it.exerciseId)).toEqual(['Barbell_Squat']))
+})

@@ -9,6 +9,7 @@ import { parseDateKey } from '@/domain/date'
 import type { PartId, Routine } from '@/domain/types'
 import { ExerciseCard } from './ExerciseCard'
 import { ExerciseSheet } from './ExerciseSheet'
+import { LoadRoutineButton } from './LoadRoutineButton'
 import { SaveRoutineDialog } from './SaveRoutineDialog'
 import { planStore } from './itemsStore'
 import { PartPicker } from './PartPicker'
@@ -56,6 +57,7 @@ export function PlanPage({ date, extra }: { date: string; extra?: (items: number
       <div className="flex flex-col gap-4 p-4">
         <h1 className="text-xl font-bold">{planTitle(date)}</h1>
         <p className="text-sm text-muted-foreground">계획에 넣을 부위를 고르세요.</p>
+        <LoadRoutineButton onPick={r => void pickRoutine(r)} />
         <PartPicker onPick={setPart} />
         {items.length > 0 && <Button variant="outline" className="h-12" onClick={() => setPicking(false)}>돌아가기</Button>}
         {part && <ExerciseSheet part={part} open onOpenChange={open => !open && setPart(null)} onPick={id => void pick(id)} onPickRoutine={r => void pickRoutine(r)} />}

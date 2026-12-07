@@ -299,3 +299,33 @@ test('부위를 고르면 그 부위 루틴이 맨 위에 나오고, 누르면 �
   expect(await screen.findByRole('heading', { name: '덤벨 플라이' })).toBeInTheDocument()
   expect((await getActiveSession())?.items.map(it => it.exerciseId)).toEqual([BENCH, 'Dumbbell_Flyes'])
 })
+
+test('첫 화면의 루틴 불러오기에서 모든 부위 루틴을 보고 바로 불러온다', async () => {
+  await addRoutine({ part: 'chest', name: '가슴 A', exerciseIds: [BENCH, 'Dumbbell_Flyes'] })
+  await addRoutine({ part: 'leg', name: '하체 A', exerciseIds: [SQUAT] })
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('button', { name: '루틴 불러오기' }))
+  const dialog = await screen.findByRole('dialog', { name: '루틴 불러오기' })
+  expect(within(dialog).getByText('하체 A')).toBeInTheDocument()
+  await userEvent.click(within(dialog).getByRole('button', { name: /가슴 A/ }))
+  // 처음 하는 부위면 준비 스트레칭을 한 번 보여 준다
+  await userEvent.click(await screen.findByRole('button', { name: '건너뛰기' }))
+  await screen.findByRole('heading', { name: '벤치프레스' })
+  expect((await getActiveSession())?.items.map(it => it.exerciseId)).toEqual([BENCH, 'Dumbbell_Flyes'])
+})
+
+test('운동 중에도 루틴 불러오기로 다른 루틴을 더한다', async () => {
+  await addRoutine({ part: 'leg', name: '하체 A', exerciseIds: [SQUAT] })
+  const s = await startSession(NOW)
+  await addItem(s.id, BENCH)
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('button', { name: '루틴 불러오기' }))
+  await userEvent.click(within(await screen.findByRole('dialog', { name: '루틴 불러오기' })).getByRole('button', { name: /하체 A/ }))
+  await waitFor(async () => expect((await getActiveSession())?.items.map(it => it.exerciseId)).toEqual([BENCH, SQUAT]))
+})
+
+test('루틴이 없으면 루틴 불러오기 버튼이 없다', async () => {
+  renderAt(<WorkoutPage />, '/workout')
+  await screen.findByRole('button', { name: /^가슴/ })
+  expect(screen.queryByRole('button', { name: '루틴 불러오기' })).not.toBeInTheDocument()
+})
