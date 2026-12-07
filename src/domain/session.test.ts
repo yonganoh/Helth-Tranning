@@ -218,11 +218,14 @@ describe('계획보다 적게 하면 실패 세트', () => {
   test('완료 전에 횟수를 바꾸면 계획을 고친 것이라 실패가 아니다', () => {
     const todo = { ...base, done: false }
     expect(withReps(todo, 8)).toEqual({ reps: 8, target: undefined, failed: undefined })
-    // 예전 방식으로 실패가 붙어 있던 미완료 세트도 고치면 풀린다
-    expect(withReps({ ...todo, reps: 8, target: 10, failed: true }, 8)).toEqual({ reps: 8, target: undefined, failed: undefined })
   })
   test('채워 둔 횟수보다 적게 적으면 실패로 바뀌고 계획 횟수를 남긴다', () => {
     expect(withReps(base, 7)).toEqual({ reps: 7, target: 10, failed: true })
+  })
+  test('실패를 직접 고른 세트는 완료 전이어도 계획 횟수를 남긴다', () => {
+    const chosen = { ...base, done: false, target: 10, failed: true }
+    expect(withReps(chosen, 7)).toEqual({ reps: 7, target: 10, failed: true })
+    expect(withReps(chosen, 10)).toEqual({ reps: 10, target: undefined, failed: undefined })
   })
   test('다시 고쳐도 처음 계획 횟수를 기준으로 본다', () => {
     const failed = { ...base, ...withReps(base, 7) }

@@ -126,8 +126,7 @@ interface Props {
 
 export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, onToggle, onStopwatch, planning = false }: Props) {
   const n = index + 1
-  // 실패는 완료한 세트에만 보인다 (예전에 미완료 세트에 붙은 표시는 무시)
-  const failed = set.done && set.failed
+  const failed = Boolean(set.failed)
   const name = layout === 'cardio' ? `${n}번` : `${n}세트`
   const num = String
   const stopwatch = (

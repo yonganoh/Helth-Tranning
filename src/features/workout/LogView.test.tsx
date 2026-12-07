@@ -302,8 +302,30 @@ test('완료 전에 횟수를 줄이면 계획을 고친 것이고, 완료한 �
   expect(await screen.findByRole('button', { name: '1세트 종류: 실패' })).toBeInTheDocument()
   expect(screen.getByLabelText('1세트 계획 8회')).toHaveTextContent('8')
   await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0]).toMatchObject({ reps: 6, target: 8, failed: true, done: true }))
-  // 완료를 풀면 실패 표시도 풀린다
+  // 완료를 풀고 다시 눌러도 실패 기록은 남는다
   await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
-  expect(await screen.findByRole('button', { name: '1세트 종류: 일반' })).toBeInTheDocument()
-  expect(screen.queryByLabelText('1세트 계획 8회')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0]).toMatchObject({ reps: 6, target: 8, failed: true, done: true }))
+  expect(screen.getByRole('button', { name: '1세트 종류: 실패' })).toBeInTheDocument()
+})
+
+test('종류에서 실패를 고르고 횟수를 고치면, 계획 횟수는 그어지고 실제 횟수가 남는다', async () => {
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '1세트 종류: 일반' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^실패/ }))
+  const reps = screen.getByLabelText('1세트 횟수')
+  // 고르자마자 횟수 칸으로 간다
+  await waitFor(() => expect(reps).toHaveFocus())
+  await userEvent.clear(reps)
+  await userEvent.type(reps, '7')
+  await userEvent.tab()
+  expect(await screen.findByLabelText('1세트 계획 10회')).toHaveTextContent('10')
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0]).toMatchObject({ reps: 7, target: 10, failed: true, done: false }))
+  await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0]).toMatchObject({ reps: 7, target: 10, failed: true, done: true }))
+  // 실패를 다시 누르면 풀리고 계획 횟수로 돌아간다
+  await userEvent.click(screen.getByRole('button', { name: '1세트 종류: 실패' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^실패/ }))
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0]).toMatchObject({ reps: 10 }))
+  expect((await getActiveSession())?.items[0].sets[0].failed).toBeFalsy()
 })

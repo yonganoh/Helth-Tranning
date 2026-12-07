@@ -47,7 +47,9 @@ export function clampWeight(v: unknown): number {
  * 계획만큼 다시 고치면 실패 표시를 지운다.
  */
 export function withReps(set: SetEntry, reps: number): Partial<SetEntry> {
-  if (!set.done) return { reps, target: undefined, failed: undefined }
+  // 실패를 직접 고른 세트(또는 이미 실패인 세트)는 완료 전이어도 계획 횟수를 기준으로 본다
+  const chosenFail = set.failed && set.target !== undefined
+  if (!set.done && !chosenFail) return { reps, target: undefined, failed: undefined }
   const target = set.target ?? set.reps
   if (target !== null && reps < target) return { reps, target, failed: true }
   return { reps, target: undefined, failed: undefined }
