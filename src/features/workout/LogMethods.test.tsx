@@ -228,5 +228,5 @@ test('메인 해제를 누르면 메인 표시와 추천이 사라진다', async
   await userEvent.click(await screen.findByRole('button', { name: '벤치프레스 메뉴' }))
   await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '메인 해제' }))
   await waitFor(async () => expect((await getActiveSession())!.items[0].main).toBeFalsy())
-  expect(screen.queryByText('메인')).not.toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByText('메인')).not.toBeInTheDocument())
 })
