@@ -1,10 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ListChecks } from 'lucide-react'
+import { ListChecks, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useExercisesMap, useSettings } from '@/db/hooks'
-import { allRoutines } from '@/db/repo'
+import { allRoutines, deleteRoutine } from '@/db/repo'
 import { PART_IDS } from '@/domain/parts'
 import type { Routine } from '@/domain/types'
 
@@ -14,14 +14,29 @@ export function LoadRoutineButton({ onPick }: { onPick: (routine: Routine) => vo
   const routines = useLiveQuery(allRoutines, [])
   const names = useExercisesMap()
   const [open, setOpen] = useState(false)
+  // 지우기는 한 번 더 누르게 한다
+  const [asking, setAsking] = useState<{ id: string; at: number } | null>(null)
+  const close = () => {
+    setOpen(false)
+    setAsking(null)
+  }
+  // 마지막 루틴을 지우면 창을 닫는다 (나중에 루틴이 생겨도 저절로 열리지 않게)
+  if (open && routines && routines.length === 0) close()
   if (!routines || routines.length === 0) return null
   return (
     <>
-      <Button variant="outline" className="h-12 font-semibold" onClick={() => setOpen(true)}>
+      <Button
+        variant="outline"
+        className="h-12 font-semibold"
+        onClick={() => {
+          setAsking(null)
+          setOpen(true)
+        }}
+      >
         <ListChecks className="size-4" aria-hidden />
         루틴 불러오기
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={o => (o ? setOpen(true) : close())}>
         <DialogContent className="max-h-[85dvh] overflow-y-auto">
           <DialogHeader className="text-left">
             <DialogTitle>루틴 불러오기</DialogTitle>
@@ -34,18 +49,43 @@ export function LoadRoutineButton({ onPick }: { onPick: (routine: Routine) => vo
                 {routines.filter(r => r.part === p).map(r => {
                   const list = r.exerciseIds.map(id => names.get(id)).filter(e => e && !e.hidden).map(e => e!.name)
                   return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => {
-                        setOpen(false)
-                        onPick(r)
-                      }}
-                      className="flex min-h-14 flex-col justify-center rounded-xl bg-surface-2 px-3 py-2 text-left shadow-btn"
-                    >
-                      <span className="font-semibold">{r.name}</span>{' '}
-                      <span className="line-clamp-2 text-xs text-muted-foreground">{list.length}종목 · {list.join(' · ')}</span>
-                    </button>
+                    <div key={r.id} className="flex items-stretch gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          close()
+                          onPick(r)
+                        }}
+                        className="flex min-h-14 min-w-0 flex-1 flex-col justify-center rounded-xl bg-surface-2 px-3 py-2 text-left shadow-btn"
+                      >
+                        <span className="font-semibold">{r.name}</span>{' '}
+                        <span className="line-clamp-2 text-xs text-muted-foreground">{list.length}종목 · {list.join(' · ')}</span>
+                      </button>
+                      {asking?.id === r.id ? (
+                        <button
+                          type="button"
+                          aria-label={`${r.name} 정말 지우기`}
+                          className="shrink-0 rounded-xl bg-destructive px-3 text-sm font-semibold text-white"
+                          onClick={() => {
+                            // 휴지통을 두 번 빨리 누른 것은 지우지 않는다
+                            if (Date.now() - asking.at < 400) return
+                            setAsking(null)
+                            void deleteRoutine(r.id)
+                          }}
+                        >
+                          정말 지우기
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`${r.name} 지우기`}
+                          className="grid w-11 shrink-0 place-items-center rounded-xl text-destructive"
+                          onClick={() => setAsking({ id: r.id, at: Date.now() })}
+                        >
+                          <Trash2 className="size-4" aria-hidden />
+                        </button>
+                      )}
+                    </div>
                   )
                 })}
               </section>

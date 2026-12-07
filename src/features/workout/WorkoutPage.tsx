@@ -26,18 +26,20 @@ import { useStopwatch } from './useStopwatch'
 type View = 'pick' | 'list' | 'finish' | 'discarded'
 
 /** 운동 시간 표시용. 30초마다 다시 그린다 */
-function useNow(on: boolean) {
+/** startedAt이 바뀌면(운동 시간을 고치면) 바로 다시 그린다 */
+function useNow(on: boolean, startedAt?: number) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!on) return
     const tick = () => setNow(Date.now())
+    tick()
     const id = setInterval(tick, 30_000)
     document.addEventListener('visibilitychange', tick)
     return () => {
       clearInterval(id)
       document.removeEventListener('visibilitychange', tick)
     }
-  }, [on])
+  }, [on, startedAt])
   return now
 }
 
@@ -53,11 +55,14 @@ const formatElapsed = (ms: number) => {
   return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${m % 60}분`
 }
 
-/** 1~600분 정수만 받는다 */
-const validMinutes = (text: string | null): number | null => {
+/** 정수 분만 받는다. 끝난 운동은 1~600분, 하는 중인 운동은 0분(지금 시작)도 된다 */
+const validMinutes = (text: string | null, min = 1, max = 600): number | null => {
   const m = Number(text)
-  return text && Number.isInteger(m) && m >= 1 && m <= 600 ? m : null
+  return text && Number.isInteger(m) && m >= min && m <= max ? m : null
 }
+
+/** 하는 중인 운동은 오늘 0시보다 앞으로 시작 시각을 옮기지 않는다 (어제 날짜가 되어 지워지지 않게) */
+const liveMaxMinutes = (now: number) => Math.min(600, Math.floor((now - parseDateKey(dateKey(now)).getTime()) / 60_000))
 
 /** 처음 펼칠 카드: 아직 안 끝난 세트가 있는 첫 종목 */
 const firstOpen = (s: Session, after = -1): number | null => {
@@ -105,7 +110,7 @@ function WorkoutSession() {
   // 펼친 카드. undefined면 아직 안 끝난 첫 종목을 펼친다
   const [expanded, setExpanded] = useState<number | null | undefined>(undefined)
   const stopwatch = useStopwatch(`stopwatch:${live ? 'live' : 'edit'}:${session?.id ?? 'none'}`)
-  const now = useNow(live && !!session)
+  const now = useNow(live && !!session, session?.startedAt)
   const [stretchOpen, setStretchOpen] = useState(false)
   // 오늘 계획 중 아직 운동에 넣지 않은 종목 (지금 하는 운동에서만)
   // 운동 전 스트레칭: 오늘 고른 종목·계획이 없으면 지난번 그 부위 운동에 맞춘다
@@ -229,6 +234,18 @@ function WorkoutSession() {
     setExpanded(next.items.length - 1)
     setView('list')
     if (dateParam) navigate(`/workout?edit=${base.id}`, { replace: true })
+  }
+
+  /** 운동 시간을 m분으로 맞춘다. 하는 중이면 시작 시각을 옮기고(그날 0시보다 앞으로는 안 간다), 끝난 운동이면 끝난 시각을 옮긴다 */
+  const saveDuration = (m: number) => {
+    setDurationText(null)
+    if (!session) return
+    if (live) {
+      // 자정을 넘긴 운동이면 날짜도 오늘로 옮긴다
+      const now = Date.now()
+      const startedAt = now - Math.min(m, liveMaxMinutes(now)) * 60_000
+      void updateSession(session.id, x => ({ ...x, startedAt, date: dateKey(startedAt) }))
+    } else void updateSession(session.id, x => ({ ...x, endedAt: x.startedAt + m * 60_000 }))
   }
 
   const pickRoutine = async (routine: Routine) => {
@@ -400,12 +417,12 @@ function WorkoutSession() {
           <div>
             <dt className="text-[11px] text-muted-foreground">운동 시간</dt>
             <dd className="num text-base font-bold">
-              {!live && session.endedAt !== null ? (
+              {live || session.endedAt !== null ? (
                 <button
                   type="button"
                   aria-label={`운동 시간 ${formatElapsed(minutes)} 고치기`}
                   className="underline decoration-dotted underline-offset-4"
-                  onClick={() => setDurationText(String(Math.max(1, Math.round(minutes / 60_000))))}
+                  onClick={() => setDurationText(String(live ? Math.min(liveMaxMinutes(Date.now()), Math.floor(minutes / 60_000)) : Math.max(1, Math.round(minutes / 60_000))))}
                 >
                   {formatElapsed(minutes)}
                 </button>
@@ -427,30 +444,37 @@ function WorkoutSession() {
           <DialogContent>
             <DialogHeader className="text-left">
               <DialogTitle>운동 시간 고치기</DialogTitle>
-              <DialogDescription>시작 시각은 그대로 두고 끝난 시각을 맞춥니다.</DialogDescription>
+              <DialogDescription>
+                {live
+                  ? '지금까지 한 시간을 맞춥니다. 계획만 적다가 이제 시작한다면 「지금부터 다시 재기」를 누르세요.'
+                  : '시작 시각은 그대로 두고 끝난 시각을 맞춥니다.'}
+              </DialogDescription>
             </DialogHeader>
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="number"
                 inputMode="numeric"
-                min={1}
-                max={600}
+                min={live ? 0 : 1}
+                max={live ? liveMaxMinutes(Date.now()) : 600}
                 aria-label="운동 시간 (분)"
                 value={durationText ?? ''}
                 onChange={e => setDurationText(e.target.value)}
                 className="num h-12 w-28 rounded-xl border bg-transparent px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
               분
+              {live && <span className="text-xs text-muted-foreground">최대 {liveMaxMinutes(Date.now())}분</span>}
             </label>
+            {live && (
+              <Button variant="outline" className="h-11" onClick={() => saveDuration(0)}>지금부터 다시 재기</Button>
+            )}
             <DialogFooter>
               <Button variant="outline" className="h-11" onClick={() => setDurationText(null)}>취소</Button>
               <Button
                 className="h-11"
-                disabled={!validMinutes(durationText)}
+                disabled={validMinutes(durationText, live ? 0 : 1, live ? liveMaxMinutes(Date.now()) : 600) === null}
                 onClick={() => {
-                  const m = validMinutes(durationText)
-                  setDurationText(null)
-                  if (m) void updateSession(session.id, x => ({ ...x, endedAt: x.startedAt + m * 60_000 }))
+                  const m = validMinutes(durationText, live ? 0 : 1, live ? liveMaxMinutes(Date.now()) : 600)
+                  if (m !== null) saveDuration(m)
                 }}
               >
                 저장

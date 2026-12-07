@@ -25,7 +25,7 @@ test('위 바의 버튼으로 화면 밝기와 소리를 바로 바꾼다', asyn
   const theme = await screen.findByRole('button', { name: '어두운 화면으로' })
   await userEvent.click(theme)
   await screen.findByRole('button', { name: '밝은 화면으로' })
-  expect(document.documentElement.classList.contains('dark')).toBe(true)
+  await waitFor(() => expect(document.documentElement.classList.contains('dark')).toBe(true))
   expect((await getSettings()).theme).toBe('dark')
 
   const sound = screen.getByRole('button', { name: '소리' })

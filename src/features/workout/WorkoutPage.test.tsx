@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { db } from '@/db/db'
-import { addItem, addRoutine, getActiveSession, getSession, routinesFor, saveSession, sessionsOn, startSession } from '@/db/repo'
+import { addItem, addRoutine, allRoutines, getActiveSession, getSession, routinesFor, saveSession, sessionsOn, startSession } from '@/db/repo'
 import * as alarm from '@/lib/alarm'
 import { BENCH, renderAt, resetDb, seedFinished, SQUAT } from '@/test/fixtures'
 import { WorkoutPage } from './WorkoutPage'
@@ -209,12 +209,6 @@ test('끝난 운동은 운동 시간을 눌러 분으로 고칠 수 있다', asy
   expect(screen.getByRole('button', { name: '저장' })).toBeDisabled()
 })
 
-test('진행 중인 운동은 운동 시간을 고치는 버튼이 없다', async () => {
-  renderAt(<WorkoutPage />, '/workout')
-  await pickBench()
-  expect(screen.queryByRole('button', { name: /운동 시간 .* 고치기/ })).not.toBeInTheDocument()
-})
-
 test('운동 전체 메모가 저장된다', async () => {
   renderAt(<WorkoutPage />, '/workout')
   await pickBench()
@@ -307,7 +301,7 @@ test('첫 화면의 루틴 불러오기에서 모든 부위 루틴을 보고 바
   await userEvent.click(await screen.findByRole('button', { name: '루틴 불러오기' }))
   const dialog = await screen.findByRole('dialog', { name: '루틴 불러오기' })
   expect(within(dialog).getByText('하체 A')).toBeInTheDocument()
-  await userEvent.click(within(dialog).getByRole('button', { name: /가슴 A/ }))
+  await userEvent.click(within(dialog).getByRole('button', { name: /^가슴 A.*종목/ }))
   // 처음 하는 부위면 준비 스트레칭을 한 번 보여 준다
   await userEvent.click(await screen.findByRole('button', { name: '건너뛰기' }))
   await screen.findByRole('heading', { name: '벤치프레스' })
@@ -320,7 +314,7 @@ test('운동 중에도 루틴 불러오기로 다른 루틴을 더한다', async
   await addItem(s.id, BENCH)
   renderAt(<WorkoutPage />, '/workout')
   await userEvent.click(await screen.findByRole('button', { name: '루틴 불러오기' }))
-  await userEvent.click(within(await screen.findByRole('dialog', { name: '루틴 불러오기' })).getByRole('button', { name: /하체 A/ }))
+  await userEvent.click(within(await screen.findByRole('dialog', { name: '루틴 불러오기' })).getByRole('button', { name: /^하체 A.*종목/ }))
   await waitFor(async () => expect((await getActiveSession())?.items.map(it => it.exerciseId)).toEqual([BENCH, SQUAT]))
 })
 
@@ -328,4 +322,76 @@ test('루틴이 없으면 루틴 불러오기 버튼이 없다', async () => {
   renderAt(<WorkoutPage />, '/workout')
   await screen.findByRole('button', { name: /^가슴/ })
   expect(screen.queryByRole('button', { name: '루틴 불러오기' })).not.toBeInTheDocument()
+})
+
+test('운동 중에도 운동 시간을 고치거나 지금부터 다시 잴 수 있다 (계획만 적다가 시작한 경우)', async () => {
+  const s = await startSession(NOW - 50 * 60_000)
+  await addItem(s.id, BENCH)
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('button', { name: '운동 시간 50분 고치기' }))
+  const box = await screen.findByLabelText('운동 시간 (분)')
+  await userEvent.clear(box)
+  await userEvent.type(box, '15')
+  await userEvent.click(screen.getByRole('button', { name: '저장' }))
+  await waitFor(async () => expect((await getSession(s.id))?.startedAt).toBe(NOW - 15 * 60_000))
+  expect((await getSession(s.id))?.endedAt).toBeNull()
+  await userEvent.click(await screen.findByRole('button', { name: '운동 시간 15분 고치기' }))
+  await userEvent.click(await screen.findByRole('button', { name: '지금부터 다시 재기' }))
+  await waitFor(async () => expect((await getSession(s.id))?.startedAt).toBe(NOW))
+  expect(await screen.findByRole('button', { name: '운동 시간 0분 고치기' })).toBeInTheDocument()
+})
+
+test('루틴 불러오기 창에서 루틴을 지운다 (한 번 묻는다)', async () => {
+  await addRoutine({ part: 'chest', name: '가슴 A', exerciseIds: [BENCH] })
+  await addRoutine({ part: 'leg', name: '하체 A', exerciseIds: [SQUAT] })
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('button', { name: '루틴 불러오기' }))
+  const dialog = await screen.findByRole('dialog', { name: '루틴 불러오기' })
+  await userEvent.click(within(dialog).getByRole('button', { name: '가슴 A 지우기' }))
+  // 두 번 빨리 누른 것은 지우지 않는다
+  await userEvent.click(within(dialog).getByRole('button', { name: '가슴 A 정말 지우기' }))
+  expect((await allRoutines()).length).toBe(2)
+  vi.setSystemTime(NOW + 1000)
+  await userEvent.click(within(dialog).getByRole('button', { name: '가슴 A 정말 지우기' }))
+  await waitFor(async () => expect((await allRoutines()).map(r => r.name)).toEqual(['하체 A']))
+  expect(within(dialog).queryByText('가슴 A')).not.toBeInTheDocument()
+  expect(await getActiveSession()).toBeUndefined()
+})
+
+test('지우기를 눌렀다가 다른 루틴을 불러오면, 다음에 열 때 지우기가 풀려 있다', async () => {
+  await addRoutine({ part: 'chest', name: '가슴 A', exerciseIds: [BENCH] })
+  await addRoutine({ part: 'leg', name: '하체 A', exerciseIds: [SQUAT] })
+  const s = await startSession(NOW)
+  await addItem(s.id, SQUAT)
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('button', { name: '루틴 불러오기' }))
+  let dialog = await screen.findByRole('dialog', { name: '루틴 불러오기' })
+  await userEvent.click(within(dialog).getByRole('button', { name: '가슴 A 지우기' }))
+  await userEvent.click(within(dialog).getByRole('button', { name: /^하체 A.*종목/ }))
+  await userEvent.click(await screen.findByRole('button', { name: '루틴 불러오기' }))
+  dialog = await screen.findByRole('dialog', { name: '루틴 불러오기' })
+  expect(within(dialog).getByRole('button', { name: '가슴 A 지우기' })).toBeInTheDocument()
+  expect(within(dialog).queryByRole('button', { name: '가슴 A 정말 지우기' })).not.toBeInTheDocument()
+})
+
+test('자정을 넘겨 지금부터 다시 재면 오늘 운동이 된다 (지워지지 않는다)', async () => {
+  const late = new Date(2026, 10, 27, 23, 40).getTime()
+  const s = await startSession(late)
+  await addItem(s.id, BENCH)
+  vi.setSystemTime(new Date(2026, 10, 28, 0, 20).getTime())
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('button', { name: '운동 시간 40분 고치기' }))
+  // 오늘 0시 이전으로는 못 간다
+  expect(screen.getByText('최대 20분')).toBeInTheDocument()
+  await userEvent.click(await screen.findByRole('button', { name: '지금부터 다시 재기' }))
+  await waitFor(async () => expect((await getSession(s.id))?.date).toBe('2026-11-28'))
+  expect((await getSession(s.id))?.items).toHaveLength(1)
+})
+
+test('끝난 기록은 열고 그대로 저장해도 끝난 시각이 바뀌지 않는다', async () => {
+  const s = await seedFinished('2026-11-25', [[SQUAT, [[80, 8]]]], 45)
+  await saveSession({ ...s, endedAt: s.startedAt + 45 * 60_000 + 40_000 })
+  renderAt(<WorkoutPage />, `/workout?edit=${s.id}`)
+  await userEvent.click(await screen.findByRole('button', { name: '운동 시간 45분 고치기' }))
+  expect(await screen.findByLabelText('운동 시간 (분)')).toHaveValue(46)
 })
