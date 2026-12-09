@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { addRoutine, getActiveSession, getPlan } from '@/db/repo'
+import { addRoutine, addRoutineToPlan, allRoutines, getActiveSession, getPlan } from '@/db/repo'
 import { renderAt, resetDb } from '@/test/fixtures'
 import { WorkoutPage } from './WorkoutPage'
 
@@ -95,4 +95,24 @@ test('계획 첫 화면에서도 루틴 불러오기로 넣는다', async () => 
   await userEvent.click(await screen.findByRole('button', { name: '루틴 불러오기' }))
   await userEvent.click(within(await screen.findByRole('dialog', { name: '루틴 불러오기' })).getByRole('button', { name: /^하체 A.*종목/ }))
   await waitFor(async () => expect((await getPlan('2026-12-03'))?.items.map(it => it.exerciseId)).toEqual(['Barbell_Squat']))
+})
+
+test('계획에서 적은 무게·횟수가 루틴에 저장되고, 다른 날 계획에 불러오면 그대로 나온다', async () => {
+  renderAt(<WorkoutPage />, '/workout?plan=2026-12-03')
+  const card = await planBench()
+  const weight = within(card).getByLabelText('1세트 무게')
+  await userEvent.clear(weight)
+  await userEvent.type(weight, '82.5')
+  const reps = within(card).getByLabelText('1세트 횟수')
+  await userEvent.clear(reps)
+  await userEvent.type(reps, '7')
+  await userEvent.tab()
+  await waitFor(async () => expect((await getPlan('2026-12-03'))?.items[0].sets[0]).toMatchObject({ weight: 82.5, reps: 7 }))
+  await userEvent.click(screen.getByRole('button', { name: '루틴으로 저장' }))
+  const dialog = await screen.findByRole('dialog', { name: '루틴으로 저장' })
+  await userEvent.click(within(dialog).getByRole('button', { name: '저장' }))
+  await waitFor(async () => expect((await allRoutines())[0]?.sets?.['Barbell_Bench_Press_-_Medium_Grip']?.[0]).toMatchObject({ weight: 82.5, reps: 7 }))
+
+  await addRoutineToPlan('2026-12-05', (await allRoutines())[0])
+  expect((await getPlan('2026-12-05'))?.items[0].sets[0]).toMatchObject({ weight: 82.5, reps: 7, done: false })
 })

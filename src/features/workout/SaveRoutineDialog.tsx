@@ -6,10 +6,12 @@ import { Input } from '@/components/ui/input'
 import { useExercisesMap, useSettings } from '@/db/hooks'
 import { addRoutine, allRoutines, nextRoutineName, overwriteRoutine } from '@/db/repo'
 import { PART_IDS } from '@/domain/parts'
-import type { PartId } from '@/domain/types'
+import { routineSetsOf } from '@/domain/session'
+import type { PartId, SessionItem } from '@/domain/types'
 
-/** 지금 목록의 종목을 루틴으로 저장한다. 부위는 가장 많은 종목의 부위, 이름은 "가슴 루틴 n"이 기본 */
-export function SaveRoutineDialog({ exerciseIds, open, onOpenChange }: { exerciseIds: string[]; open: boolean; onOpenChange: (open: boolean) => void }) {
+/** 지금 목록의 종목과 세트(무게·횟수)를 루틴으로 저장한다. 부위는 가장 많은 종목의 부위, 이름은 "가슴 루틴 n"이 기본 */
+export function SaveRoutineDialog({ items, open, onOpenChange }: { items: SessionItem[]; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const exerciseIds = items.map(it => it.exerciseId)
   const settings = useSettings()
   const exercises = useExercisesMap()
   const counts = new Map<PartId, number>()
@@ -36,11 +38,11 @@ export function SaveRoutineDialog({ exerciseIds, open, onOpenChange }: { exercis
   }
   const overwrite = async (id: string) => {
     if (!asking || asking.id !== id || Date.now() - asking.at < 400) return
-    await overwriteRoutine(id, exerciseIds)
+    await overwriteRoutine(id, exerciseIds, routineSetsOf(items))
     close()
   }
   const save = async () => {
-    await addRoutine({ part, name, exerciseIds })
+    await addRoutine({ part, name, exerciseIds, sets: routineSetsOf(items) })
     close()
   }
 
@@ -50,7 +52,7 @@ export function SaveRoutineDialog({ exerciseIds, open, onOpenChange }: { exercis
         <DialogHeader className="text-left">
           <DialogTitle>루틴으로 저장</DialogTitle>
           <DialogDescription>
-            종목 {new Set(exerciseIds).size}개를 저장합니다. 다음에 부위를 고르면 맨 위에 나옵니다.
+            종목 {new Set(exerciseIds).size}개와 세트의 무게·횟수를 저장합니다. 다음에 부위를 고르면 맨 위에 나옵니다.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2">

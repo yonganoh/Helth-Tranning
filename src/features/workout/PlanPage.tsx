@@ -99,7 +99,7 @@ export function PlanPage({ date, extra }: { date: string; extra?: (items: number
         />
       ))}
       <Button variant="outline" className="h-11" onClick={() => setSavingRoutine(true)}>루틴으로 저장</Button>
-      <SaveRoutineDialog exerciseIds={items.map(it => it.exerciseId)} open={savingRoutine} onOpenChange={setSavingRoutine} />
+      <SaveRoutineDialog items={items} open={savingRoutine} onOpenChange={setSavingRoutine} />
       <Button variant="outline" className="h-12 text-destructive" onClick={() => setConfirmDelete(true)}>계획 지우기</Button>
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent>

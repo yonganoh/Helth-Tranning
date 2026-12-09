@@ -2,9 +2,9 @@ import seed from '@/data/exercises.json'
 import stretchSeed from '@/data/stretches.json'
 import { dateKey } from '@/domain/date'
 import { DEFAULT_SETTINGS } from '@/domain/parts'
-import { completedItems, initialSets, workingItems } from '@/domain/session'
+import { completedItems, initialSets, templateSets, workingItems } from '@/domain/session'
 import type {
-  BodyEntry, BodyMetric, Exercise, PartId, Plan, RecordMode, Routine, Session, SessionItem, Settings, Stretch, StretchWhen,
+  BodyEntry, BodyMetric, Exercise, PartId, Plan, RecordMode, Routine, Session, SessionItem, SetEntry, Settings, Stretch, StretchWhen,
 } from '@/domain/types'
 import { db } from './db'
 
@@ -186,10 +186,11 @@ export async function startSession(now: number): Promise<Session> {
   return s
 }
 
-export async function addItem(sessionId: string, exerciseId: string): Promise<Session> {
+/** sets: 루틴에 저장해 둔 세트. 없으면 지난 기록으로 채운다 */
+export async function addItem(sessionId: string, exerciseId: string, sets?: SetEntry[]): Promise<Session> {
   const [s, ex] = await Promise.all([db.sessions.get(sessionId), db.exercises.get(exerciseId)])
   if (!s || !ex) throw new Error('운동 또는 종목을 찾을 수 없습니다')
-  const item: SessionItem = { exerciseId, sets: initialSets(ex, await lastItemFor(exerciseId)), memo: '' }
+  const item: SessionItem = { exerciseId, sets: sets?.length ? templateSets(sets) : initialSets(ex, await lastItemFor(exerciseId)), memo: '' }
   // 지난 운동에서 메인이었던 근력 종목을 고르면 메인이 된다. 처음 하는 종목·웜업 종목은 메인이 되지 않는다
   // 운동법은 그 종목에서 지난번에 쓴 것, 없으면 기본값. 지난 날짜의 끝난 운동에 더하는 종목은 메인으로 삼지 않는다
   if (s.endedAt === null && canBeMain(ex) && !s.items.some(it => it.main) && (await wasMainLastTime(exerciseId))) {
@@ -255,10 +256,10 @@ export async function deletePlan(date: string): Promise<void> {
 }
 
 /** 계획에 종목을 더한다. 지난번 값이 깔리고, 계획에 메인이 없으면 첫 근력 종목이 메인이 된다 */
-export async function addPlanItem(date: string, exerciseId: string): Promise<Plan> {
+export async function addPlanItem(date: string, exerciseId: string, sets?: SetEntry[]): Promise<Plan> {
   const ex = await db.exercises.get(exerciseId)
   if (!ex) throw new Error('종목을 찾을 수 없습니다')
-  const item: SessionItem = { exerciseId, sets: initialSets(ex, await lastItemFor(exerciseId)), memo: '' }
+  const item: SessionItem = { exerciseId, sets: sets?.length ? templateSets(sets) : initialSets(ex, await lastItemFor(exerciseId)), memo: '' }
   const wasMain = canBeMain(ex) && (await wasMainLastTime(exerciseId))
   let out: Plan = { date, items: [] }
   await updatePlan(date, p => {
@@ -522,15 +523,19 @@ export async function addRoutine(input: Omit<Routine, 'id'>): Promise<Routine> {
   const exerciseIds = [...new Set(input.exerciseIds)]
   if (!name || exerciseIds.length === 0) throw new Error('루틴 이름과 종목이 필요합니다')
   const r: Routine = { id: crypto.randomUUID(), part: input.part, name, exerciseIds }
+  if (input.sets) r.sets = pickSets(input.sets, exerciseIds)
   await db.routines.add(r)
   return r
 }
 
-/** 루틴의 종목을 지금 목록으로 바꾼다. 이름과 부위는 그대로 */
-export async function overwriteRoutine(id: string, exerciseIds: string[]): Promise<void> {
+const pickSets = (sets: Record<string, SetEntry[]>, ids: string[]) =>
+  Object.fromEntries(ids.filter(id => sets[id]?.length).map(id => [id, templateSets(sets[id])]))
+
+/** 루틴의 종목(과 세트)을 지금 목록으로 바꾼다. 이름과 부위는 그대로 */
+export async function overwriteRoutine(id: string, exerciseIds: string[], sets?: Record<string, SetEntry[]>): Promise<void> {
   const ids = [...new Set(exerciseIds)]
   if (ids.length === 0) throw new Error('덮어쓸 종목이 없습니다')
-  await db.routines.update(id, { exerciseIds: ids })
+  await db.routines.update(id, { exerciseIds: ids, sets: sets ? pickSets(sets, ids) : undefined })
 }
 
 export async function renameRoutine(id: string, name: string): Promise<void> {
@@ -569,7 +574,7 @@ export async function addRoutineToSession(sessionId: string, routine: Routine): 
   let s = await db.sessions.get(sessionId)
   for (const id of routine.exerciseIds) {
     if (!s || s.items.some(it => it.exerciseId === id) || !(await usable(id))) continue
-    s = await addItem(sessionId, id)
+    s = await addItem(sessionId, id, routine.sets?.[id])
   }
   return s
 }
@@ -579,7 +584,7 @@ export async function addRoutineToPlan(date: string, routine: Routine): Promise<
   let p = await getPlan(date)
   for (const id of routine.exerciseIds) {
     if (p?.items.some(it => it.exerciseId === id) || !(await usable(id))) continue
-    p = await addPlanItem(date, id)
+    p = await addPlanItem(date, id, routine.sets?.[id])
   }
   return p
 }

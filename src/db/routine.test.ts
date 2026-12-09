@@ -1,6 +1,7 @@
 import { db } from './db'
 import { exportBackup, importBackup } from './backup'
 import { addRoutine, overwriteRoutine, updateExercise, addRoutineToPlan, addRoutineToSession, deleteRoutine, ensureSeeded, getPlan, getSession, nextRoutineName, renameRoutine, routinesFor, startSession } from './repo'
+import { routineSetsOf } from '@/domain/session'
 
 const BENCH = 'Barbell_Bench_Press_-_Medium_Grip'
 const FLY = 'Dumbbell_Flyes'
@@ -81,4 +82,38 @@ test('루틴을 지금 종목으로 덮어쓴다. 이름과 부위는 그대로�
   const [after] = await routinesFor('chest')
   expect(after).toEqual({ ...r, exerciseIds: [FLY, BENCH] })
   await expect(overwriteRoutine(r.id, [])).rejects.toThrow()
+})
+
+const set = (weight: number, reps: number, extra: object = {}) => ({ weight, reps, sec: null, km: null, done: true, ...extra })
+
+test('루틴에 세트(무게·횟수)를 저장하고, 불러오면 그대로 미완료로 들어간다', async () => {
+  const items = [
+    { exerciseId: BENCH, memo: '', sets: [set(60, 10, { kind: 'warmup' }), set(80, 6, { target: 8, failed: true }), set(80, 8, { auto: true })] },
+    { exerciseId: FLY, memo: '', sets: [set(14, 12)] },
+  ]
+  const r = await addRoutine({ part: 'chest', name: '가슴', exerciseIds: [BENCH, FLY], sets: routineSetsOf(items) })
+  const [saved] = await routinesFor('chest')
+  expect(saved.sets?.[BENCH]).toEqual([
+    { weight: 60, reps: 10, sec: null, km: null, done: false, kind: 'warmup' },
+    { weight: 80, reps: 8, sec: null, km: null, done: false },
+    { weight: 80, reps: 8, sec: null, km: null, done: false },
+  ])
+  const s = await startSession(Date.now())
+  await addRoutineToSession(s.id, saved)
+  const loaded = (await getSession(s.id))!.items
+  expect(loaded[0].sets.map(x => [x.weight, x.reps, x.done])).toEqual([[60, 10, false], [80, 8, false], [80, 8, false]])
+  expect(loaded[1].sets.map(x => [x.weight, x.reps])).toEqual([[14, 12]])
+
+  await addRoutineToPlan('2026-12-10', r)
+  expect((await getPlan('2026-12-10'))!.items[1].sets.map(x => [x.weight, x.reps])).toEqual([[14, 12]])
+})
+
+test('덮어쓰기는 세트도 바꾸고, 세트를 저장한 루틴도 백업·복원된다', async () => {
+  const r = await addRoutine({ part: 'chest', name: '가슴', exerciseIds: [BENCH] })
+  await overwriteRoutine(r.id, [BENCH], { [BENCH]: [set(90, 5)] })
+  expect((await routinesFor('chest'))[0].sets?.[BENCH].map(x => [x.weight, x.reps, x.done])).toEqual([[90, 5, false]])
+  const file = await exportBackup(1)
+  await db.routines.clear()
+  await importBackup(file)
+  expect((await routinesFor('chest'))[0].sets?.[BENCH].map(x => [x.weight, x.reps])).toEqual([[90, 5]])
 })

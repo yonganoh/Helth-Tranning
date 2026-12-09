@@ -597,7 +597,7 @@ function WorkoutSession() {
           <LoadRoutineButton onPick={r => void pickRoutine(r)} />
           <Button variant="outline" className="h-12" onClick={() => setSavingRoutine(true)}>루틴으로 저장</Button>
         </div>
-        <SaveRoutineDialog exerciseIds={session.items.map(it => it.exerciseId)} open={savingRoutine} onOpenChange={setSavingRoutine} />
+        <SaveRoutineDialog items={session.items} open={savingRoutine} onOpenChange={setSavingRoutine} />
         <Button
           variant="outline"
           className="h-12 font-semibold"

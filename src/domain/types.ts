@@ -83,6 +83,8 @@ export interface Routine {
   part: PartId
   name: string
   exerciseIds: string[]
+  /** 종목별로 저장한 세트(무게·횟수 등). 없거나 빠진 종목은 지난 기록으로 채운다 */
+  sets?: Record<string, SetEntry[]>
 }
 
 export interface Plan {

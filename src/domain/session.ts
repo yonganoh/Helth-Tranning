@@ -29,6 +29,18 @@ export function initialSets(ex: Exercise, last: SessionItem | undefined): SetEnt
   return Array.from({ length: FIRST_TIME_SETS }, () => blankSet(ex.mode))
 }
 
+/** 루틴·계획에 저장할 세트: 완료·실패 표시와 자동 계산 표시를 지우고, 못 채운 세트는 계획했던 횟수로 */
+export function templateSets(sets: SetEntry[]): SetEntry[] {
+  return sets.map(({ auto: _a, target, failed: _f, ...x }) => ({ ...x, reps: target ?? x.reps, done: false }))
+}
+
+/** 목록의 종목별 세트. 같은 종목이 두 번이면 처음 것 */
+export function routineSetsOf(items: SessionItem[]): Record<string, SetEntry[]> {
+  const out: Record<string, SetEntry[]> = {}
+  for (const it of items) if (!(it.exerciseId in out) && it.sets.length > 0) out[it.exerciseId] = templateSets(it.sets)
+  return out
+}
+
 function toNumber(v: unknown): number {
   // 소수점을 쉼표로 적는 습관도 받는다 (62,5 → 62.5)
   const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(',', '.'))

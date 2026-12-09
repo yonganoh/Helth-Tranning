@@ -1,3 +1,4 @@
+import { templateSets } from './session'
 import type { BodyEntry, BodyMetric, Exercise, Meal, MyFood, Plan, Routine, Session, SessionItem, Settings, Stretch } from './types'
 
 export const BACKUP_APP = 'workout-log'
@@ -97,7 +98,8 @@ export function readBackup(text: string): ReadResult {
     // 계획은 id 대신 날짜가 열쇠다
     (data.plans === undefined || (Array.isArray(data.plans) && data.plans.every(p => isRecord(p) && planOk(p)))) &&
     (data.routines === undefined ||
-      rows(data.routines, r => isText(r.name) && PARTS.includes(r.part as string) && Array.isArray(r.exerciseIds) && r.exerciseIds.every(isText))) &&
+      rows(data.routines, r => isText(r.name) && PARTS.includes(r.part as string) && Array.isArray(r.exerciseIds) && r.exerciseIds.every(isText) &&
+        (r.sets === undefined || (isRecord(r.sets) && Object.values(r.sets).every(v => Array.isArray(v) && v.every(isRecord)))))) &&
     (data.myFoods === undefined ||
       rows(data.myFoods, f => isText(f.name) && nutrientsOk(f) && (f.ingredients == null || (Array.isArray(f.ingredients) && f.ingredients.every(itemOk))))) &&
     (data.diet === undefined || data.diet === null || isRecord(data.diet))
@@ -156,7 +158,13 @@ export function normalizeBackup(file: BackupFile): BackupFile {
         date: p.date,
         items: cleanItems(p.items).map(it => ({ ...it, sets: it.sets.map(({ auto: _a, ...x }) => ({ ...x, done: false })) })),
       })),
-      routines: (d.routines ?? []).filter((r, i, all) => all.findIndex(x => x.id === r.id) === i).map(r => ({ id: r.id, part: r.part, name: r.name, exerciseIds: [...new Set(r.exerciseIds)] })),
+      routines: (d.routines ?? []).filter((r, i, all) => all.findIndex(x => x.id === r.id) === i).map(r => {
+        const exerciseIds = [...new Set(r.exerciseIds)]
+        const sets = r.sets
+          ? Object.fromEntries(exerciseIds.filter(id => r.sets![id]?.length).map(id => [id, templateSets(cleanItems([{ exerciseId: id, sets: r.sets![id], memo: '' }])[0].sets)]))
+          : undefined
+        return sets ? { id: r.id, part: r.part, name: r.name, exerciseIds, sets } : { id: r.id, part: r.part, name: r.name, exerciseIds }
+      }),
       meals: (d.meals ?? []).map(m => ({
         ...m, name: m.name ?? '',
         items: m.items.map(it => ({ ...it, unit: it.unit === 'ml' ? 'ml' : 'g', per100: { ...it.per100, sugar: numOrNull(it.per100.sugar), sodium: numOrNull(it.per100.sodium) } })),
