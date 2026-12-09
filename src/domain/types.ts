@@ -85,6 +85,8 @@ export interface Routine {
   exerciseIds: string[]
   /** 종목별로 저장한 세트(무게·횟수 등). 없거나 빠진 종목은 지난 기록으로 채운다 */
   sets?: Record<string, SetEntry[]>
+  /** 종목별로 저장한 메모. 빈 메모는 넣지 않는다 */
+  memos?: Record<string, string>
 }
 
 export interface Plan {

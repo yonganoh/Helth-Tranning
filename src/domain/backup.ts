@@ -99,7 +99,8 @@ export function readBackup(text: string): ReadResult {
     (data.plans === undefined || (Array.isArray(data.plans) && data.plans.every(p => isRecord(p) && planOk(p)))) &&
     (data.routines === undefined ||
       rows(data.routines, r => isText(r.name) && PARTS.includes(r.part as string) && Array.isArray(r.exerciseIds) && r.exerciseIds.every(isText) &&
-        (r.sets === undefined || (isRecord(r.sets) && Object.values(r.sets).every(v => Array.isArray(v) && v.every(isRecord)))))) &&
+        (r.sets === undefined || (isRecord(r.sets) && Object.values(r.sets).every(v => Array.isArray(v) && v.every(isRecord)))) &&
+        (r.memos === undefined || (isRecord(r.memos) && Object.values(r.memos).every(isText))))) &&
     (data.myFoods === undefined ||
       rows(data.myFoods, f => isText(f.name) && nutrientsOk(f) && (f.ingredients == null || (Array.isArray(f.ingredients) && f.ingredients.every(itemOk))))) &&
     (data.diet === undefined || data.diet === null || isRecord(data.diet))
@@ -163,7 +164,8 @@ export function normalizeBackup(file: BackupFile): BackupFile {
         const sets = r.sets
           ? Object.fromEntries(exerciseIds.filter(id => r.sets![id]?.length).map(id => [id, templateSets(cleanItems([{ exerciseId: id, sets: r.sets![id], memo: '' }])[0].sets)]))
           : undefined
-        return sets ? { id: r.id, part: r.part, name: r.name, exerciseIds, sets } : { id: r.id, part: r.part, name: r.name, exerciseIds }
+        const memos = r.memos ? Object.fromEntries(exerciseIds.filter(id => r.memos![id]?.trim()).map(id => [id, r.memos![id].trim()])) : undefined
+        return { id: r.id, part: r.part, name: r.name, exerciseIds, ...(sets ? { sets } : {}), ...(memos ? { memos } : {}) }
       }),
       meals: (d.meals ?? []).map(m => ({
         ...m, name: m.name ?? '',

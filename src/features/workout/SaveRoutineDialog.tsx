@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { useExercisesMap, useSettings } from '@/db/hooks'
 import { addRoutine, allRoutines, nextRoutineName, overwriteRoutine } from '@/db/repo'
 import { PART_IDS } from '@/domain/parts'
-import { routineSetsOf } from '@/domain/session'
+import { routineMemosOf, routineSetsOf } from '@/domain/session'
 import type { PartId, SessionItem } from '@/domain/types'
 
 /** 지금 목록의 종목과 세트(무게·횟수)를 루틴으로 저장한다. 부위는 가장 많은 종목의 부위, 이름은 "가슴 루틴 n"이 기본 */
@@ -38,11 +38,11 @@ export function SaveRoutineDialog({ items, open, onOpenChange }: { items: Sessio
   }
   const overwrite = async (id: string) => {
     if (!asking || asking.id !== id || Date.now() - asking.at < 400) return
-    await overwriteRoutine(id, exerciseIds, routineSetsOf(items))
+    await overwriteRoutine(id, exerciseIds, routineSetsOf(items), routineMemosOf(items))
     close()
   }
   const save = async () => {
-    await addRoutine({ part, name, exerciseIds, sets: routineSetsOf(items) })
+    await addRoutine({ part, name, exerciseIds, sets: routineSetsOf(items), memos: routineMemosOf(items) })
     close()
   }
 
@@ -52,7 +52,7 @@ export function SaveRoutineDialog({ items, open, onOpenChange }: { items: Sessio
         <DialogHeader className="text-left">
           <DialogTitle>루틴으로 저장</DialogTitle>
           <DialogDescription>
-            종목 {new Set(exerciseIds).size}개와 세트의 무게·횟수를 저장합니다. 다음에 부위를 고르면 맨 위에 나옵니다.
+            종목 {new Set(exerciseIds).size}개와 세트의 무게·횟수, 메모를 저장합니다. 다음에 부위를 고르면 맨 위에 나옵니다.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2">

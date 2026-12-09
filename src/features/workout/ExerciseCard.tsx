@@ -68,7 +68,7 @@ interface Props {
   /** 그 운동(계획)의 날짜. 어시스트 종목의 실제 무게(체중 − 보조)를 그날 체중으로 계산한다. 없으면 오늘 */
   date?: string
   /** 끝난 운동을 고치는 중이면 휴식 타이머와 추천을 띄우지 않는다 */
-  /** live: 지금 하는 운동, edit: 끝난 운동 고치기, plan: 계획 (완료·휴식·스톱워치·메모 없음) */
+  /** live: 지금 하는 운동, edit: 끝난 운동 고치기, plan: 계획 (완료·휴식·스톱워치 없음) */
   mode: 'live' | 'edit' | 'plan'
   expanded: boolean
   onExpand: (open: boolean) => void
@@ -297,7 +297,7 @@ export function ExerciseCard({
             </Button>
           )}
 
-          {!planning && <Input
+          <Input
             aria-label="종목 메모"
             placeholder="메모 (선택)"
             value={memo}
@@ -307,7 +307,7 @@ export function ExerciseCard({
               void store.update(items => items.map((it, i) => (i === itemIndex ? { ...it, memo } : it)))
             }}
             className="h-11"
-          />}
+          />
         </>
       )}
 

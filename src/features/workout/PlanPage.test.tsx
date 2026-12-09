@@ -116,3 +116,15 @@ test('계획에서 적은 무게·횟수가 루틴에 저장되고, 다른 날 �
   await addRoutineToPlan('2026-12-05', (await allRoutines())[0])
   expect((await getPlan('2026-12-05'))?.items[0].sets[0]).toMatchObject({ weight: 82.5, reps: 7, done: false })
 })
+
+test('계획 카드에도 메모를 적을 수 있고, 루틴으로 저장하면 메모도 들어간다', async () => {
+  renderAt(<WorkoutPage />, '/workout?plan=2026-12-03')
+  const card = await planBench()
+  await userEvent.type(within(card).getByLabelText('종목 메모'), '어깨 조심')
+  await userEvent.tab()
+  await waitFor(async () => expect((await getPlan('2026-12-03'))?.items[0].memo).toBe('어깨 조심'))
+  await userEvent.click(screen.getByRole('button', { name: '루틴으로 저장' }))
+  const dialog = await screen.findByRole('dialog', { name: '루틴으로 저장' })
+  await userEvent.click(within(dialog).getByRole('button', { name: '저장' }))
+  await waitFor(async () => expect((await allRoutines())[0]?.memos).toEqual({ 'Barbell_Bench_Press_-_Medium_Grip': '어깨 조심' }))
+})

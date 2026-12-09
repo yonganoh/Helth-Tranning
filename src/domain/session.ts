@@ -41,6 +41,16 @@ export function routineSetsOf(items: SessionItem[]): Record<string, SetEntry[]> 
   return out
 }
 
+/** 목록의 종목별 메모(비어 있지 않은 것만). 같은 종목이 두 번이면 처음 것 */
+export function routineMemosOf(items: SessionItem[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const it of items) {
+    const memo = (it.memo ?? '').trim()
+    if (memo && !(it.exerciseId in out)) out[it.exerciseId] = memo
+  }
+  return out
+}
+
 function toNumber(v: unknown): number {
   // 소수점을 쉼표로 적는 습관도 받는다 (62,5 → 62.5)
   const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(',', '.'))

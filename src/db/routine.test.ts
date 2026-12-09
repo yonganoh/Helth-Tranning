@@ -1,7 +1,7 @@
 import { db } from './db'
 import { exportBackup, importBackup } from './backup'
 import { addRoutine, overwriteRoutine, updateExercise, addRoutineToPlan, addRoutineToSession, deleteRoutine, ensureSeeded, getPlan, getSession, nextRoutineName, renameRoutine, routinesFor, startSession } from './repo'
-import { routineSetsOf } from '@/domain/session'
+import { routineMemosOf, routineSetsOf } from '@/domain/session'
 
 const BENCH = 'Barbell_Bench_Press_-_Medium_Grip'
 const FLY = 'Dumbbell_Flyes'
@@ -116,4 +116,24 @@ test('덮어쓰기는 세트도 바꾸고, 세트를 저장한 루틴도 백업�
   await db.routines.clear()
   await importBackup(file)
   expect((await routinesFor('chest'))[0].sets?.[BENCH].map(x => [x.weight, x.reps])).toEqual([[90, 5]])
+})
+
+test('루틴에 종목 메모도 저장되고, 불러오면 메모가 따라온다. 덮어쓰기·백업도 메모를 지킨다', async () => {
+  const items = [
+    { exerciseId: BENCH, memo: ' 그립 넓게 ', sets: [set(80, 8)] },
+    { exerciseId: FLY, memo: '', sets: [set(14, 12)] },
+  ]
+  const r = await addRoutine({ part: 'chest', name: '가슴', exerciseIds: [BENCH, FLY], sets: routineSetsOf(items), memos: routineMemosOf(items) })
+  expect(r.memos).toEqual({ [BENCH]: '그립 넓게' })
+  const s = await startSession(Date.now())
+  await addRoutineToSession(s.id, r)
+  expect((await getSession(s.id))!.items.map(it => it.memo)).toEqual(['그립 넓게', ''])
+  await addRoutineToPlan('2026-12-11', r)
+  expect((await getPlan('2026-12-11'))!.items[0].memo).toBe('그립 넓게')
+
+  await overwriteRoutine(r.id, [FLY], undefined, { [FLY]: '천천히 내리기' })
+  const file = await exportBackup(1)
+  await db.routines.clear()
+  await importBackup(file)
+  expect((await routinesFor('chest'))[0].memos).toEqual({ [FLY]: '천천히 내리기' })
 })
