@@ -1,3 +1,4 @@
+import { assistedLoad } from './body'
 import { dateKey, parseDateKey } from './date'
 import { PART_IDS } from './parts'
 import { workingItems } from './session'
@@ -51,17 +52,26 @@ export interface TrendPoint {
   km?: number
 }
 
-/** 종목의 날짜별 추세. 날짜 오름차순 */
-export function exerciseTrend(sessions: Session[], ex: Exercise): TrendPoint[] {
+/**
+ * 종목의 날짜별 추세. 날짜 오름차순.
+ * 어시스트 종목은 bodyWeightAt으로 체중을 알면 실제 무게(체중 − 보조, 높을수록 좋음),
+ * 모르면 보조 무게(적을수록 좋음)
+ */
+export function exerciseTrend(
+  sessions: Session[],
+  ex: Exercise,
+  bodyWeightAt: (date: string) => number | null = () => null,
+): TrendPoint[] {
   const byDate = new Map<string, { best: number; sec: number; km: number }>()
   for (const s of sessions) {
     if (s.endedAt === null) continue
     for (const it of workingItems(s)) {
       if (it.exerciseId !== ex.id) continue
-      const assist = ex.mode === 'assist_reps'
+      const bw = ex.mode === 'assist_reps' ? bodyWeightAt(s.date) : null
+      const assist = ex.mode === 'assist_reps' && bw === null
       const cur = byDate.get(s.date) ?? { best: assist ? Infinity : 0, sec: 0, km: 0 }
       for (const set of it.sets) {
-        const v = ex.mode === 'weight_reps' || assist ? (set.weight ?? 0) : ex.mode === 'reps' ? (set.reps ?? 0) : (set.sec ?? 0)
+        const v = bw !== null ? assistedLoad(bw, set.weight ?? 0) : ex.mode === 'weight_reps' || assist ? (set.weight ?? 0) : ex.mode === 'reps' ? (set.reps ?? 0) : (set.sec ?? 0)
         // 보조 무게는 적을수록 좋다
         cur.best = assist ? Math.min(cur.best, v) : Math.max(cur.best, v)
         cur.sec += set.sec ?? 0
@@ -73,7 +83,7 @@ export function exerciseTrend(sessions: Session[], ex: Exercise): TrendPoint[] {
   const dates = [...byDate.keys()].sort()
   const cardio = ex.mode === 'time_distance'
   const useKm = cardio && dates.some(d => byDate.get(d)!.km > 0)
-  const lowerIsBetter = ex.mode === 'assist_reps'
+  const lowerIsBetter = ex.mode === 'assist_reps' && dates.some(d => bodyWeightAt(d) === null)
   let top = lowerIsBetter ? Infinity : -Infinity
   // 거리 추세에서는 거리를 적지 않은 날을 뺀다 (0으로 그리면 뚝 떨어진 것처럼 보인다)
   const shown = useKm ? dates.filter(d => byDate.get(d)!.km > 0) : dates
@@ -87,8 +97,9 @@ export function exerciseTrend(sessions: Session[], ex: Exercise): TrendPoint[] {
 }
 
 /** 추세 그래프의 값이 무엇인지 */
-export function trendUnit(ex: Exercise, points: TrendPoint[]): { label: string; unit: string } {
+export function trendUnit(ex: Exercise, points: TrendPoint[], withBodyWeight = false): { label: string; unit: string } {
   if (ex.mode === 'weight_reps') return { label: '최고 무게', unit: 'kg' }
+  if (ex.mode === 'assist_reps' && withBodyWeight) return { label: '실제 무게 (체중 − 보조)', unit: 'kg' }
   if (ex.mode === 'assist_reps') return { label: '보조 무게 (적을수록 좋음)', unit: 'kg' }
   if (ex.mode === 'reps') return { label: '최고 횟수', unit: '회' }
   if (ex.mode === 'time') return { label: '최고 시간', unit: '초' }

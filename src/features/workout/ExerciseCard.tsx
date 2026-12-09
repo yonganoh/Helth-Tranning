@@ -3,12 +3,14 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { useExercisesMap, useSettings } from '@/db/hooks'
+import { useBodyWeightAt, useExercisesMap, useSettings } from '@/db/hooks'
+import { assistedLoad } from '@/domain/body'
+import { dateKey } from '@/domain/date'
 import { updateExercise, withMain } from '@/db/repo'
 import { DEFAULT_METHOD_CONFIG, KIND_NAMES, syncBackoffs } from '@/domain/method'
 import { exerciseImageUrls } from '@/domain/muscles'
 import { effectiveRest, MIN_REST_SEC } from '@/domain/rest'
-import { applyKind, formatDuration, restAfter } from '@/domain/session'
+import { applyKind, formatDuration, formatWeight, restAfter } from '@/domain/session'
 import type { Exercise, SetEntry, SetKind } from '@/domain/types'
 import { primeAudio } from '@/lib/alarm'
 import { cn } from '@/lib/utils'
@@ -45,11 +47,26 @@ function Thumb({ ex, color, onClick }: { ex: Exercise; color: string; onClick: (
   )
 }
 
+/** 어시스트 종목: 체중에서 보조 무게를 뺀 실제 무게를 세트마다 보여 준다 */
+function AssistNote({ bodyWeight, sets }: { bodyWeight: number | null; sets: SetEntry[] }) {
+  if (bodyWeight === null) {
+    return <p className="text-xs text-muted-foreground">신체 탭에 몸무게를 적으면 실제 무게(체중 − 보조)로 계산합니다.</p>
+  }
+  const loads = sets.map(s => formatWeight(assistedLoad(bodyWeight, s.weight ?? 0)))
+  return (
+    <p className="text-xs text-muted-foreground" aria-label="실제 무게">
+      체중 {formatWeight(bodyWeight)}kg − 보조 = 실제 <span className="font-semibold text-foreground">{loads.join(' · ')}kg</span>
+    </p>
+  )
+}
+
 const KIND_CHOICES: (SetKind | null)[] = [null, 'warmup', 'top', 'backoff', 'drop']
 
 interface Props {
   store: ItemsStore
   itemIndex: number
+  /** 그 운동(계획)의 날짜. 어시스트 종목의 실제 무게(체중 − 보조)를 그날 체중으로 계산한다. 없으면 오늘 */
+  date?: string
   /** 끝난 운동을 고치는 중이면 휴식 타이머와 추천을 띄우지 않는다 */
   /** live: 지금 하는 운동, edit: 끝난 운동 고치기, plan: 계획 (완료·휴식·스톱워치·메모 없음) */
   mode: 'live' | 'edit' | 'plan'
@@ -75,11 +92,12 @@ interface Props {
 }
 
 export function ExerciseCard({
-  store, itemIndex, mode, expanded, onExpand, stopwatch, commitStopwatch = () => null, onRestStart = () => {}, onRestStop = () => {}, restSource = null, onRestRetarget = () => {}, onAllDone = () => {},
+  store, itemIndex, date, mode, expanded, onExpand, stopwatch, commitStopwatch = () => null, onRestStart = () => {}, onRestStop = () => {}, restSource = null, onRestRetarget = () => {}, onAllDone = () => {},
   onMove, onRemove, isFirst, isLast, badge,
 }: Props) {
   const settings = useSettings()
   const exercises = useExercisesMap()
+  const bodyWeightAt = useBodyWeightAt()
   const item = store.items[itemIndex]
   const editing = mode !== 'live'
   const planning = mode === 'plan'
@@ -229,6 +247,8 @@ export function ExerciseCard({
               onReplaceSets={sets => patchSets(() => sets)}
             />
           )}
+
+          {ex.mode === 'assist_reps' && <AssistNote bodyWeight={bodyWeightAt(date ?? dateKey(Date.now()))} sets={item.sets} />}
 
           <SetHeader layout={layout} distanceUnit={ex.distanceUnit ?? 'km'} planning={planning} />
           {item.sets.map((s, i) => (

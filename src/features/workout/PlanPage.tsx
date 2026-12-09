@@ -80,6 +80,7 @@ export function PlanPage({ date, extra }: { date: string; extra?: (items: number
         <ExerciseCard
           key={`${date}-${i}-${it.exerciseId}`}
           store={store}
+          date={date}
           itemIndex={i}
           mode="plan"
           expanded={expanded === i}

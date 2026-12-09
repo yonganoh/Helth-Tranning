@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { requestDriveBackup } from '@/db/driveSync'
-import { useActiveSession, useExercisesMap, useSettings, useStretches } from '@/db/hooks'
+import { useActiveSession, useBodyWeightAt, useExercisesMap, useSettings, useStretches } from '@/db/hooks'
 import { addItem, addRoutineToSession, usableCount, createSessionOn, lastItemsOfPart, deleteSession, finishSession, getSession, loadPlanItems, moveItem, planItemsLeft, removeItem, startSession, updateSession } from '@/db/repo'
 import { addDays, dateKey, daysBetween, parseDateKey } from '@/domain/date'
 import { completedItems, formatVolume, isStaleSession, sessionTotals, workingItems } from '@/domain/session'
@@ -95,6 +95,7 @@ function WorkoutSession() {
   const edited = useLiveQuery(async () => (editId ? ((await getSession(editId)) ?? null) : null), [editId])
   const session: Session | null | undefined = live ? active : edited
   const exercises = useExercisesMap()
+  const bodyWeightAt = useBodyWeightAt()
 
   const [view, setView] = useState<View | null>(null)
   const [part, setPart] = useState<PartId | null>(null)
@@ -401,7 +402,7 @@ function WorkoutSession() {
   }
 
   if (current === 'list' && session && hasItems) {
-    const totals = sessionTotals(session.items, exercises)
+    const totals = sessionTotals(session.items, exercises, bodyWeightAt(session.date))
     const minutes = live ? now - session.startedAt : (session.endedAt ?? session.startedAt) - session.startedAt
     const open = expanded === undefined ? firstOpen(session) : expanded
     return (
@@ -570,6 +571,7 @@ function WorkoutSession() {
           <ExerciseCard
             key={`${session.id}-${i}-${it.exerciseId}`}
             store={sessionStore(session)}
+            date={session.date}
             itemIndex={i}
             mode={live ? 'live' : 'edit'}
             expanded={open === i}

@@ -1,3 +1,4 @@
+import { assistedLoad } from './body'
 import { dateKey, daysBetween } from './date'
 import { PART_IDS } from './parts'
 import { MIN_REST_SEC } from './rest'
@@ -110,7 +111,7 @@ export function formatDuration(sec: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${rest}` : `${m}:${rest}`
 }
 
-function lineText(ex: Exercise | undefined, sets: SetEntry[]): string {
+function lineText(ex: Exercise | undefined, sets: SetEntry[], bodyWeight: number | null = null): string {
   const mode = ex?.mode
   if (mode === 'time_distance') {
     const sec = sets.reduce((a, s) => a + (s.sec ?? 0), 0)
@@ -126,13 +127,22 @@ function lineText(ex: Exercise | undefined, sets: SetEntry[]): string {
   }
   if (mode === 'assist_reps') {
     const least = sets.reduce((a, b) => ((b.weight ?? 0) < (a.weight ?? 0) ? b : a))
+    if (bodyWeight !== null) {
+      const assist = least.weight ?? 0
+      return `${n} · 실제 ${formatWeight(assistedLoad(bodyWeight, assist))}kg (체중 ${formatWeight(bodyWeight)} − 보조 ${formatWeight(assist)}) × ${least.reps ?? 0}`
+    }
     return `${n} · 보조 최소 ${formatWeight(least.weight ?? 0)}kg × ${least.reps ?? 0}`
   }
   const top = sets.reduce((a, b) => ((b.weight ?? 0) > (a.weight ?? 0) ? b : a))
   return `${n} · 최고 ${formatWeight(top.weight ?? 0)}kg × ${top.reps ?? 0}`
 }
 
-export function summarizeDay(sessions: Session[], exercises: Map<string, Exercise>): DaySummary {
+/** bodyWeightAt: 그날의 체중(모르면 null). 어시스트 종목을 실제 무게(체중 − 보조)로 보여 줄 때 쓴다 */
+export function summarizeDay(
+  sessions: Session[],
+  exercises: Map<string, Exercise>,
+  bodyWeightAt: (date: string) => number | null = () => null,
+): DaySummary {
   const parts: PartId[] = []
   const lines: DaySummary['lines'] = []
   let minutes = 0
@@ -146,7 +156,7 @@ export function summarizeDay(sessions: Session[], exercises: Map<string, Exercis
     for (const it of workingItems(s)) {
       const ex = exercises.get(it.exerciseId)
       if (ex && !parts.includes(ex.part)) parts.push(ex.part)
-      lines.push({ exerciseId: it.exerciseId, name: ex?.name ?? '삭제된 종목', text: lineText(ex, it.sets) })
+      lines.push({ exerciseId: it.exerciseId, name: ex?.name ?? '삭제된 종목', text: lineText(ex, it.sets, ex?.mode === 'assist_reps' ? bodyWeightAt(s.date) : null) })
     }
   }
   return { parts, minutes, lines, stretchPre, stretchPost }
@@ -214,8 +224,15 @@ export function applyKind(sets: SetEntry[], i: number, kind: SetKind | null): Se
   })
 }
 
-/** 운동 전체의 세트 수와 볼륨(워밍업을 뺀 완료 세트의 무게×횟수 합, kg). 보조 무게 종목은 볼륨에 넣지 않는다 */
-export function sessionTotals(items: SessionItem[], exercises?: Map<string, Exercise>): { done: number; total: number; volume: number } {
+/**
+ * 운동 전체의 세트 수와 볼륨(워밍업을 뺀 완료 세트의 무게×횟수 합, kg).
+ * 보조 무게 종목은 체중을 알면 (체중 − 보조) × 횟수를 넣고, 모르면 넣지 않는다
+ */
+export function sessionTotals(
+  items: SessionItem[],
+  exercises?: Map<string, Exercise>,
+  bodyWeight: number | null = null,
+): { done: number; total: number; volume: number } {
   let done = 0
   let total = 0
   let volume = 0
@@ -225,7 +242,9 @@ export function sessionTotals(items: SessionItem[], exercises?: Map<string, Exer
       total++
       if (!s.done) continue
       done++
-      if (s.kind !== 'warmup' && !assisted) volume += (s.weight ?? 0) * (s.reps ?? 0)
+      if (s.kind === 'warmup') continue
+      if (!assisted) volume += (s.weight ?? 0) * (s.reps ?? 0)
+      else if (bodyWeight !== null) volume += assistedLoad(bodyWeight, s.weight ?? 0) * (s.reps ?? 0)
     }
   }
   return { done, total, volume: round2(volume) }

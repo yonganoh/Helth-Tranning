@@ -1,5 +1,5 @@
 export type PartId = 'chest' | 'back' | 'shoulder' | 'arm' | 'core' | 'leg' | 'cardio'
-/** assist_reps: 보조 무게 × 횟수 (어시스트 머신). 보조 무게는 적을수록 좋고 볼륨에 넣지 않는다 */
+/** assist_reps: 보조 무게 × 횟수 (어시스트 머신). 체중을 알면 실제 무게 = 체중 − 보조, 모르면 보조 무게만 본다 */
 export type RecordMode = 'weight_reps' | 'assist_reps' | 'reps' | 'time' | 'time_distance'
 
 export interface Exercise {

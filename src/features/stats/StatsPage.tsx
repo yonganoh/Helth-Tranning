@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMoreRows } from '@/components/MoreRows'
 import { TrendChart } from '@/components/TrendChart'
-import { useExercisesMap, useSettings } from '@/db/hooks'
+import { useBodyWeightAt, useExercisesMap, useSettings } from '@/db/hooks'
 import { allFinishedSessions } from '@/db/repo'
 import { dateKey, parseDateKey } from '@/domain/date'
 import { formatDuration } from '@/domain/session'
@@ -69,6 +69,7 @@ export function StatsPage() {
   const [period, setPeriod] = useState<Period>('month')
   const settings = useSettings()
   const exercises = useExercisesMap()
+  const bodyWeightAt = useBodyWeightAt()
   const sessions = useLiveQuery(allFinishedSessions, [])
 
   if (!sessions || exercises.size === 0) return null
@@ -84,8 +85,8 @@ export function StatsPage() {
   // 주소로 받은 종목에 끝낸 기록이 없으면 다른 종목으로 바꿔 보여 주지 않고 그렇다고 알린다
   const missing = asked !== null && !recorded.some(e => e.id === asked)
   const chosen = missing ? undefined : (recorded.find(e => e.id === asked) ?? recorded[0])
-  const points = chosen ? exerciseTrend(sessions, chosen) : []
-  const unit = chosen ? trendUnit(chosen, points) : null
+  const points = chosen ? exerciseTrend(sessions, chosen, bodyWeightAt) : []
+  const unit = chosen ? trendUnit(chosen, points, points.length > 0 && points.every(p => bodyWeightAt(p.date) !== null)) : null
 
   return (
     <div className="flex flex-col gap-6 p-4">

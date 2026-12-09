@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { requestDriveBackup } from '@/db/driveSync'
 import { createSessionOn, deleteSession, loadPlanItems } from '@/db/repo'
+import { useBodyWeightAt } from '@/db/hooks'
 import { parseDateKey } from '@/domain/date'
 import { eatenItems, mealTotals, plannedItems } from '@/domain/food'
 import { summarizeDay } from '@/domain/session'
@@ -30,11 +31,12 @@ interface Props {
 
 export function DaySummaryCard({ date, todayKey, sessions, meals, planItems, onAdd, exercises, settings }: Props) {
   const navigate = useNavigate()
+  const bodyWeightAt = useBodyWeightAt()
   const [deleting, setDeleting] = useState<Session | null>(null)
   const [copying, setCopying] = useState<Session | null>(null)
   const [moving, setMoving] = useState(false)
   const d = parseDateKey(date)
-  const day = summarizeDay(sessions, exercises)
+  const day = summarizeDay(sessions, exercises, bodyWeightAt)
   const isFuture = date > todayKey
 
   return (
@@ -61,7 +63,7 @@ export function DaySummaryCard({ date, todayKey, sessions, meals, planItems, onA
             </p>
           )}
           {sessions.map(s => {
-            const one = summarizeDay([s], exercises)
+            const one = summarizeDay([s], exercises, bodyWeightAt)
             return (
               <div key={s.id} className="flex flex-col gap-1 border-t pt-2 first:border-t-0 first:pt-0">
                 {one.lines.map((l, i) => (

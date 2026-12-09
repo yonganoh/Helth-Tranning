@@ -1,7 +1,8 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { db } from '@/db/db'
-import { addItem, addRoutine, allRoutines, getActiveSession, getSession, routinesFor, saveSession, sessionsOn, startSession } from '@/db/repo'
+import { addItem, addRoutine, allRoutines, getActiveSession, getSession, routinesFor, saveSession, sessionsOn, setBodyEntry, startSession } from '@/db/repo'
+import { dateKey } from '@/domain/date'
 import * as alarm from '@/lib/alarm'
 import { BENCH, renderAt, resetDb, seedFinished, SQUAT } from '@/test/fixtures'
 import { WorkoutPage } from './WorkoutPage'
@@ -428,4 +429,21 @@ test('어시스트 풀업을 찾아 넣으면 보조 무게 칸이 나오고, �
   await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0].weight).toBe(25))
   await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
   await waitFor(() => expect(within(screen.getByLabelText('오늘 요약')).getByText('0kg')).toBeInTheDocument())
+})
+
+test('몸무게를 적어 두면 어시스트 풀업은 체중 − 보조를 실제 무게로 보여 주고 볼륨에 넣는다', async () => {
+  await setBodyEntry('weight', dateKey(NOW), 72)
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('button', { name: /^등/ }))
+  const skip = screen.queryByRole('button', { name: '건너뛰기' })
+  if (skip) await userEvent.click(skip)
+  await userEvent.type(await screen.findByLabelText('종목 검색'), '어시스트')
+  await userEvent.click(await screen.findByRole('button', { name: /^어시스트 풀업 Assisted Pull-Up/ }))
+  const assist = await screen.findByLabelText('1세트 보조 무게')
+  await userEvent.clear(assist)
+  await userEvent.type(assist, '20')
+  await userEvent.tab()
+  await waitFor(() => expect(screen.getByLabelText('실제 무게')).toHaveTextContent('체중 72kg − 보조 = 실제 52 · 72 · 72kg'))
+  await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
+  await waitFor(() => expect(within(screen.getByLabelText('오늘 요약')).getByText('520kg')).toBeInTheDocument())
 })
