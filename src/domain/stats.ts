@@ -58,10 +58,12 @@ export function exerciseTrend(sessions: Session[], ex: Exercise): TrendPoint[] {
     if (s.endedAt === null) continue
     for (const it of workingItems(s)) {
       if (it.exerciseId !== ex.id) continue
-      const cur = byDate.get(s.date) ?? { best: 0, sec: 0, km: 0 }
+      const assist = ex.mode === 'assist_reps'
+      const cur = byDate.get(s.date) ?? { best: assist ? Infinity : 0, sec: 0, km: 0 }
       for (const set of it.sets) {
-        const v = ex.mode === 'weight_reps' ? (set.weight ?? 0) : ex.mode === 'reps' ? (set.reps ?? 0) : (set.sec ?? 0)
-        cur.best = Math.max(cur.best, v)
+        const v = ex.mode === 'weight_reps' || assist ? (set.weight ?? 0) : ex.mode === 'reps' ? (set.reps ?? 0) : (set.sec ?? 0)
+        // 보조 무게는 적을수록 좋다
+        cur.best = assist ? Math.min(cur.best, v) : Math.max(cur.best, v)
         cur.sec += set.sec ?? 0
         cur.km += set.km ?? 0
       }
@@ -71,14 +73,15 @@ export function exerciseTrend(sessions: Session[], ex: Exercise): TrendPoint[] {
   const dates = [...byDate.keys()].sort()
   const cardio = ex.mode === 'time_distance'
   const useKm = cardio && dates.some(d => byDate.get(d)!.km > 0)
-  let top = -Infinity
+  const lowerIsBetter = ex.mode === 'assist_reps'
+  let top = lowerIsBetter ? Infinity : -Infinity
   // 거리 추세에서는 거리를 적지 않은 날을 뺀다 (0으로 그리면 뚝 떨어진 것처럼 보인다)
   const shown = useKm ? dates.filter(d => byDate.get(d)!.km > 0) : dates
   return shown.map((date, i) => {
     const d = byDate.get(date)!
     const value = cardio ? (useKm ? round2(d.km) : round2(d.sec / 60)) : d.best
-    const record = i > 0 && value > top
-    top = Math.max(top, value)
+    const record = i > 0 && (lowerIsBetter ? value < top : value > top)
+    top = lowerIsBetter ? Math.min(top, value) : Math.max(top, value)
     return cardio ? { date, value, record, sec: d.sec, km: round2(d.km) } : { date, value, record }
   })
 }
@@ -86,6 +89,7 @@ export function exerciseTrend(sessions: Session[], ex: Exercise): TrendPoint[] {
 /** 추세 그래프의 값이 무엇인지 */
 export function trendUnit(ex: Exercise, points: TrendPoint[]): { label: string; unit: string } {
   if (ex.mode === 'weight_reps') return { label: '최고 무게', unit: 'kg' }
+  if (ex.mode === 'assist_reps') return { label: '보조 무게 (적을수록 좋음)', unit: 'kg' }
   if (ex.mode === 'reps') return { label: '최고 횟수', unit: '회' }
   if (ex.mode === 'time') return { label: '최고 시간', unit: '초' }
   return points.some(p => (p.km ?? 0) > 0) ? { label: '거리', unit: ex.distanceUnit ?? 'km' } : { label: '시간', unit: '분' }

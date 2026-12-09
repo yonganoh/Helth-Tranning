@@ -70,6 +70,7 @@ function Field<T>({ label, value, format, normalize, editFormat, onCommit, input
 // 360px 폭 폰에서도 "102.5"와 세 자리 횟수가 잘리지 않게 폭을 나눈다
 const COLS = {
   weight: 'grid-cols-[40px_1.2fr_1fr_52px_44px]',
+  assist: 'grid-cols-[40px_1.2fr_1fr_52px_44px]',
   reps: 'grid-cols-[40px_1fr_52px_44px]',
   time: 'grid-cols-[40px_1fr_52px_44px_44px]',
   cardio: 'grid-cols-[28px_1fr_1fr_44px_44px]',
@@ -77,6 +78,7 @@ const COLS = {
 // 계획에는 완료·재기 칸이 없다
 const PLAN_COLS: Record<keyof typeof COLS, string> = {
   weight: 'grid-cols-[40px_1.2fr_1fr_52px]',
+  assist: 'grid-cols-[40px_1.2fr_1fr_52px]',
   reps: 'grid-cols-[40px_1fr_52px]',
   time: 'grid-cols-[40px_1fr_52px]',
   cardio: 'grid-cols-[28px_1fr_1fr]',
@@ -90,6 +92,7 @@ export type Layout = keyof typeof COLS
 export function layoutFor(mode: RecordMode, withWeight: boolean): Layout {
   if (mode === 'time') return 'time'
   if (mode === 'time_distance') return 'cardio'
+  if (mode === 'assist_reps') return 'assist'
   return mode === 'weight_reps' || withWeight ? 'weight' : 'reps'
 }
 
@@ -97,6 +100,7 @@ export function layoutFor(mode: RecordMode, withWeight: boolean): Layout {
 export function SetHeader({ layout, distanceUnit, planning = false }: { layout: Layout; distanceUnit: string; planning?: boolean }) {
   const names: Record<Layout, string[]> = {
     weight: ['종류', '무게 (kg)', '횟수', '휴식', '완료'],
+    assist: ['종류', '보조 (kg)', '횟수', '휴식', '완료'],
     reps: ['종류', '횟수', '휴식', '완료'],
     time: ['종류', '시간 (초)', '휴식', '재기', '완료'],
     cardio: ['', '시간 (분:초)', `거리 (${distanceUnit})`, '재기', '완료'],
@@ -164,13 +168,13 @@ export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, 
           ) : set.kind ? KIND_SHORT[set.kind] : <span className="num text-sm font-normal">{n}</span>}
         </button>
       )}
-      {layout === 'weight' && (
+      {(layout === 'weight' || layout === 'assist') && (
         <Field
-          label={`${name} 무게`} value={set.weight ?? 0} format={num} normalize={clampWeight} inputMode="decimal" dim={set.done}
+          label={layout === 'assist' ? `${name} 보조 무게` : `${name} 무게`} value={set.weight ?? 0} format={num} normalize={clampWeight} inputMode="decimal" dim={set.done}
           onCommit={weight => onPatch(() => ({ weight, auto: false }))}
         />
       )}
-      {(layout === 'weight' || layout === 'reps') && (
+      {(layout === 'weight' || layout === 'assist' || layout === 'reps') && (
         <div className="relative">
           <Field
             label={`${name} 횟수`} value={set.reps ?? 1} format={num} normalize={clampReps} inputMode="numeric" dim={set.done}

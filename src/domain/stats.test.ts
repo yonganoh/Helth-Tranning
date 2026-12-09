@@ -1,4 +1,4 @@
-import { cardioTotals, exerciseTrend, partCounts, periodStart, recordedExercises } from './stats'
+import { cardioTotals, exerciseTrend, partCounts, periodStart, recordedExercises, trendUnit } from './stats'
 import type { Exercise, Session, SetEntry } from './types'
 
 const ex = (id: string, name: string, part: Exercise['part'], mode: Exercise['mode'] = 'weight_reps'): Exercise => ({
@@ -132,4 +132,15 @@ test('워밍업 세트는 부위별 세트 수와 추세에서 뺀다', () => {
   const sessions = [day('2026-11-20', [['bench', [warm, w(80, 6), w(72.5, 9)]]])]
   expect(partCounts(sessions, map, '2026-11-01', '2026-11-28')).toEqual([{ part: 'chest', days: 1, sets: 2 }])
   expect(exerciseTrend(sessions, bench)).toEqual([{ date: '2026-11-20', value: 80, record: false }])
+})
+
+test('보조 무게 종목의 추세는 그날 가장 적은 보조 무게이고, 줄면 기록이다', () => {
+  const assist = ex('assist', '어시스트 풀업', 'back', 'assist_reps')
+  const pts = exerciseTrend([
+    day('2026-12-01', [['assist', [w(30, 8), w(25, 6)]]]),
+    day('2026-12-05', [['assist', [w(20, 8)]]]),
+    day('2026-12-08', [['assist', [w(22.5, 8)]]]),
+  ], assist)
+  expect(pts.map(p => [p.value, p.record])).toEqual([[25, false], [20, true], [22.5, false]])
+  expect(trendUnit(assist, pts)).toEqual({ label: '보조 무게 (적을수록 좋음)', unit: 'kg' })
 })

@@ -1,5 +1,6 @@
 export type PartId = 'chest' | 'back' | 'shoulder' | 'arm' | 'core' | 'leg' | 'cardio'
-export type RecordMode = 'weight_reps' | 'reps' | 'time' | 'time_distance'
+/** assist_reps: 보조 무게 × 횟수 (어시스트 머신). 보조 무게는 적을수록 좋고 볼륨에 넣지 않는다 */
+export type RecordMode = 'weight_reps' | 'assist_reps' | 'reps' | 'time' | 'time_distance'
 
 export interface Exercise {
   id: string

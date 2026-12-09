@@ -90,6 +90,7 @@ export function ExerciseManager({ settings }: { settings: Settings }) {
           </select>
           <select aria-label="새 종목 기록 방식" value={mode} onChange={e => setMode(e.target.value as RecordMode)} className={selectClass}>
             <option value="weight_reps">무게 × 횟수</option>
+            <option value="assist_reps">보조 무게 × 횟수 (어시스트 머신)</option>
             <option value="reps">횟수만</option>
             <option value="time">시간</option>
             <option value="time_distance">시간·거리 (유산소)</option>

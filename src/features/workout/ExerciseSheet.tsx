@@ -17,6 +17,7 @@ function lastText(ex: Exercise, last: SessionItem | undefined): string {
   }
   if (ex.mode === 'time') return `지난번 ${formatDuration(first.sec ?? 0)}`
   if (ex.mode === 'reps') return `지난번 ${first.reps ?? 0}회`
+  if (ex.mode === 'assist_reps') return `지난번 보조 ${formatWeight(first.weight ?? 0)}kg × ${first.reps ?? 0}`
   return `지난번 ${formatWeight(first.weight ?? 0)}kg × ${first.reps ?? 0}`
 }
 
@@ -31,6 +32,7 @@ interface Props {
 
 const STRENGTH_MODES: { mode: RecordMode; label: string }[] = [
   { mode: 'weight_reps', label: '무게 × 횟수' },
+  { mode: 'assist_reps', label: '보조 무게 × 횟수' },
   { mode: 'reps', label: '횟수만' },
   { mode: 'time', label: '시간' },
 ]

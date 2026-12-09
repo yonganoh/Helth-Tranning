@@ -1,6 +1,6 @@
 import {
   clampKm, clampReps, clampSec, clampWeight, completedItems, formatDuration, initialSets, isStaleSession, parseDuration, partRecency,
-  stepWeight, summarizeDay, withReps,
+  sessionTotals, stepWeight, summarizeDay, withReps,
 } from './session'
 import type { Exercise, Session, SetEntry } from './types'
 
@@ -240,5 +240,24 @@ describe('계획보다 적게 하면 실패 세트', () => {
     const ex = { mode: 'weight_reps' } as Exercise
     const last = { exerciseId: 'e', memo: '', sets: [{ ...base, reps: 7, target: 10, failed: true, done: true }] }
     expect(initialSets(ex, last)).toEqual([{ ...base, reps: 10, done: false }])
+  })
+})
+
+describe('보조 무게 × 횟수 (어시스트 풀업)', () => {
+  const assist = ex('assist', '어시스트 풀업', 'back', 'assist_reps')
+  const amap = new Map([[assist.id, assist], [bench.id, bench]])
+  test('처음 하면 보조 무게 0, 10회로 깐다', () => {
+    expect(initialSets(assist, undefined).every(s => s.weight === 0 && s.reps === 10)).toBe(true)
+  })
+  test('요약은 보조가 가장 적은 세트를 보여 준다', () => {
+    const s = session('2026-12-09', 20, [{ exerciseId: 'assist', memo: '', sets: [set(30, 8, true), set(20, 6, true), set(25, 8, true)] }])
+    expect(summarizeDay([s], amap).lines[0].text).toBe('3세트 · 보조 최소 20kg × 6')
+  })
+  test('보조 무게는 볼륨에 넣지 않는다', () => {
+    const items = [
+      { exerciseId: 'assist', memo: '', sets: [set(30, 8, true)] },
+      { exerciseId: 'bench', memo: '', sets: [set(60, 10, true)] },
+    ]
+    expect(sessionTotals(items, amap).volume).toBe(600)
   })
 })

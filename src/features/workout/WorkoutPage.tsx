@@ -401,7 +401,7 @@ function WorkoutSession() {
   }
 
   if (current === 'list' && session && hasItems) {
-    const totals = sessionTotals(session.items)
+    const totals = sessionTotals(session.items, exercises)
     const minutes = live ? now - session.startedAt : (session.endedAt ?? session.startedAt) - session.startedAt
     const open = expanded === undefined ? firstOpen(session) : expanded
     return (

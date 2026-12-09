@@ -10,8 +10,8 @@ const FIRST_TIME_SEC = 30
 
 function blankSet(mode: Exercise['mode']): SetEntry {
   return {
-    weight: mode === 'weight_reps' ? 0 : null,
-    reps: mode === 'weight_reps' || mode === 'reps' ? FIRST_TIME_REPS : null,
+    weight: mode === 'weight_reps' || mode === 'assist_reps' ? 0 : null,
+    reps: mode === 'weight_reps' || mode === 'assist_reps' || mode === 'reps' ? FIRST_TIME_REPS : null,
     sec: mode === 'time' ? FIRST_TIME_SEC : mode === 'time_distance' ? 0 : null,
     km: null,
     done: false,
@@ -124,6 +124,10 @@ function lineText(ex: Exercise | undefined, sets: SetEntry[]): string {
     const added = (top.weight ?? 0) > 0 ? ` (+${formatWeight(top.weight ?? 0)}kg)` : ''
     return `${n} · 최고 ${top.reps ?? 0}회${added}`
   }
+  if (mode === 'assist_reps') {
+    const least = sets.reduce((a, b) => ((b.weight ?? 0) < (a.weight ?? 0) ? b : a))
+    return `${n} · 보조 최소 ${formatWeight(least.weight ?? 0)}kg × ${least.reps ?? 0}`
+  }
   const top = sets.reduce((a, b) => ((b.weight ?? 0) > (a.weight ?? 0) ? b : a))
   return `${n} · 최고 ${formatWeight(top.weight ?? 0)}kg × ${top.reps ?? 0}`
 }
@@ -210,17 +214,18 @@ export function applyKind(sets: SetEntry[], i: number, kind: SetKind | null): Se
   })
 }
 
-/** 운동 전체의 세트 수와 볼륨(워밍업을 뺀 완료 세트의 무게×횟수 합, kg) */
-export function sessionTotals(items: SessionItem[]): { done: number; total: number; volume: number } {
+/** 운동 전체의 세트 수와 볼륨(워밍업을 뺀 완료 세트의 무게×횟수 합, kg). 보조 무게 종목은 볼륨에 넣지 않는다 */
+export function sessionTotals(items: SessionItem[], exercises?: Map<string, Exercise>): { done: number; total: number; volume: number } {
   let done = 0
   let total = 0
   let volume = 0
   for (const it of items) {
+    const assisted = exercises?.get(it.exerciseId)?.mode === 'assist_reps'
     for (const s of it.sets) {
       total++
       if (!s.done) continue
       done++
-      if (s.kind !== 'warmup') volume += (s.weight ?? 0) * (s.reps ?? 0)
+      if (s.kind !== 'warmup' && !assisted) volume += (s.weight ?? 0) * (s.reps ?? 0)
     }
   }
   return { done, total, volume: round2(volume) }

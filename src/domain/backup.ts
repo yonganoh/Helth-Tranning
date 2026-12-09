@@ -43,7 +43,7 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const isDateKey = (v: unknown) => isText(v) && /^\d{4}-\d{2}-\d{2}$/.test(v)
 
 const PARTS = ['chest', 'back', 'shoulder', 'arm', 'core', 'leg', 'cardio']
-const MODES = ['weight_reps', 'reps', 'time', 'time_distance']
+const MODES = ['weight_reps', 'assist_reps', 'reps', 'time', 'time_distance']
 const WHENS = ['pre', 'post', 'both']
 const KINDS = ['warmup', 'top', 'backoff', 'drop', 'rest_pause']
 

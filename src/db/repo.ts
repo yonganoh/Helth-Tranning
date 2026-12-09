@@ -8,7 +8,7 @@ import type {
 } from '@/domain/types'
 import { db } from './db'
 
-const LOGGABLE: RecordMode[] = ['weight_reps', 'reps', 'time', 'time_distance']
+const LOGGABLE: RecordMode[] = ['weight_reps', 'assist_reps', 'reps', 'time', 'time_distance']
 
 type SeedRow = Pick<
   Exercise,
@@ -31,7 +31,15 @@ const CARDIO: SeedRow[] = [
   id, name, nameEn, part: 'cardio', mode: 'time_distance', featured: true, primaryMuscles: [], secondaryMuscles: [], images: [],
 }))
 
-const SEED = [...(seed as SeedRow[]), ...CARDIO]
+/** 오픈소스 데이터에 없는 보조(어시스트) 머신 종목. 사진은 비슷한 동작의 것을 쓴다 */
+const ASSIST: SeedRow[] = [
+  {
+    id: 'assist-pullup', name: '어시스트 풀업', nameEn: 'Assisted Pull-Up', part: 'back', mode: 'assist_reps', featured: true,
+    primaryMuscles: ['lats'], secondaryMuscles: ['biceps', 'middle back'], images: ['Pullups/0.jpg', 'Pullups/1.jpg'],
+  },
+]
+
+const SEED = [...(seed as SeedRow[]), ...CARDIO, ...ASSIST]
 
 type StretchSeedRow = Pick<Stretch, 'id' | 'name' | 'nameEn' | 'part' | 'when' | 'sec' | 'images' | 'order' | 'pinned'> & { muscles: string[] }
 const STRETCH_SEED = stretchSeed as StretchSeedRow[]
