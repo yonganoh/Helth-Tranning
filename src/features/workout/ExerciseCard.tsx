@@ -250,6 +250,10 @@ export function ExerciseCard({
 
           {ex.mode === 'assist_reps' && <AssistNote bodyWeight={bodyWeightAt(date ?? dateKey(Date.now()))} sets={item.sets} />}
 
+          {ex.lbInput && (layout === 'weight' || layout === 'assist') && (
+            <p className="text-xs text-muted-foreground">lb로 적으면 kg으로 바꿔 보여 줍니다. 고칠 때는 lb로 나옵니다.</p>
+          )}
+
           <SetHeader layout={layout} distanceUnit={ex.distanceUnit ?? 'km'} planning={planning} />
           {item.sets.map((s, i) => (
             <SetRow
@@ -260,6 +264,7 @@ export function ExerciseCard({
               restSec={s.restSec ?? exRest}
               running={myRunning === i && stopwatch ? stopwatch.elapsed : null}
               planning={planning}
+              lbInput={Boolean(ex.lbInput)}
               onPatch={fn => patchSet(i, fn)}
               onKind={() => setKindFor(i)}
               onToggle={() => toggle(i)}
@@ -286,6 +291,17 @@ export function ExerciseCard({
               마지막 세트 삭제
             </Button>
           </div>
+
+          {(layout === 'weight' || layout === 'assist') && (
+            <Button
+              variant="outline"
+              className="h-11"
+              aria-pressed={Boolean(ex.lbInput)}
+              onClick={() => void updateExercise(ex.id, { lbInput: !ex.lbInput })}
+            >
+              {ex.lbInput ? 'kg로 적기' : 'lb로 적기 (kg으로 표시)'}
+            </Button>
+          )}
 
           {ex.mode === 'reps' && (
             <Button

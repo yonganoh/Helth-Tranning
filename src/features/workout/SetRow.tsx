@@ -1,6 +1,6 @@
 import { Check, Square, Timer } from 'lucide-react'
 import { useState } from 'react'
-import { clampKm, clampReps, clampSec, clampWeight, formatDuration, parseDuration, parseRest, withReps } from '@/domain/session'
+import { clampKm, clampReps, clampSec, formatDuration, kgToLb, parseDuration, parseRest, parseWeight, withReps } from '@/domain/session'
 import { KIND_NAMES } from '@/domain/method'
 import type { RecordMode, SetEntry, SetKind } from '@/domain/types'
 import { cn } from '@/lib/utils'
@@ -126,9 +126,11 @@ interface Props {
   onStopwatch: () => void
   /** 계획이면 완료·스톱워치 칸을 그리지 않는다 */
   planning?: boolean
+  /** 무게를 lb로 적는다. 칸에는 kg으로, 고치는 동안에는 lb로 보인다 */
+  lbInput?: boolean
 }
 
-export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, onToggle, onStopwatch, planning = false }: Props) {
+export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, onToggle, onStopwatch, planning = false, lbInput = false }: Props) {
   const n = index + 1
   const failed = Boolean(set.failed)
   const name = layout === 'cardio' ? `${n}번` : `${n}세트`
@@ -170,7 +172,8 @@ export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, 
       )}
       {(layout === 'weight' || layout === 'assist') && (
         <Field
-          label={layout === 'assist' ? `${name} 보조 무게` : `${name} 무게`} value={set.weight ?? 0} format={num} normalize={clampWeight} inputMode="decimal" dim={set.done}
+          label={layout === 'assist' ? `${name} 보조 무게` : `${name} 무게`} value={set.weight ?? 0} format={num} normalize={raw => parseWeight(raw, lbInput)} inputMode="decimal" dim={set.done}
+          editFormat={lbInput ? kg => String(kgToLb(kg)) : undefined}
           onCommit={weight => onPatch(() => ({ weight, auto: false }))}
         />
       )}

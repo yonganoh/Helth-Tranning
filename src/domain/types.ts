@@ -24,6 +24,8 @@ export interface Exercise {
   seedName: string | null
   /** 유산소 거리 단위. 없으면 km */
   distanceUnit?: 'km' | '층'
+  /** 무게를 lb로 적는다(칸에는 kg으로 보인다) */
+  lbInput?: boolean
   /** 메인 종목으로 할 때 마지막으로 쓴 운동법과, 이 종목에서 고친 숫자 */
   method?: MethodId
   methodConfig?: Partial<MethodConfig>

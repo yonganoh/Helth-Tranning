@@ -101,6 +101,24 @@ export function workingItems(s: Session): SessionItem[] {
     .filter(it => it.sets.length > 0)
 }
 
+/** 1lb = 0.45359237kg */
+export const LB_TO_KG = 0.45359237
+export const lbToKg = (lb: number) => round2(lb * LB_TO_KG)
+/** 고칠 때 칸에 보여 줄 lb (소수 한 자리) */
+export const kgToLb = (kg: number) => Math.round((kg / LB_TO_KG) * 10) / 10
+
+/**
+ * 무게 칸에 적은 글을 kg으로 읽는다. 숫자 뒤 lb·lbs·파운드는 lb, kg은 kg.
+ * 단위가 없으면 lbInput일 때 lb, 아니면 kg
+ */
+export function parseWeight(raw: string, lbInput = false): number {
+  const m = /^\s*([\d.,]+)\s*(lbs?|파운드|kg)?\s*$/i.exec(raw)
+  if (!m) return clampWeight(raw)
+  const n = clampWeight(m[1])
+  const unit = m[2]?.toLowerCase()
+  return unit === 'kg' || (!unit && !lbInput) ? n : lbToKg(n)
+}
+
 export function formatWeight(w: number): string {
   return String(round2(w))
 }
