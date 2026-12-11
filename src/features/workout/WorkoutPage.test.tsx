@@ -452,7 +452,7 @@ test('lb로 적기를 켜면 100을 적어도 45.36kg으로 보이고, 고칠 �
   const s = await startSession(NOW)
   await addItem(s.id, 'Barbell_Bench_Press_-_Medium_Grip')
   renderAt(<WorkoutPage />, '/workout')
-  await userEvent.click(await screen.findByRole('button', { name: 'lb로 적기 (kg으로 표시)' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'lb로 적기' }))
   const w = await screen.findByLabelText('1세트 무게')
   await userEvent.clear(w)
   await userEvent.type(w, '100')
@@ -495,4 +495,35 @@ test('슈퍼세트: 두 종목을 묶으면 A1 세트 뒤에 쉬지 않고 A2로
   await userEvent.click(await screen.findByRole('button', { name: '슈퍼세트 풀기 (A 묶음)' }))
   await waitFor(() => expect(within(bench).queryByLabelText('슈퍼세트 A1')).not.toBeInTheDocument())
   expect((await getActiveSession())?.items.every(it => it.superset === undefined)).toBe(true)
+})
+
+test('RM 표: 지난번 55kg × 8회를 기준으로 1~15RM을 보여 주고, 12RM을 남은 세트에 넣는다', async () => {
+  const past = await startSession(NOW - 3 * 86_400_000)
+  const withPast = await addItem(past.id, BENCH)
+  withPast.items[0].sets = [
+    { weight: 30, reps: 10, sec: null, km: null, done: true, kind: 'warmup' },
+    { weight: 55, reps: 8, sec: null, km: null, done: true },
+    { weight: 50, reps: 8, sec: null, km: null, done: true },
+  ]
+  await saveSession({ ...withPast, endedAt: NOW - 3 * 86_400_000 + 3_600_000 })
+  const s = await startSession(NOW)
+  await addItem(s.id, BENCH)
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('button', { name: 'RM 표 (1~15RM)' }))
+  const dialog = await screen.findByRole('dialog', { name: '벤치프레스 RM 표' })
+  expect(await within(dialog).findByText(/55kg × 8회/)).toBeInTheDocument()
+  expect(within(dialog).getByText('69kg')).toBeInTheDocument()
+  const row12 = within(dialog).getByText('12RM').closest('tr')!
+  expect(within(row12).getByText('47.5kg')).toBeInTheDocument()
+  expect(within(dialog).getAllByText(/^\d+RM$/)).toHaveLength(15)
+
+  // 직접 바꿔 보기: 100kg × 5회
+  await userEvent.clear(within(dialog).getByLabelText('기준 무게'))
+  await userEvent.type(within(dialog).getByLabelText('기준 무게'), '100')
+  await userEvent.clear(within(dialog).getByLabelText('기준 횟수'))
+  await userEvent.type(within(dialog).getByLabelText('기준 횟수'), '5')
+  expect(within(dialog).getByText('114.5kg')).toBeInTheDocument()
+
+  await userEvent.click(within(dialog).getByRole('button', { name: /^12RM .*남은 세트에 넣기/ }))
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets.map(x => [x.weight, x.reps])).toEqual([[80, 12], [80, 12]]))
 })

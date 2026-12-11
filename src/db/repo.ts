@@ -358,6 +358,21 @@ export async function recentItemsFor(exerciseId: string, n: number): Promise<Ses
   return out
 }
 
+/** 그 종목을 한 최근 n번의 끝낸 운동에서 세트와 날짜 (RM 표의 기준 세트를 고를 때) */
+export async function recentSetsFor(exerciseId: string, n = 10): Promise<{ set: SetEntry; date: string }[]> {
+  const rows = await db.sessions.orderBy('startedAt').reverse().toArray()
+  const out: { set: SetEntry; date: string }[] = []
+  let count = 0
+  for (const s of rows) {
+    if (s.endedAt === null) continue
+    const items = workingItems(s).filter(it => it.exerciseId === exerciseId)
+    if (items.length === 0) continue
+    for (const it of items) for (const set of it.sets) out.push({ set, date: s.date })
+    if (++count >= n) break
+  }
+  return out
+}
+
 export async function saveSession(s: Session): Promise<void> {
   await db.sessions.put(s)
 }

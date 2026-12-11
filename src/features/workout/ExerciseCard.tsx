@@ -19,6 +19,7 @@ import { primeAudio } from '@/lib/alarm'
 import { cn } from '@/lib/utils'
 import { ExerciseInfo } from './ExerciseInfo'
 import { MainHint, MainPanel } from './MainPanel'
+import { RmDialog } from './RmDialog'
 import { layoutFor, SetHeader, SetRow } from './SetRow'
 import type { ItemsStore } from './itemsStore'
 import type { Stopwatch } from './useStopwatch'
@@ -117,6 +118,7 @@ export function ExerciseCard({
   }
   const [restDraft, setRestDraft] = useState<string | null>(null)
   const [showInfo, setShowInfo] = useState(false)
+  const [showRm, setShowRm] = useState(false)
   const [menu, setMenu] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [kindFor, setKindFor] = useState<number | null>(null)
@@ -272,6 +274,12 @@ export function ExerciseCard({
         </button>
       </div>
       <ExerciseInfo exerciseId={showInfo ? ex.id : null} onClose={() => setShowInfo(false)} />
+      {ex.mode === 'weight_reps' && (
+        <RmDialog ex={ex} sets={item.sets} step={step} open={showRm} onOpenChange={setShowRm}
+          onApply={(weight, reps) => patchSets(sets => sets.map(s => (s.done || s.kind === 'warmup'
+            ? s
+            : { ...s, weight, reps, auto: false, target: undefined, failed: undefined })))} />
+      )}
 
       {expanded && (
         <>
@@ -332,14 +340,19 @@ export function ExerciseCard({
           </div>
 
           {(layout === 'weight' || layout === 'assist') && (
-            <Button
-              variant="outline"
-              className="h-11"
-              aria-pressed={Boolean(ex.lbInput)}
-              onClick={() => void updateExercise(ex.id, { lbInput: !ex.lbInput })}
-            >
-              {ex.lbInput ? 'kg로 적기' : 'lb로 적기 (kg으로 표시)'}
-            </Button>
+            <div className="grid grid-cols-2 gap-2 [&>*:only-child]:col-span-2">
+              {ex.mode === 'weight_reps' && (
+                <Button variant="outline" className="h-11" onClick={() => setShowRm(true)}>RM 표 (1~15RM)</Button>
+              )}
+              <Button
+                variant="outline"
+                className="h-11"
+                aria-pressed={Boolean(ex.lbInput)}
+                onClick={() => void updateExercise(ex.id, { lbInput: !ex.lbInput })}
+              >
+                {ex.lbInput ? 'kg로 적기' : 'lb로 적기'}
+              </Button>
+            </div>
           )}
 
           {ex.mode === 'reps' && (
