@@ -45,6 +45,10 @@ test('종목 추세는 가장 최근에 한 종목부터 보여 주고, 표에�
   const region = await screen.findByRole('region', { name: '종목 추세' })
   const select = await within(region).findByLabelText('종목')
   await userEvent.selectOptions(select, BENCH)
+  // 기본은 추정 1RM: 11월 10일 60kg × 10회 ≈ 80kg 이 가장 크다
+  expect(await within(region).findByText('추정 1RM 80kg')).toBeInTheDocument()
+  expect(within(region).getAllByRole('row').map(r => r.textContent)).toEqual(['날짜추정 1RM', '11월 24일74.5kg', '11월 10일80kg ★', '11월 3일73.3kg'])
+  await userEvent.click(within(region).getByRole('radio', { name: '최고 무게' }))
   expect(await within(region).findByText('최고 무게 65kg')).toBeInTheDocument()
   const rows = within(region).getAllByRole('row').map(r => r.textContent)
   expect(rows).toEqual(['날짜최고 무게', '11월 24일65kg ★', '11월 10일62.5kg ★', '11월 3일55kg'])
@@ -55,7 +59,7 @@ test('주소에 종목이 있으면 그 종목 추세를 연다', async () => {
   renderAt(<StatsPage />, `/stats?ex=${SQUAT}`)
   const region = await screen.findByRole('region', { name: '종목 추세' })
   await waitFor(() => expect(within(region).getByLabelText('종목')).toHaveValue(SQUAT))
-  expect(within(region).getByText('최고 무게 80kg')).toBeInTheDocument()
+  expect(within(region).getByText('추정 1RM 100.3kg')).toBeInTheDocument()
 })
 
 test('유산소를 한 기간에는 합계를 보여 준다', async () => {
@@ -86,7 +90,7 @@ test('주소의 종목에 끝낸 기록이 없으면 다른 종목을 보여 주
   expect(await within(region).findByText('덤벨 플라이는 아직 끝낸 기록이 없습니다. 아래에서 다른 종목을 고를 수 있습니다.')).toBeInTheDocument()
   expect(within(region).queryByRole('table')).not.toBeInTheDocument()
   await userEvent.selectOptions(within(region).getByLabelText('종목'), SQUAT)
-  expect(await within(region).findByText('최고 무게 80kg')).toBeInTheDocument()
+  expect(await within(region).findByText('추정 1RM 100.3kg')).toBeInTheDocument()
 })
 
 test('기록이 많으면 최근 12개만 보이고, 더 보기로 전부 볼 수 있다', async () => {

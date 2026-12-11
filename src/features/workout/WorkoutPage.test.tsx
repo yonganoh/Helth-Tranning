@@ -527,3 +527,33 @@ test('RM 표: 지난번 55kg × 8회를 기준으로 1~15RM을 보여 주고, 12
   await userEvent.click(within(dialog).getByRole('button', { name: /^12RM .*남은 세트에 넣기/ }))
   await waitFor(async () => expect((await getActiveSession())?.items[0].sets.map(x => [x.weight, x.reps])).toEqual([[80, 12], [80, 12]]))
 })
+
+test('세트 옆 추천 무게: 횟수를 바꾸면 그 횟수에 맞는 무게를 알려 주고, 넣기로 바꾼다', async () => {
+  const past = await startSession(NOW - 3 * 86_400_000)
+  const withPast = await addItem(past.id, BENCH)
+  withPast.items[0].sets = [{ weight: 55, reps: 8, sec: null, km: null, done: true }]
+  await saveSession({ ...withPast, endedAt: NOW - 3 * 86_400_000 + 3_600_000 })
+  const s = await startSession(NOW)
+  const today = await addItem(s.id, BENCH)
+  today.items[0].sets = [
+    { weight: 55, reps: 8, sec: null, km: null, done: false },
+    { weight: 55, reps: 8, sec: null, km: null, done: false },
+  ]
+  await saveSession(today)
+  renderAt(<WorkoutPage />, '/workout')
+  const card = await screen.findByRole('region', { name: '벤치프레스' })
+  // 지난 기록과 같으면 알릴 것이 없다
+  await within(card).findByLabelText('1세트 횟수')
+  expect(within(card).queryByLabelText(/추천 무게$/)).not.toBeInTheDocument()
+
+  const reps = within(card).getByLabelText('2세트 횟수')
+  await userEvent.clear(reps)
+  await userEvent.type(reps, '12')
+  await userEvent.tab()
+  const hint = await within(card).findByLabelText('2세트 추천 무게')
+  expect(hint).toHaveTextContent('12회면 47.5kg')
+  expect(hint).toHaveTextContent('최고 55×8 기준')
+  await userEvent.click(within(hint).getByRole('button', { name: '넣기' }))
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets[1]).toMatchObject({ weight: 47.5, reps: 12 }))
+  await waitFor(() => expect(within(card).queryByLabelText('2세트 추천 무게')).not.toBeInTheDocument())
+})

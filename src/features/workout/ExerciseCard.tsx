@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp, MoreVertical } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { Fragment, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -9,7 +10,8 @@ import { assistedLoad } from '@/domain/body'
 import { liftFor } from '@/domain/form'
 import { groupOf, linkWithNext, supersetLabels, supersetStep, unlinkGroup } from '@/domain/superset'
 import { dateKey } from '@/domain/date'
-import { updateExercise, withMain } from '@/db/repo'
+import { recentSetsFor, updateExercise, withMain } from '@/db/repo'
+import { bestOf, roundDownTo, weightForReps } from '@/domain/rm'
 import { DEFAULT_METHOD_CONFIG, KIND_NAMES, syncBackoffs } from '@/domain/method'
 import { exerciseImageUrls } from '@/domain/muscles'
 import { effectiveRest, MIN_REST_SEC } from '@/domain/rest'
@@ -119,6 +121,10 @@ export function ExerciseCard({
   const [restDraft, setRestDraft] = useState<string | null>(null)
   const [showInfo, setShowInfo] = useState(false)
   const [showRm, setShowRm] = useState(false)
+  /** 추천 무게를 보여 줄 세트: 방금 고친 세트, 없으면 다음에 할 세트 */
+  const [hintFor, setHintFor] = useState<number | null>(null)
+  const weighted = ex?.mode === 'weight_reps'
+  const history = useLiveQuery(() => (weighted && ex ? recentSetsFor(ex.id, 10) : Promise.resolve([])), [ex?.id, weighted])
   const [menu, setMenu] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [kindFor, setKindFor] = useState<number | null>(null)
@@ -132,6 +138,7 @@ export function ExerciseCard({
 
   if (!item || !ex) return null
 
+
   const exRest = effectiveRest(ex, settings)
   const methodConfig = { ...DEFAULT_METHOD_CONFIG, ...ex.methodConfig }
   const step = methodConfig.step ?? settings.weightStep
@@ -142,6 +149,18 @@ export function ExerciseCard({
   const layout = layoutFor(ex.mode, withWeight)
   const doneCount = item.sets.filter(s => s.done).length
   const myRunning = stopwatch && stopwatch.item === itemIndex ? stopwatch.index : null
+
+  // 횟수에 맞는 추천 무게 (최근 기록 중 가장 센 세트의 추정 1RM 기준). 메인 종목은 운동법 추천이 따로 있어 뺀다
+  const best = weighted && !item.main && mode !== 'edit' ? bestOf([...(history ?? []), ...item.sets.map(set => ({ set, date: null }))]) : null
+  const hintable = (k: number) => {
+    const s = item.sets[k]
+    return s !== undefined && !s.done && (s.kind === undefined || s.kind === 'top')
+  }
+  const hintIndex = best === null ? -1 : hintFor !== null && hintable(hintFor) ? hintFor : item.sets.findIndex((_, k) => hintable(k))
+  const hintSet = hintIndex >= 0 ? item.sets[hintIndex] : undefined
+  const hintReps = hintSet?.reps ?? 0
+  const hintWeight = best && hintSet && hintReps >= 1 && hintReps <= 15 ? roundDownTo(weightForReps(best.oneRM, hintReps), step) : null
+  const showHint = hintWeight !== null && hintWeight > 0 && hintWeight !== hintSet?.weight
 
   // 화면에 보이는 값이 아니라 저장된 최신 값에서 고친다 (연달아 눌러도 누락이 없다)
   const patchSets = (fn: (sets: SetEntry[]) => SetEntry[]) =>
@@ -303,8 +322,8 @@ export function ExerciseCard({
 
           <SetHeader layout={layout} distanceUnit={ex.distanceUnit ?? 'km'} planning={planning} />
           {item.sets.map((s, i) => (
+            <Fragment key={i}>
             <SetRow
-              key={i}
               index={i}
               layout={layout}
               set={s}
@@ -312,11 +331,26 @@ export function ExerciseCard({
               running={myRunning === i && stopwatch ? stopwatch.elapsed : null}
               planning={planning}
               lbInput={Boolean(ex.lbInput)}
-              onPatch={fn => patchSet(i, fn)}
+              onPatch={fn => {
+                setHintFor(i)
+                return patchSet(i, fn)
+              }}
               onKind={() => setKindFor(i)}
               onToggle={() => toggle(i)}
               onStopwatch={() => toggleStopwatch(i)}
             />
+            {showHint && i === hintIndex && best && (
+              <div aria-label={`${i + 1}세트 추천 무게`} className="-mt-0.5 flex items-center gap-2 rounded-lg bg-primary/10 px-3 py-1.5 text-xs">
+                <span className="min-w-0 flex-1">
+                  {hintReps}회면 <b className="num text-sm">{formatWeight(hintWeight!)}kg</b>
+                  <span className="text-muted-foreground"> · 최고 {formatWeight(best.weight)}×{best.reps} 기준</span>
+                </span>
+                <Button size="sm" variant="outline" className="h-8 shrink-0 px-3" onClick={() => void patchSet(i, () => ({ weight: hintWeight!, auto: false }))}>
+                  넣기
+                </Button>
+              </div>
+            )}
+            </Fragment>
           ))}
 
           <div className="grid grid-cols-2 gap-2">

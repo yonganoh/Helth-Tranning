@@ -8,10 +8,15 @@ import { allFinishedSessions } from '@/db/repo'
 import { dateKey, parseDateKey } from '@/domain/date'
 import { formatDuration } from '@/domain/session'
 import {
-  cardioTotals, exerciseTrend, partCounts, periodStart, recordedExercises, trendUnit, type Period, type TrendPoint,
+  cardioTotals, exerciseTrend, partCounts, periodStart, recordedExercises, trendUnit, type Period, type TrendMetric, type TrendPoint,
 } from '@/domain/stats'
 import { Segmented } from '@/features/settings/Segmented'
 import { DietStats } from './DietStats'
+
+const METRICS: { value: TrendMetric; label: string }[] = [
+  { value: 'e1rm', label: '추정 1RM' },
+  { value: 'best', label: '최고 무게' },
+]
 
 const PERIODS: { value: Period; label: string }[] = [
   { value: 'week', label: '주' },
@@ -67,6 +72,7 @@ function Trend({ points, label, unit }: { points: TrendPoint[]; label: string; u
 export function StatsPage() {
   const [params, setParams] = useSearchParams()
   const [period, setPeriod] = useState<Period>('month')
+  const [metric, setMetric] = useState<TrendMetric>('e1rm')
   const settings = useSettings()
   const exercises = useExercisesMap()
   const bodyWeightAt = useBodyWeightAt()
@@ -85,8 +91,8 @@ export function StatsPage() {
   // 주소로 받은 종목에 끝낸 기록이 없으면 다른 종목으로 바꿔 보여 주지 않고 그렇다고 알린다
   const missing = asked !== null && !recorded.some(e => e.id === asked)
   const chosen = missing ? undefined : (recorded.find(e => e.id === asked) ?? recorded[0])
-  const points = chosen ? exerciseTrend(sessions, chosen, bodyWeightAt) : []
-  const unit = chosen ? trendUnit(chosen, points, points.length > 0 && points.every(p => bodyWeightAt(p.date) !== null)) : null
+  const points = chosen ? exerciseTrend(sessions, chosen, bodyWeightAt, metric) : []
+  const unit = chosen ? trendUnit(chosen, points, points.length > 0 && points.every(p => bodyWeightAt(p.date) !== null), metric) : null
 
   return (
     <div className="flex flex-col gap-6 p-4">
@@ -152,7 +158,13 @@ export function StatsPage() {
                 {exercises.get(asked)?.name ?? '이 종목'}는 아직 끝낸 기록이 없습니다. 아래에서 다른 종목을 고를 수 있습니다.
               </p>
             )}
-            {chosen && unit && <Trend key={chosen.id} points={points} label={unit.label} unit={unit.unit} />}
+            {chosen?.mode === 'weight_reps' && (
+              <div className="flex flex-col gap-1">
+                <Segmented label="추세 기준" value={metric} options={METRICS} onChange={setMetric} />
+                {metric === 'e1rm' && <p className="text-xs text-muted-foreground">그날 세트 중 무게·횟수로 추정한 1RM이 가장 큰 값 (15회 이하 세트만). 무게를 덜 들고 횟수를 늘린 날도 비교됩니다.</p>}
+              </div>
+            )}
+            {chosen && unit && <Trend key={`${chosen.id}-${metric}`} points={points} label={unit.label} unit={unit.unit} />}
           </section>
         </>
       )}

@@ -144,3 +144,15 @@ test('보조 무게 종목의 추세는 그날 가장 적은 보조 무게이고
   expect(pts.map(p => [p.value, p.record])).toEqual([[25, false], [20, true], [22.5, false]])
   expect(trendUnit(assist, pts)).toEqual({ label: '보조 무게 (적을수록 좋음)', unit: 'kg' })
 })
+
+describe('추정 1RM 추세', () => {
+  it('그날 세트 중 가장 큰 추정 1RM, 16회 이상 세트만 한 날은 뺀다', () => {
+    const ex = { id: 'b', name: 'b', part: 'chest', mode: 'weight_reps' } as Exercise
+    const mk = (date: string, sets: [number, number][]) =>
+      ({ id: date, date, startedAt: 0, endedAt: 1, memo: '', stretchPre: [], stretchPost: [], items: [{ exerciseId: 'b', memo: '', sets: sets.map(([weight, reps]) => ({ weight, reps, sec: null, km: null, done: true })) }] }) as unknown as Session
+    const pts = exerciseTrend([mk('2026-11-01', [[60, 5], [55, 8]]), mk('2026-11-02', [[30, 20]]), mk('2026-11-03', [[50, 12]])], ex, () => null, 'e1rm')
+    expect(pts.map(p => [p.date, p.value])).toEqual([['2026-11-01', 69], ['2026-11-03', 71]])
+    expect(pts[1].record).toBe(true)
+    expect(trendUnit(ex, pts, false, 'e1rm').label).toBe('추정 1RM')
+  })
+})
