@@ -1,4 +1,5 @@
 import { getPlan, getSession, updatePlan, updateSession } from '@/db/repo'
+import { normalizeSupersets } from '@/domain/superset'
 import type { Session, SessionItem } from '@/domain/types'
 
 /** 종목 카드가 읽고 고치는 곳. 실제 운동(세션)과 운동 계획이 같은 카드를 쓴다 */
@@ -15,13 +16,13 @@ export interface ItemsStore {
 export const sessionStore = (s: Session): ItemsStore => ({
   key: s.id,
   items: s.items,
-  update: change => updateSession(s.id, latest => ({ ...latest, items: change(latest.items) })),
+  update: change => updateSession(s.id, latest => ({ ...latest, items: normalizeSupersets(change(latest.items)) })),
   read: async () => (await getSession(s.id))?.items ?? s.items,
 })
 
 export const planStore = (date: string, items: SessionItem[]): ItemsStore => ({
   key: `plan:${date}`,
   items,
-  update: change => updatePlan(date, p => ({ ...p, items: change(p.items) })),
+  update: change => updatePlan(date, p => ({ ...p, items: normalizeSupersets(change(p.items)) })),
   read: async () => (await getPlan(date))?.items ?? [],
 })

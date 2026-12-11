@@ -470,3 +470,29 @@ test('lb로 적기를 켜면 100을 적어도 45.36kg으로 보이고, 고칠 �
   await userEvent.tab()
   await waitFor(async () => expect((await getActiveSession())?.items[0].sets[1].weight).toBe(20.41))
 })
+
+test('슈퍼세트: 두 종목을 묶으면 A1 세트 뒤에 쉬지 않고 A2로, A2 세트 뒤에 쉬고 A1로 돌아온다', async () => {
+  const s = await startSession(NOW)
+  await addItem(s.id, 'Barbell_Bench_Press_-_Medium_Grip')
+  await addItem(s.id, 'Dumbbell_Flyes')
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('button', { name: '벤치프레스 메뉴' }))
+  await userEvent.click(await screen.findByRole('button', { name: '아래 종목과 슈퍼세트로 묶기' }))
+  const bench = await screen.findByRole('region', { name: '벤치프레스' })
+  const fly = screen.getByRole('region', { name: '덤벨 플라이' })
+  expect(await within(bench).findByLabelText('슈퍼세트 A1')).toBeInTheDocument()
+  expect(within(fly).getByLabelText('슈퍼세트 A2')).toBeInTheDocument()
+
+  await userEvent.click(within(bench).getByRole('button', { name: '1세트 완료' }))
+  await waitFor(() => expect(within(fly).getByRole('button', { name: '덤벨 플라이 접기' })).toBeInTheDocument())
+  expect(screen.queryByText('휴식 중')).not.toBeInTheDocument()
+
+  await userEvent.click(within(fly).getByRole('button', { name: '1세트 완료' }))
+  await screen.findByText('휴식 중')
+  await waitFor(() => expect(within(bench).getByRole('button', { name: '벤치프레스 접기' })).toBeInTheDocument())
+
+  await userEvent.click(within(bench).getByRole('button', { name: '벤치프레스 메뉴' }))
+  await userEvent.click(await screen.findByRole('button', { name: '슈퍼세트 풀기 (A 묶음)' }))
+  await waitFor(() => expect(within(bench).queryByLabelText('슈퍼세트 A1')).not.toBeInTheDocument())
+  expect((await getActiveSession())?.items.every(it => it.superset === undefined)).toBe(true)
+})

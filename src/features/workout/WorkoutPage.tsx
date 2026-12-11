@@ -587,6 +587,7 @@ function WorkoutSession() {
               const next = firstOpen({ ...session, items: session.items.map((x, k) => (k === i ? { ...x, sets: x.sets.map(y => ({ ...y, done: true })) } : x)) }, i)
               setExpanded(next ?? i)
             }}
+            onOpen={k => setExpanded(k)}
             onMove={dir => void move(i, dir)}
             onRemove={() => void remove(i)}
             isFirst={i === 0}

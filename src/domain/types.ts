@@ -89,6 +89,8 @@ export interface Routine {
   sets?: Record<string, SetEntry[]>
   /** 종목별로 저장한 메모. 빈 메모는 넣지 않는다 */
   memos?: Record<string, string>
+  /** 슈퍼세트로 묶은 종목들 (종목 id 묶음) */
+  supersets?: string[][]
 }
 
 export interface Plan {
@@ -103,6 +105,8 @@ export interface SessionItem {
   /** 그날의 메인 종목. 추천 무게와 운동법은 메인 종목에만 쓴다 */
   main?: boolean
   method?: MethodId
+  /** 슈퍼세트 묶음 표시. 붙어 있고 같은 값인 종목끼리 번갈아 한다 */
+  superset?: string
 }
 
 export interface Session {

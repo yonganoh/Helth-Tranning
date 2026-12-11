@@ -2,6 +2,7 @@ import { db } from './db'
 import { exportBackup, importBackup } from './backup'
 import { addRoutine, overwriteRoutine, updateExercise, addRoutineToPlan, addRoutineToSession, deleteRoutine, ensureSeeded, getPlan, getSession, nextRoutineName, renameRoutine, routinesFor, startSession } from './repo'
 import { routineMemosOf, routineSetsOf } from '@/domain/session'
+import { supersetGroupsOf } from '@/domain/superset'
 
 const BENCH = 'Barbell_Bench_Press_-_Medium_Grip'
 const FLY = 'Dumbbell_Flyes'
@@ -136,4 +137,28 @@ test('루틴에 종목 메모도 저장되고, 불러오면 메모가 따라온�
   await db.routines.clear()
   await importBackup(file)
   expect((await routinesFor('chest'))[0].memos).toEqual({ [FLY]: '천천히 내리기' })
+})
+
+test('슈퍼세트 묶음도 루틴에 저장되고, 불러오면 다시 묶인다', async () => {
+  const items = [
+    { exerciseId: BENCH, memo: '', sets: [set(80, 8)], superset: 'g' },
+    { exerciseId: FLY, memo: '', sets: [set(14, 12)], superset: 'g' },
+    { exerciseId: SQUAT, memo: '', sets: [set(100, 5)] },
+  ]
+  const r = await addRoutine({ part: 'chest', name: '가슴', exerciseIds: [BENCH, FLY, SQUAT], supersets: supersetGroupsOf(items) })
+  expect(r.supersets).toEqual([[BENCH, FLY]])
+  const s = await startSession(Date.now())
+  await addRoutineToSession(s.id, r)
+  const loaded = (await getSession(s.id))!.items
+  expect(loaded[0].superset).toBeDefined()
+  expect(loaded[0].superset).toBe(loaded[1].superset)
+  expect(loaded[2].superset).toBeUndefined()
+  await addRoutineToPlan('2026-12-12', r)
+  const plan = (await getPlan('2026-12-12'))!.items
+  expect(plan[0].superset).toBe(plan[1].superset)
+
+  const file = await exportBackup(1)
+  await db.routines.clear()
+  await importBackup(file)
+  expect((await routinesFor('chest'))[0].supersets).toEqual([[BENCH, FLY]])
 })

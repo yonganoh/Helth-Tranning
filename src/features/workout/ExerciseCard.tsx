@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { useBodyWeightAt, useExercisesMap, useSettings } from '@/db/hooks'
 import { assistedLoad } from '@/domain/body'
 import { liftFor } from '@/domain/form'
+import { groupOf, linkWithNext, supersetLabels, supersetStep, unlinkGroup } from '@/domain/superset'
 import { dateKey } from '@/domain/date'
 import { updateExercise, withMain } from '@/db/repo'
 import { DEFAULT_METHOD_CONFIG, KIND_NAMES, syncBackoffs } from '@/domain/method'
@@ -85,6 +86,8 @@ interface Props {
   onRestStop?: () => void
   /** 이 종목의 세트를 모두 완료했다 */
   onAllDone?: () => void
+  /** 슈퍼세트에서 세트를 끝낸 뒤 다음에 펼칠 종목 */
+  onOpen?: (index: number) => void
   /** 이름 옆에 붙는 작은 표시 (계획 화면의 「불러옴」) */
   badge?: string
   onMove: (dir: 1 | -1) => void
@@ -94,7 +97,7 @@ interface Props {
 }
 
 export function ExerciseCard({
-  store, itemIndex, date, mode, expanded, onExpand, stopwatch, commitStopwatch = () => null, onRestStart = () => {}, onRestStop = () => {}, restSource = null, onRestRetarget = () => {}, onAllDone = () => {},
+  store, itemIndex, date, mode, expanded, onExpand, stopwatch, commitStopwatch = () => null, onRestStart = () => {}, onRestStop = () => {}, restSource = null, onRestRetarget = () => {}, onAllDone = () => {}, onOpen = () => {},
   onMove, onRemove, isFirst, isLast, badge,
 }: Props) {
   const settings = useSettings()
@@ -152,6 +155,26 @@ export function ExerciseCard({
   /** 저장이 끝난 뒤의 최신 세트. 방금 고친 휴식·완료가 들어 있다 */
   const latestSets = async () => (await store.read())[itemIndex]?.sets ?? item.sets
 
+  const label = supersetLabels(store.items)[itemIndex]
+  const [groupStart, groupEnd] = groupOf(store.items, itemIndex)
+  const grouped = label !== null
+
+  /**
+   * 슈퍼세트: 묶음의 다음 종목으로 쉬지 않고 넘어가고, 한 바퀴가 끝나면 쉰다.
+   * 묶음을 다 했으면 묶음 뒤의 남은 종목을 펼친다
+   */
+  const supersetAfter = async (i: number, sets: SetEntry[]) => {
+    const items = await store.read()
+    const step = supersetStep(items, itemIndex, i)
+    if (step.rest) restFor(i, sets)
+    else onRestStop()
+    if (step.open !== null) return onOpen(step.open)
+    const [, b] = groupOf(items, itemIndex)
+    const after = items.findIndex((it, k) => k > b && it.sets.some(x => !x.done))
+    const any = items.findIndex(it => it.sets.some(x => !x.done))
+    onOpen(after >= 0 ? after : any >= 0 ? any : itemIndex)
+  }
+
   const restFor = (i: number, sets = item.sets) => {
     const sec = restAfter(sets, i, exRest)
     if (sec === null) onRestStop()
@@ -173,6 +196,7 @@ export function ExerciseCard({
       // 저장이 끝난 최신 값으로 판단한다. 휴식 칸을 고치자마자 눌러도, 두 세트를 빠르게 눌러도 맞다
       await patchSet(i, () => ({ done }))
       const sets = await latestSets()
+      if (grouped && done && !editing && !isCardio) return supersetAfter(i, sets)
       if (done && sets.every(x => x.done)) onAllDone()
       if (editing || isCardio) return
       if (!done) return onRestStop()
@@ -205,12 +229,23 @@ export function ExerciseCard({
   }
 
   return (
-    <section aria-label={ex.name} className={cn('flex flex-col gap-3 rounded-2xl border p-3', expanded && 'border-primary/40')}>
+    <section
+      aria-label={ex.name}
+      className={cn(
+        'flex flex-col gap-3 rounded-2xl border p-3',
+        expanded && 'border-primary/40',
+        // 슈퍼세트 묶음은 왼쪽 굵은 줄로 잇고, 카드 사이 틈을 줄인다
+        grouped && 'border-l-4 border-l-primary',
+        grouped && itemIndex > groupStart && '-mt-2 rounded-t-md',
+        grouped && itemIndex < groupEnd && 'rounded-b-md',
+      )}
+    >
       <div className="flex items-center gap-3">
         <Thumb ex={ex} color={settings.partColors[ex.part]} onClick={() => setShowInfo(true)} />
         <button type="button" onClick={() => onExpand(!expanded)} className="flex min-w-0 flex-1 flex-col items-start text-left">
           <h2 className="line-clamp-2 text-base leading-snug font-bold">{ex.name}</h2>
           <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            {label && <span aria-label={`슈퍼세트 ${label}`} className="rounded-full border border-primary px-2 py-0.5 text-[11px] font-bold text-primary">{label}</span>}
             {item.main && <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground">메인</span>}
             <span style={{ color: settings.partColors[ex.part] }}>{settings.partNames[ex.part]}</span>
             <span className="num">{doneCount}/{item.sets.length}{isCardio ? '번' : '세트'}</span>
@@ -413,6 +448,16 @@ export function ExerciseCard({
             {!isCardio && (
               <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => setRestDraft(String(exRest)))}>
                 이 종목 기본 휴식 ({formatDuration(exRest)})
+              </Button>
+            )}
+            {!isLast && groupEnd === itemIndex && (
+              <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => void store.update(items => linkWithNext(items, itemIndex)))}>
+                아래 종목과 슈퍼세트로 묶기
+              </Button>
+            )}
+            {grouped && (
+              <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => void store.update(items => unlinkGroup(items, itemIndex)))}>
+                슈퍼세트 풀기 ({label?.[0]} 묶음)
               </Button>
             )}
             <Button variant="outline" className="h-12 justify-start" disabled={isFirst} onClick={menuAction(() => onMove(-1))}>위로</Button>

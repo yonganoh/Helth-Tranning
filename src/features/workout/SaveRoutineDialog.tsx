@@ -7,6 +7,7 @@ import { useExercisesMap, useSettings } from '@/db/hooks'
 import { addRoutine, allRoutines, nextRoutineName, overwriteRoutine } from '@/db/repo'
 import { PART_IDS } from '@/domain/parts'
 import { routineMemosOf, routineSetsOf } from '@/domain/session'
+import { supersetGroupsOf } from '@/domain/superset'
 import type { PartId, SessionItem } from '@/domain/types'
 
 /** 지금 목록의 종목과 세트(무게·횟수)를 루틴으로 저장한다. 부위는 가장 많은 종목의 부위, 이름은 "가슴 루틴 n"이 기본 */
@@ -38,11 +39,11 @@ export function SaveRoutineDialog({ items, open, onOpenChange }: { items: Sessio
   }
   const overwrite = async (id: string) => {
     if (!asking || asking.id !== id || Date.now() - asking.at < 400) return
-    await overwriteRoutine(id, exerciseIds, routineSetsOf(items), routineMemosOf(items))
+    await overwriteRoutine(id, exerciseIds, routineSetsOf(items), routineMemosOf(items), supersetGroupsOf(items))
     close()
   }
   const save = async () => {
-    await addRoutine({ part, name, exerciseIds, sets: routineSetsOf(items), memos: routineMemosOf(items) })
+    await addRoutine({ part, name, exerciseIds, sets: routineSetsOf(items), memos: routineMemosOf(items), supersets: supersetGroupsOf(items) })
     close()
   }
 

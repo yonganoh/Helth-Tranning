@@ -3,6 +3,7 @@ import stretchSeed from '@/data/stretches.json'
 import { dateKey } from '@/domain/date'
 import { DEFAULT_SETTINGS } from '@/domain/parts'
 import { completedItems, initialSets, templateSets, workingItems } from '@/domain/session'
+import { applySupersetGroups, normalizeSupersets } from '@/domain/superset'
 import type {
   BodyEntry, BodyMetric, Exercise, PartId, Plan, RecordMode, Routine, Session, SessionItem, SetEntry, Settings, Stretch, StretchWhen,
 } from '@/domain/types'
@@ -323,7 +324,7 @@ export async function moveItem(sessionId: string, index: number, dir: 1 | -1): P
     if (to < 0 || to >= s.items.length) return s
     const items = [...s.items]
     ;[items[index], items[to]] = [items[to], items[index]]
-    return { ...s, items }
+    return { ...s, items: normalizeSupersets(items) }
   })
 }
 
@@ -334,13 +335,13 @@ export async function moveItemIn(store: { update(change: (items: SessionItem[]) 
     if (to < 0 || to >= items.length) return items
     const next = [...items]
     ;[next[index], next[to]] = [next[to], next[index]]
-    return next
+    return normalizeSupersets(next)
   })
 }
 
 /** 그날 운동에서 종목 하나를 지운다 */
 export async function removeItem(sessionId: string, index: number): Promise<void> {
-  await updateSession(sessionId, s => ({ ...s, items: s.items.filter((_, i) => i !== index) }))
+  await updateSession(sessionId, s => ({ ...s, items: normalizeSupersets(s.items.filter((_, i) => i !== index)) }))
 }
 
 /** 추천에 쓸 그 종목의 끝낸 기록. 최근 것부터 n번까지 */
@@ -525,6 +526,7 @@ export async function addRoutine(input: Omit<Routine, 'id'>): Promise<Routine> {
   const r: Routine = { id: crypto.randomUUID(), part: input.part, name, exerciseIds }
   if (input.sets) r.sets = pickSets(input.sets, exerciseIds)
   if (input.memos) r.memos = pickMemos(input.memos, exerciseIds)
+  if (input.supersets?.length) r.supersets = input.supersets
   await db.routines.add(r)
   return r
 }
@@ -537,11 +539,11 @@ const pickMemos = (memos: Record<string, string>, ids: string[]) =>
 
 /** 루틴의 종목(과 세트·메모)을 지금 목록으로 바꾼다. 이름과 부위는 그대로 */
 export async function overwriteRoutine(
-  id: string, exerciseIds: string[], sets?: Record<string, SetEntry[]>, memos?: Record<string, string>,
+  id: string, exerciseIds: string[], sets?: Record<string, SetEntry[]>, memos?: Record<string, string>, supersets?: string[][],
 ): Promise<void> {
   const ids = [...new Set(exerciseIds)]
   if (ids.length === 0) throw new Error('덮어쓸 종목이 없습니다')
-  await db.routines.update(id, { exerciseIds: ids, sets: sets ? pickSets(sets, ids) : undefined, memos: memos ? pickMemos(memos, ids) : undefined })
+  await db.routines.update(id, { exerciseIds: ids, sets: sets ? pickSets(sets, ids) : undefined, memos: memos ? pickMemos(memos, ids) : undefined, supersets: supersets?.length ? supersets : undefined })
 }
 
 export async function renameRoutine(id: string, name: string): Promise<void> {
@@ -582,6 +584,10 @@ export async function addRoutineToSession(sessionId: string, routine: Routine): 
     if (!s || s.items.some(it => it.exerciseId === id) || !(await usable(id))) continue
     s = await addItem(sessionId, id, routine.sets?.[id], routine.memos?.[id])
   }
+  if (s && routine.supersets?.length) {
+    await updateSession(sessionId, x => ({ ...x, items: applySupersetGroups(x.items, routine.supersets) }))
+    s = await db.sessions.get(sessionId)
+  }
   return s
 }
 
@@ -591,6 +597,11 @@ export async function addRoutineToPlan(date: string, routine: Routine): Promise<
   for (const id of routine.exerciseIds) {
     if (p?.items.some(it => it.exerciseId === id) || !(await usable(id))) continue
     p = await addPlanItem(date, id, routine.sets?.[id], routine.memos?.[id])
+  }
+  if (p && routine.supersets?.length) {
+    let out = p
+    await updatePlan(date, x => (out = { ...x, items: applySupersetGroups(x.items, routine.supersets) }))
+    p = out
   }
   return p
 }
