@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useSettings } from '@/db/hooks'
+import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '@/db/db'
 import { updateExercise, updateSettings } from '@/db/repo'
@@ -132,6 +133,12 @@ export function SettingsPage() {
             onChange={distanceUnit => void updateExercise('cardio-stepmill', { distanceUnit })}
           />
         </Line>
+      </Group>
+
+      <Group title="자세 분석">
+        <Link to="/form" className="flex h-12 items-center rounded-xl bg-card px-4 text-sm font-semibold">
+          영상으로 자세 분석 (스쿼트·데드리프트·벤치·오버헤드프레스)
+        </Link>
       </Group>
 
       <Group title="운동 종목">

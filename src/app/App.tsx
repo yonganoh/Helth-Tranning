@@ -15,6 +15,7 @@ import { UpdateBanner } from './UpdateBanner'
 // 그래프 부품이 커서, 통계·신체 탭은 열 때 받아 온다 (첫 화면을 가볍게)
 const StatsPage = lazy(() => import('@/features/stats/StatsPage').then(m => ({ default: m.StatsPage })))
 const DietPage = lazy(() => import('@/features/diet/DietPage').then(m => ({ default: m.DietPage })))
+const FormCheckPage = lazy(() => import('@/features/form/FormCheckPage').then(m => ({ default: m.FormCheckPage })))
 const BodyPage = lazy(() => import('@/features/body/BodyPage').then(m => ({ default: m.BodyPage })))
 
 const TOOL = 'grid size-10 place-items-center rounded-full border border-[var(--dock-bd)] bg-white/[.07] shadow-[inset_0_1px_0_rgba(255,255,255,.12)] transition-transform active:scale-[.92]'
@@ -78,6 +79,7 @@ export default function App() {
               <Route path="/stats" element={<StatsPage />} />
               <Route path="/body" element={<BodyPage />} />
               <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/form" element={<FormCheckPage />} />
             </Routes>
           </Suspense>
         </main>

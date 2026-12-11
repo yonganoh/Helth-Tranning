@@ -1,10 +1,12 @@
 import { ChevronDown, ChevronUp, MoreVertical } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useBodyWeightAt, useExercisesMap, useSettings } from '@/db/hooks'
 import { assistedLoad } from '@/domain/body'
+import { liftFor } from '@/domain/form'
 import { dateKey } from '@/domain/date'
 import { updateExercise, withMain } from '@/db/repo'
 import { DEFAULT_METHOD_CONFIG, KIND_NAMES, syncBackoffs } from '@/domain/method'
@@ -96,6 +98,7 @@ export function ExerciseCard({
   onMove, onRemove, isFirst, isLast, badge,
 }: Props) {
   const settings = useSettings()
+  const navigate = useNavigate()
   const exercises = useExercisesMap()
   const bodyWeightAt = useBodyWeightAt()
   const item = store.items[itemIndex]
@@ -129,6 +132,7 @@ export function ExerciseCard({
   const step = methodConfig.step ?? settings.weightStep
   const canBeMain = ex.mode === 'weight_reps' || ex.mode === 'reps'
   const isCardio = ex.mode === 'time_distance'
+  const formLift = liftFor(ex.id, ex.name)
   const withWeight = item.sets.some(s => s.weight !== null)
   const layout = layoutFor(ex.mode, withWeight)
   const doneCount = item.sets.filter(s => s.done).length
@@ -390,6 +394,11 @@ export function ExerciseCard({
           </DialogHeader>
           <div className="flex flex-col gap-2">
             <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => setShowInfo(true))}>자세 보기</Button>
+            {formLift && (
+              <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => navigate(`/form?lift=${formLift}`))}>
+                자세 분석 (영상)
+              </Button>
+            )}
             {canBeMain && !item.main && (
               <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => void store.update(items => withMain(items, itemIndex, exercises)))}>
                 메인으로 지정

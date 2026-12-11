@@ -41,6 +41,16 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {
+            // 자세 분석 엔진(관절 추적 모델·wasm). 처음 한 번 받은 뒤에는 인터넷 없이도 분석한다
+            urlPattern: /^https:\/\/(cdn\.jsdelivr\.net\/npm\/@mediapipe\/tasks-vision@|storage\.googleapis\.com\/mediapipe-models\/)/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'pose-engine',
+              expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
             // 한 번 본 자세 사진은 폰에 남겨 다음에는 인터넷 없이도 보인다
             urlPattern: /^https:\/\/(raw\.githubusercontent\.com|cdn\.jsdelivr\.net)\/.*free-exercise-db.*\.(?:jpg|jpeg|png)$/,
             handler: 'CacheFirst',
