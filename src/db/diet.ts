@@ -1,5 +1,5 @@
 import { FOOD_DATA_VERSION } from '@/data/foodVersion'
-import { decodeFoods, type Food, type FoodFile } from '@/domain/food'
+import { decodeFoods, eatenItems, mealTotals, type Food, type FoodFile } from '@/domain/food'
 import type { Meal, MealItem, MyFood } from '@/domain/types'
 import { db } from './db'
 
@@ -59,13 +59,21 @@ export interface DietPrefs {
   favorites: string[]
   /** 음식마다 지난번에 먹은 양 */
   lastAmount: Record<string, number>
+  /** 끼니 세트: 여러 음식을 한 번에 넣는 묶음 */
+  mealSets: MealSet[]
+}
+
+export interface MealSet {
+  id: string
+  name: string
+  items: MealItem[]
 }
 
 const PREFS_KEY = 'dietPrefs'
 
 export async function getDietPrefs(): Promise<DietPrefs> {
   const v = (await db.kv.get(PREFS_KEY))?.value as Partial<DietPrefs> | undefined
-  return { favorites: v?.favorites ?? [], lastAmount: v?.lastAmount ?? {} }
+  return { favorites: v?.favorites ?? [], lastAmount: v?.lastAmount ?? {}, mealSets: v?.mealSets ?? [] }
 }
 
 async function patchPrefs(change: (p: DietPrefs) => DietPrefs) {
@@ -79,6 +87,23 @@ export async function toggleFavorite(foodId: string): Promise<void> {
     ...p,
     favorites: p.favorites.includes(foodId) ? p.favorites.filter(x => x !== foodId) : [foodId, ...p.favorites],
   }))
+}
+
+/** 끼니의 음식을 세트로 저장한다. 계획 표시는 떼고, 같은 이름이 있으면 바꾼다 */
+export async function saveMealSet(name: string, items: MealItem[]): Promise<MealSet> {
+  const set: MealSet = { id: crypto.randomUUID(), name: name.trim(), items: items.map(({ planned: _p, ...it }) => it) }
+  await patchPrefs(p => ({ ...p, mealSets: [set, ...p.mealSets.filter(x => x.name !== set.name)] }))
+  return set
+}
+
+export async function deleteMealSet(id: string): Promise<void> {
+  await patchPrefs(p => ({ ...p, mealSets: p.mealSets.filter(x => x.id !== id) }))
+}
+
+/** 세트의 음식을 끼니에 한꺼번에 넣는다. planned면 계획으로 넣는다 */
+export async function addMealItems(mealId: string, items: MealItem[], planned: boolean): Promise<void> {
+  const add = items.map(({ planned: _p, ...it }) => (planned ? { ...it, planned: true as const } : it))
+  await changeMeal(mealId, m => ({ ...m, items: [...m.items, ...add] }))
 }
 
 const rememberAmount = (foodId: string, amount: number) =>
@@ -218,4 +243,13 @@ export async function renameMyFood(id: string, name: string): Promise<void> {
 
 export async function deleteMyFood(id: string): Promise<void> {
   await db.myFoods.delete(id)
+}
+
+// ── 기록으로 목표 다시 맞추기 ────────────────────────────────────────
+
+/** 날짜별로 먹은 칼로리 (계획 제외). 먹은 게 없는 날은 빠진다 */
+export async function dailyIntake(fromKey: string, toKey: string): Promise<{ date: string; kcal: number }[]> {
+  const byDay = new Map<string, MealItem[]>()
+  for (const m of await mealsBetween(fromKey, toKey)) byDay.set(m.date, [...(byDay.get(m.date) ?? []), ...eatenItems(m.items)])
+  return [...byDay].map(([date, items]) => ({ date, kcal: mealTotals(items).kcal })).filter(d => d.kcal > 0)
 }

@@ -211,6 +211,9 @@ function cleanDiet(diet: { target: unknown; prefs: unknown }): { target: unknown
     prefs: {
       favorites: Array.isArray(prefs.favorites) ? prefs.favorites.filter(isText) : [],
       lastAmount: Object.fromEntries(Object.entries(amounts).filter(([, v]) => isNum(v) && v > 0)),
+      mealSets: Array.isArray(prefs.mealSets)
+        ? prefs.mealSets.filter(m => isRecord(m) && isText(m.id) && isText(m.name) && Array.isArray(m.items) && m.items.every(itemOk))
+        : [],
     },
   }
 }

@@ -1,4 +1,4 @@
-import { decodeFoods, defaultAmount, displayName, eatenItems, mealTotals, plannedItems, nutritionFor, portionsOf, searchFoods, type Food } from './food'
+import { decodeFoods, defaultAmount, displayName, eatenItems, foodTags, mealTotals, plannedItems, nutritionFor, portionsOf, searchFoods, sortFoods, type Food } from './food'
 
 const raw = [
   ['D101-1', '김치찌개_돼지고기', '', 60, 3, 4.5, 3.2, 1, 400, 0, null, 600],
@@ -144,4 +144,35 @@ test('먹은 음식과 계획 음식을 나눈다', () => {
   const items = [base, { ...base, foodId: 'B', planned: true as const }]
   expect(eatenItems(items).map(i => i.foodId)).toEqual(['A'])
   expect(plannedItems(items).map(i => i.foodId)).toEqual(['B'])
+})
+
+describe('초성 검색', () => {
+  const ids = (q: string) => searchFoods(foods, [], q).map(f => f.id)
+  test('자음만 적으면 초성으로 찾는다 (같은 말 맞춤 전 이름으로도)', () => {
+    expect(ids('ㅂㄴㄴㅇㅇ')).toEqual(['P401-1'])
+    expect(ids('ㄷㄱㅅ')).toContain('P301-1')
+    expect(ids('ㄱㅊㅉㄱ')).toEqual(['D101-1'])
+  })
+  test('글자와 자음을 섞어도 되고, 낱말마다 따로 찾는다', () => {
+    expect(ids('닭ㄱㅅ')).toContain('P301-1')
+    expect(ids('ㄷㄱ ㄱㅇ')).toEqual(['R201-2'])
+  })
+  test('초성으로 시작하는 이름이 먼저다', () => {
+    expect(ids('ㅂㄴ')[0]).toBe('P401-1')
+  })
+})
+
+describe('목표에 맞게 고르기', () => {
+  test('표시: 고단백·당 많음·나트륨 많음 (먹을 양 기준)', () => {
+    expect(foodTags(byId('R201-2'), 100)).toEqual(['고단백'])
+    expect(foodTags(byId('R201-2'), 20)).toEqual([])
+    expect(foodTags(byId('P401-1'), 240)).toEqual(['당 많음'])
+    expect(foodTags(byId('D101-1'), 600)).toEqual(['고단백', '나트륨 많음'])
+  })
+  test('정렬: 단백질 비율 순, 칼로리 적은 순, 맞는 순은 그대로', () => {
+    const list = [byId('P401-1'), byId('R201-1'), byId('D101-1'), byId('R201-2')]
+    expect(sortFoods(list, 'protein').map(f => f.id)).toEqual(['R201-1', 'R201-2', 'P301-1'].filter(id => list.some(f => f.id === id)).concat(['D101-1', 'P401-1']))
+    expect(sortFoods(list, 'light').map(f => f.id)).toEqual(['D101-1', 'P401-1', 'R201-1', 'R201-2'])
+    expect(sortFoods(list, 'match')).toBe(list)
+  })
 })

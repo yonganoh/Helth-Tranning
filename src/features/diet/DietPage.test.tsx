@@ -248,3 +248,74 @@ test('끼니 추가를 빠르게 두 번 눌러도 끼니는 하나만 생긴다
   await screen.findByRole('region', { name: '1끼 · 10:40' })
   expect(await mealsOn('2026-11-28')).toHaveLength(1)
 })
+
+describe('찾기·고르기 업그레이드', () => {
+  const openSheet = async (name = '1끼 · 10:40') => {
+    await userEvent.click(within(await screen.findByRole('region', { name })).getByRole('button', { name: '음식 추가' }))
+  }
+
+  test('초성으로 찾고, 저칼로리 순으로 다시 줄 세운다', async () => {
+    await addMeal('2026-11-28', 640)
+    renderAt(<DietPage />, '/diet')
+    await openSheet()
+    const search = await screen.findByRole('searchbox', { name: '음식 검색' })
+    await userEvent.type(search, 'ㄷㄱ ㄱㅅ')
+    expect(await screen.findByRole('button', { name: /^닭고기 가슴살 생것 고단백.*단백질 23g/ })).toBeInTheDocument()
+    await userEvent.clear(search)
+    await userEvent.type(search, '고기')
+    const names = () => screen.getAllByRole('button', { name: /kcal \// }).map(b => b.textContent ?? '')
+    await waitFor(() => expect(names()).toHaveLength(2))
+    expect(names()[0]).toMatch(/^닭고기/)
+    await userEvent.click(screen.getByRole('radio', { name: '저칼로리 순' }))
+    await waitFor(() => expect(names()[0]).toMatch(/^김치찌개/))
+  })
+
+  test('남은 목표를 보여 주고, 단백질을 채울 음식을 양과 함께 추천한다', async () => {
+    await saveDietTarget({ profile: null, manual: { kcal: 2000, prot: 100, carb: null, fat: null } })
+    const m = await addMeal('2026-11-28', 640)
+    await addMealItem(m.id, chicken)
+    renderAt(<DietPage />, '/diet')
+    await openSheet()
+    const box = await screen.findByRole('region', { name: '남은 목표 채우기' })
+    expect(await within(box).findByText('남은 목표 1,841kcal · 단백질 66g')).toBeInTheDocument()
+    await userEvent.click(await within(box).findByRole('button', { name: /^닭고기 가슴살 생것150g · 단백질 35g/ }))
+    expect(within(await screen.findByRole('dialog', { name: '닭고기 가슴살 생것' })).getByLabelText('양')).toHaveValue('150')
+  })
+
+  test('끼니를 세트로 저장하고 다른 끼니에 한 번에 넣는다', async () => {
+    const m = await addMeal('2026-11-28', 640)
+    await addMealItem(m.id, chicken)
+    await addMealItem(m.id, { ...chicken, foodId: 'P1', name: '바나나우유', unit: 'ml', amount: 240 })
+    await addMeal('2026-11-28', 900)
+    renderAt(<DietPage />, '/diet')
+    await userEvent.click(within(await screen.findByRole('region', { name: '1끼 · 10:40' })).getByRole('button', { name: '끼니 고치기' }))
+    await userEvent.click(await screen.findByRole('button', { name: '끼니 세트로 저장' }))
+    await userEvent.type(screen.getByLabelText('세트 이름'), '출근 아침')
+    await userEvent.click(screen.getByRole('button', { name: '저장' }))
+    await waitFor(async () => expect((await getDietPrefs()).mealSets.map(s => s.name)).toEqual(['출근 아침']))
+
+    await openSheet('2끼 · 15:00')
+    const sets = await screen.findByRole('region', { name: '끼니 세트' })
+    await userEvent.click(await within(sets).findByRole('button', { name: /^출근 아침.*kcal/ }))
+    await waitFor(async () => expect((await mealsOn('2026-11-28'))[1].items.map(i => [i.name, i.amount])).toEqual([['닭고기_가슴살_생것', 150], ['바나나우유', 240]]))
+  })
+
+  test('먹은 기록과 몸무게 추세로 목표 칼로리를 다시 맞춘다', async () => {
+    await saveDietTarget({ profile: { sex: 'male', age: 35, height: 175, weight: 80, activity: 2, goal: 'lose' }, manual: { kcal: null, carb: null, prot: null, fat: null } })
+    const day = (i: number) => {
+      const d = new Date(2026, 10, 28 - i)
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    }
+    // 어제까지 28일 동안 하루 2,000kcal, 몸무게는 4주에 1kg 빠짐
+    await db.meals.bulkAdd(Array.from({ length: 28 }, (_, i) => ({ id: `m${i}`, date: day(i + 1), at: 600, name: '', items: [{ ...chicken, amount: 2000, per100: { ...chicken.per100, kcal: 100 } }] })))
+    await db.bodyEntries.bulkAdd([28, 21, 14, 7, 0].map(i => ({ id: `w${i}`, metricId: 'weight', date: day(i), value: 80 - (28 - i) / 28 })))
+    renderAt(<DietPage />, '/diet')
+    // 계산값(약 2,600kcal대)과 400kcal 넘게 차이 나서 알려 준다
+    await userEvent.click(await screen.findByRole('button', { name: /최근 기록으로 보면 목표 칼로리는 1,850kcal/ }))
+    const dialog = await screen.findByRole('dialog', { name: '목표 칼로리 다시 맞추기' })
+    expect(within(dialog).getByText('실제 유지 칼로리 약 2,280kcal')).toBeInTheDocument()
+    expect(within(dialog).getByText(/주당 -0.25kg \(-0.3%\) · 감량 알맞은 범위 -1% ~ -0.5%보다 느림/)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: '목표 칼로리를 1,850kcal로' }))
+    expect(await within(dialog).findByRole('status')).toHaveTextContent('1,850kcal로 바꿨습니다')
+  })
+})

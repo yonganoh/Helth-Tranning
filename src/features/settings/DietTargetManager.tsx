@@ -4,7 +4,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { getDietTarget, saveDietTarget, type DietTargetSetting } from '@/db/dietTarget'
 import { allBodyEntries } from '@/db/repo'
-import { ACTIVITY_LABELS, GOAL_LABELS, suggestTarget, type DietProfile, type Goal, type Sex, type Target } from '@/domain/dietTarget'
+import { ACTIVITY_LABELS, effectiveTarget, GOAL_LABELS, suggestTarget, type DietProfile, type Goal, type Sex, type Target } from '@/domain/dietTarget'
+import { CalibrationCard } from '@/features/diet/CalibrationCard'
+import { useCalibration } from '@/features/diet/useCalibration'
 
 const MANUAL: [keyof Target, string, string][] = [
   ['kcal', '칼로리', 'kcal'],
@@ -129,6 +131,14 @@ function Form({ saved, latestWeight }: { saved: DietTargetSetting; latestWeight:
 export function DietTargetManager() {
   const saved = useLiveQuery(getDietTarget, [])
   const latestWeight = useLiveQuery(async () => [...(await allBodyEntries())].reverse().find(e => e.metricId === 'weight')?.value ?? null, [])
+  const calibration = useCalibration()
   if (!saved || latestWeight === undefined) return null
-  return <Form saved={saved} latestWeight={latestWeight} />
+  const current = effectiveTarget(saved.profile ? { ...saved.profile, weight: saved.profile.weight ?? latestWeight } : null, saved.manual)
+  return (
+    <div className="flex flex-col gap-3">
+      {/* 목표가 밖에서 바뀌면(아래 카드의 버튼) 입력 칸을 새 값으로 다시 채운다 */}
+      <Form key={JSON.stringify(saved)} saved={saved} latestWeight={latestWeight} />
+      {calibration && <CalibrationCard view={calibration} goal={saved.profile?.goal ?? 'keep'} currentKcal={current?.kcal ?? null} />}
+    </div>
+  )
 }

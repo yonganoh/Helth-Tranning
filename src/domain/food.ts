@@ -61,7 +61,29 @@ interface Key {
   name: string
   /** 이름으로 볼 수 있는 것들: 전체, 괄호 앞, 괄호 안, 밑줄 앞 첫 낱말 ("바나나_생것" → "바나나") */
   variants: string[]
+  /** 같은 말 맞춤 없이 띄어쓰기만 뺀 이름들 (초성 검색용: "닭가슴살"이 "닭고기가슴"으로 바뀌면 ㄷㄱㅅ이 안 맞는다) */
+  plain: string[]
   maker: string
+}
+
+// ── 초성 검색 ─────────────────────────────────────────────────────
+const CHOSEONG = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'
+const HAS_JAMO = /[ㄱ-ㅎ]/
+const initialOf = (ch: string) => {
+  const c = ch.charCodeAt(0) - 0xac00
+  return c >= 0 && c < 11172 ? CHOSEONG[Math.floor(c / 588)] : ch
+}
+/** word 안의 자음(ㄱ~ㅎ)은 그 자리 글자의 초성과, 나머지는 글자 그대로 비교해 처음 맞는 자리. 없으면 -1 */
+function looseIndex(text: string, word: string): number {
+  outer: for (let i = 0; i + word.length <= text.length; i++) {
+    for (let j = 0; j < word.length; j++) {
+      const q = word[j]
+      const t = text[i + j]
+      if (q !== t && !(q >= 'ㄱ' && q <= 'ㅎ' && initialOf(t) === q)) continue outer
+    }
+    return i
+  }
+  return -1
 }
 
 const keys = new WeakMap<Food, Key>()
@@ -71,10 +93,12 @@ const keyOf = (f: Food): Key => {
     // 괄호 안은 요리·원재료에서만 다른 이름이다 (달걀부침(달걀후라이)). 가공식품은 보통 맛 이름이라 뺀다
     const inParens = f.kind === 'processed' ? [] : [...f.name.matchAll(/\(([^)]*)\)/g)].map(m => m[1])
     const outside = f.name.replace(/\([^)]*\)/g, '')
-    const variants = [f.name, outside, ...inParens, outside.split('_')[0]].map(norm).filter(Boolean)
+    const raw = [f.name, outside, ...inParens, outside.split('_')[0]]
+    const variants = raw.map(norm).filter(Boolean)
     k = {
       name: norm(f.name),
       variants: [...new Set(variants)],
+      plain: [...new Set(raw.map(t => t.toLowerCase().replace(/[\s_]+/g, '')).filter(Boolean))],
       // 업체명의 (주)·주식회사는 빼고 찾는다. 남겨 두면 '주' 한 글자에 수만 개가 걸린다
       maker: norm(f.maker.replace(/\(주\)|㈜|주식회사/g, '')),
     }
@@ -84,7 +108,7 @@ const keyOf = (f: Food): Key => {
 }
 
 /**
- * 띄어 쓴 낱말이 모두 들어간 음식을 찾는다. 내 음식이 맨 위다. 그다음은 맞는 정도 순서:
+ * 띄어 쓴 낱말이 모두 들어간 음식을 찾는다. 자음만 적으면 초성으로 찾는다 ("ㄷㄱㅅ" → 닭가슴살, "닭ㄱㅅ"처럼 섞어도 된다). 내 음식이 맨 위다. 그다음은 맞는 정도 순서:
  * 이름이 딱 같음 → 이름이 검색어로 시작 → 이름에 검색어가 붙어서 들어감 → 낱말이 따로 들어감 → 업체 이름까지 봐야 걸림.
  * 같은 정도면 원재료 → 요리 → 가공식품, 그다음 짧은 이름.
  */
@@ -92,8 +116,21 @@ export function searchFoods(foods: Food[], mine: Food[], query: string, limit = 
   const words = query.trim().split(/\s+/).map(norm).filter(Boolean)
   if (words.length === 0) return []
   const joined = words.join('')
+  const jamo = words.some(w => HAS_JAMO.test(w))
   const tier = (f: Food): number => {
     const k = keyOf(f)
+    if (jamo) {
+      // 초성이 섞인 검색: 같은 말 맞춤 전 이름까지 보고, 글자 대신 초성으로도 맞춘다
+      const names = [k.name, ...k.plain]
+      const vars = [...k.variants, ...k.plain]
+      const inName = (w: string) => names.some(n => looseIndex(n, w) >= 0)
+      if (!words.every(w => inName(w) || looseIndex(k.maker, w) >= 0)) return -1
+      if (vars.some(v => v.length === joined.length && looseIndex(v, joined) === 0)) return 0
+      if (vars.some(v => looseIndex(v, joined) === 0)) return 1
+      if (inName(joined)) return 2
+      if (words.every(inName)) return 3
+      return 4
+    }
     // 대부분은 여기서 바로 빠진다
     if (!words.every(w => k.name.includes(w) || k.maker.includes(w))) return -1
     if (k.variants.includes(joined)) return 0
@@ -182,3 +219,35 @@ export function defaultAmount(f: Food, last: number | undefined): number {
 export const eatenItems = (items: MealItem[]): MealItem[] => items.filter(it => !it.planned)
 /** 아직 먹지 않은 계획 음식만 */
 export const plannedItems = (items: MealItem[]): MealItem[] => items.filter(it => it.planned)
+
+// ── 목표에 맞게 고르기 ────────────────────────────────────────────
+
+/** 단백질에서 오는 칼로리 비율 (0~1). 칼로리가 0이면 0 */
+export const proteinShare = (n: Pick<Nutrients, 'kcal' | 'prot'>) => (n.kcal > 0 ? Math.min(1, (n.prot * 4) / n.kcal) : 0)
+
+/**
+ * 먹을 양 기준 표시. 고단백: 칼로리의 30% 이상이 단백질이고 단백질 10g 이상.
+ * 당 많음: 당류 15g 이상. 나트륨 많음: 800mg 이상(하루 권장 2,000mg의 40%)
+ */
+export function foodTags(per100: Nutrients, amount: number): string[] {
+  const n = nutritionFor(per100, amount)
+  const out: string[] = []
+  if (proteinShare(per100) >= 0.3 && n.prot >= 10) out.push('고단백')
+  if (n.sugar !== null && n.sugar >= 15) out.push('당 많음')
+  if (n.sodium !== null && n.sodium >= 800) out.push('나트륨 많음')
+  return out
+}
+
+export type FoodSort = 'match' | 'protein' | 'light'
+export const FOOD_SORTS: { value: FoodSort; label: string }[] = [
+  { value: 'match', label: '맞는 순' },
+  { value: 'protein', label: '고단백 순' },
+  { value: 'light', label: '저칼로리 순' },
+]
+
+/** 검색 결과 다시 줄 세우기. 단백질 비율은 같은 칼로리에 단백질이 많은 순, 칼로리는 100g(ml)당 적은 순 */
+export function sortFoods(list: Food[], by: FoodSort): Food[] {
+  if (by === 'match') return list
+  const key = by === 'protein' ? (f: Food) => -proteinShare(f) : (f: Food) => f.kcal
+  return list.map((f, i) => [f, key(f), i] as const).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(x => x[0])
+}

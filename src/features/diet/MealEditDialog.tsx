@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { deleteMeal, saveMyFood, updateMeal } from '@/db/diet'
+import { deleteMeal, saveMealSet, saveMyFood, updateMeal } from '@/db/diet'
 import { mealTotals } from '@/domain/food'
 import type { Meal } from '@/domain/types'
 import { clock, parseClock } from './format'
 
-type Step = 'edit' | 'confirmDelete' | 'saveAsFood'
+type Step = 'edit' | 'confirmDelete' | 'saveAsFood' | 'saveAsSet'
 
 /** 끼니의 이름·시각을 고치고, 지우고, 내 음식으로 저장한다 */
 export function MealEditDialog({ meal, onClose }: { meal: Meal; onClose: () => void }) {
@@ -16,6 +16,7 @@ export function MealEditDialog({ meal, onClose }: { meal: Meal; onClose: () => v
   const [time, setTime] = useState(clock(meal.at))
   const [foodName, setFoodName] = useState(meal.name)
   const [portions, setPortions] = useState('1')
+  const [setTitle, setSetTitle] = useState(meal.name)
   const [error, setError] = useState('')
 
   const save = async () => {
@@ -45,6 +46,12 @@ export function MealEditDialog({ meal, onClose }: { meal: Meal; onClose: () => v
     onClose()
   }
 
+  const saveAsSet = async () => {
+    if (!setTitle.trim()) return setError('세트 이름을 입력하세요.')
+    await saveMealSet(setTitle, meal.items)
+    onClose()
+  }
+
   return (
     <Dialog open onOpenChange={open => !open && onClose()}>
       <DialogContent>
@@ -65,6 +72,9 @@ export function MealEditDialog({ meal, onClose }: { meal: Meal; onClose: () => v
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <Button className="h-11" onClick={() => void save()}>저장</Button>
             {meal.items.length > 0 && (
+              <Button variant="outline" className="h-11" onClick={() => { setError(''); setStep('saveAsSet') }}>끼니 세트로 저장</Button>
+            )}
+            {meal.items.length > 0 && (
               <Button variant="outline" className="h-11" onClick={() => { setError(''); setStep('saveAsFood') }}>내 음식으로 저장</Button>
             )}
             <Button variant="outline" className="h-11 text-destructive" onClick={() => setStep('confirmDelete')}>끼니 지우기</Button>
@@ -79,6 +89,23 @@ export function MealEditDialog({ meal, onClose }: { meal: Meal; onClose: () => v
             <DialogFooter>
               <Button variant="outline" className="h-11" onClick={() => setStep('edit')}>취소</Button>
               <Button variant="destructive" className="h-11" onClick={() => void deleteMeal(meal.id).then(onClose)}>지우기</Button>
+            </DialogFooter>
+          </>
+        )}
+        {step === 'saveAsSet' && (
+          <>
+            <DialogHeader className="text-left">
+              <DialogTitle>끼니 세트로 저장</DialogTitle>
+              <DialogDescription>이 끼니의 음식 {meal.items.length}개를 양 그대로 묶어 둡니다. 「음식 추가」에서 한 번에 넣을 수 있습니다.</DialogDescription>
+            </DialogHeader>
+            <label className="flex flex-col gap-1 text-sm">
+              세트 이름
+              <Input value={setTitle} placeholder="예: 출근 아침, 운동 후" onChange={e => setSetTitle(e.target.value)} className="h-11" />
+            </label>
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            <DialogFooter>
+              <Button variant="outline" className="h-11" onClick={() => setStep('edit')}>취소</Button>
+              <Button className="h-11" onClick={() => void saveAsSet()}>저장</Button>
             </DialogFooter>
           </>
         )}

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { addMeal, addMealItem, copyDayTo, copyMealTo, getDietPrefs, markEaten, mealsOn, removeMealItem, updateMealItem } from '@/db/diet'
+import { addMeal, addMealItem, addMealItems, copyDayTo, copyMealTo, getDietPrefs, markEaten, mealsOn, removeMealItem, updateMealItem, type MealSet } from '@/db/diet'
 import { getDietTarget } from '@/db/dietTarget'
 import { backupIfStale } from '@/db/driveSync'
 import { allBodyEntries } from '@/db/repo'
@@ -16,7 +16,9 @@ import { AmountDialog } from './AmountDialog'
 import { CopyDayDialog } from './CopyDayDialog'
 import { FoodSheet } from './FoodSheet'
 import { clock, fmt, fmtKcal, nowMinutes } from './format'
+import { CalibrationCard } from './CalibrationCard'
 import { MealEditDialog } from './MealEditDialog'
+import { useCalibration } from './useCalibration'
 
 const WEEKDAYS = '일월화수목금토'
 const heading = (key: string) => {
@@ -89,6 +91,9 @@ export function DietPage() {
   const [editing, setEditing] = useState<Editing | null>(null)
   const [mealEdit, setMealEdit] = useState<Meal | null>(null)
   const [menu, setMenu] = useState(false)
+  const [calibrating, setCalibrating] = useState(false)
+  const calibration = useCalibration()
+  const goal = useLiveQuery(async () => (await getDietTarget()).profile?.goal ?? 'keep', [])
   // 복사할 끼니 id, 하루 전체면 'day'
   const [copying, setCopying] = useState<string | null>(null)
   const isFuture = date > today
@@ -102,11 +107,19 @@ export function DietPage() {
 
   const go = (key: string) => setParams(key === today ? {} : { date: key }, { replace: true })
 
-  const pick = async (food: Food) => {
+  const pick = async (food: Food, amount?: number) => {
     if (!sheetFor) return
     const prefs = await getDietPrefs()
-    setEditing({ kind: 'add', mealId: sheetFor, food, initial: defaultAmount(food, prefs.lastAmount[food.id]) })
+    setEditing({ kind: 'add', mealId: sheetFor, food, initial: amount ?? defaultAmount(food, prefs.lastAmount[food.id]) })
     setSheetFor(null)
+  }
+
+  const pickSet = async (set: MealSet) => {
+    if (!sheetFor) return
+    const mealId = sheetFor
+    setSheetFor(null)
+    await addMealItems(mealId, set.items, isFuture)
+    void backupIfStale()
   }
 
   const saveAmount = async (amount: number) => {
@@ -130,6 +143,11 @@ export function DietPage() {
   const all = (meals ?? []).flatMap(m => m.items)
   const total = mealTotals(eatenItems(all))
   const hasPlan = all.some(it => it.planned)
+  // 계획까지 넣은 양 기준으로 남은 목표 (계획한 날에 음식을 더할 때도 맞게)
+  const withPlanTotal = mealTotals(all)
+  const remaining = target
+    ? { kcal: target.kcal === null ? null : Math.round(target.kcal - withPlanTotal.kcal), prot: target.prot === null ? null : Math.round(target.prot - withPlanTotal.prot) }
+    : null
 
   const copyTo = async (to: string) => {
     const from = copying
@@ -157,6 +175,12 @@ export function DietPage() {
       </div>
 
       <DayTotals totals={total} target={target ?? null} withPlan={hasPlan ? mealTotals(all).kcal : null} />
+      {calibration?.result && target?.kcal && Math.abs(calibration.result.suggestKcal - target.kcal) >= 100 && (
+        <button type="button" onClick={() => setCalibrating(true)} className="-mt-2 min-h-11 rounded-xl border border-primary/40 px-3 py-2 text-left text-sm">
+          <span className="num">최근 기록으로 보면 목표 칼로리는 <b>{fmtKcal(calibration.result.suggestKcal)}kcal</b>가 맞습니다 (지금 {fmtKcal(target.kcal)}).</span>{' '}
+          <span className="text-primary">자세히</span>
+        </button>
+      )}
 
       {meals && meals.length === 0 && (
         <p className="text-sm text-muted-foreground">
@@ -233,7 +257,13 @@ export function DietPage() {
 
       <Button className="h-14 text-base font-bold" disabled={busy} onClick={() => once(() => addMeal(date, nowMinutes()))}>끼니 추가</Button>
 
-      <FoodSheet open={sheetFor !== null} onClose={() => setSheetFor(null)} onPick={f => void pick(f)} />
+      <FoodSheet
+        open={sheetFor !== null}
+        onClose={() => setSheetFor(null)}
+        onPick={(f, a) => void pick(f, a)}
+        onPickSet={set => void pickSet(set)}
+        remaining={remaining}
+      />
       {editing && (
         <AmountDialog
           key={`${editing.mealId}-${editing.kind === 'edit' ? editing.index : 'new'}`}
@@ -255,6 +285,16 @@ export function DietPage() {
             <Button
               variant="outline"
               className="h-11"
+              onClick={() => {
+                setMenu(false)
+                setCalibrating(true)
+              }}
+            >
+              기록으로 목표 칼로리 다시 맞추기
+            </Button>
+            <Button
+              variant="outline"
+              className="h-11"
               disabled={!all.length}
               onClick={() => {
                 setMenu(false)
@@ -273,6 +313,17 @@ export function DietPage() {
           onCopy={to => void copyTo(to)}
           onClose={() => setCopying(null)}
         />
+      )}
+      {calibrating && calibration && (
+        <Dialog open onOpenChange={open => !open && setCalibrating(false)}>
+          <DialogContent>
+            <DialogHeader className="text-left">
+              <DialogTitle>목표 칼로리 다시 맞추기</DialogTitle>
+              <DialogDescription>먹은 기록과 몸무게 변화로 계산했습니다.</DialogDescription>
+            </DialogHeader>
+            <CalibrationCard view={calibration} goal={goal ?? 'keep'} currentKcal={target?.kcal ?? null} />
+          </DialogContent>
+        </Dialog>
       )}
       {mealEdit && <MealEditDialog key={mealEdit.id} meal={mealEdit} onClose={() => setMealEdit(null)} />}
     </div>

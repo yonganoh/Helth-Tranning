@@ -151,13 +151,13 @@ describe('식단 백업 다듬기', () => {
   test('목표·즐겨찾기 중 모양이 틀린 부분은 버리고 나머지는 받는다', () => {
     const r = readBackup(withDiet({ diet: {
       target: { profile: { sex: 'male', age: 35, height: 175, weight: null, activity: 9, goal: 'lose' }, manual: { kcal: 2100, prot: 'x', carb: null, fat: null } },
-      prefs: { favorites: 'R1', lastAmount: { R1: 150, R2: 'x' } },
+      prefs: { favorites: 'R1', lastAmount: { R1: 150, R2: 'x' }, mealSets: [{ id: 's1', name: '아침', items: meal.items }, { id: 's2', name: '깨짐', items: [{ amount: 1 }] }] },
     } }))
     expect(r.ok).toBe(true)
     const diet = r.ok ? normalizeBackup(r.file).data.diet : null
     expect(diet).toEqual({
       target: { profile: null, manual: { kcal: 2100, prot: null, carb: null, fat: null } },
-      prefs: { favorites: [], lastAmount: { R1: 150 } },
+      prefs: { favorites: [], lastAmount: { R1: 150 }, mealSets: [{ id: 's1', name: '아침', items: meal.items }] },
     })
   })
 })
