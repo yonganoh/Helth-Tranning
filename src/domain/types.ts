@@ -112,7 +112,7 @@ export interface SessionItem {
   /** 슈퍼세트 묶음 표시. 붙어 있고 같은 값인 종목끼리 번갈아 한다 */
   superset?: string
   /** 횟수 범위를 다 채워 무게를 올려 깐 종목: 올리기 전과 후 무게 */
-  progressed?: { from: number; to: number }
+  progressed?: { from: number; to: number; held?: true }
 }
 
 export interface RepRange {

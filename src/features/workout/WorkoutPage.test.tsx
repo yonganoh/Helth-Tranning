@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { db } from '@/db/db'
+import { listConditions, saveCondition } from '@/db/condition'
 import { addItem, addRoutine, allRoutines, deleteSession, getActiveSession, getSession, routinesFor, saveSession, sessionsOn, setBodyEntry, startSession } from '@/db/repo'
 import { dateKey } from '@/domain/date'
 import * as alarm from '@/lib/alarm'
@@ -598,4 +599,55 @@ test('횟수 범위: 8~12회로 정하고 지난번 모든 세트가 12회를 �
   await userEvent.click(within(status.closest('[role=status]') as HTMLElement).getByRole('button', { name: '되돌리기' }))
   await waitFor(async () => expect((await getActiveSession())?.items[0].sets.map(x => x.weight)).toEqual([14, 14]))
   expect((await getActiveSession())?.items[0].progressed).toBeUndefined()
+})
+
+describe('오늘 컨디션', () => {
+  test('숫자를 적으면 다음 칸으로 넘어가고, 버튼으로 HRV·몸 느낌을 고르면 판정과 추천이 나온다', async () => {
+    renderAt(<WorkoutPage />, '/workout')
+    await userEvent.click(await screen.findByRole('button', { name: /오늘 컨디션 적기/ }))
+    const dialog = await screen.findByRole('dialog', { name: '오늘 컨디션' })
+    expect(within(dialog).getByLabelText('수면 점수')).toHaveFocus()
+    await userEvent.keyboard('55')
+    expect(within(dialog).getByLabelText('바디 배터리')).toHaveFocus()
+    await userEvent.keyboard('62')
+    expect(within(dialog).getByLabelText('준비 상태')).toHaveFocus()
+    await userEvent.keyboard('48')
+    await userEvent.click(within(dialog).getByRole('radio', { name: '불균형' }))
+    await userEvent.click(within(dialog).getByRole('radio', { name: '3 보통' }))
+    expect(within(dialog).getByText(/회복 우선/)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: '저장' }))
+    const card = await screen.findByRole('button', { name: '오늘 컨디션 고치기' })
+    expect(card).toHaveTextContent('컨디션 낮음')
+    expect(card).toHaveTextContent('준비 상태 48 (낮음) · 수면 점수 55 (낮음)')
+    expect((await listConditions())[0]).toEqual({ date: dateKey(NOW), sleep: 55, battery: 62, readiness: 48, hrv: 'unbalanced', feel: 3 })
+  })
+
+  test('100을 넘는 값은 받지 않는다', async () => {
+    renderAt(<WorkoutPage />, '/workout')
+    await userEvent.click(await screen.findByRole('button', { name: /오늘 컨디션 적기/ }))
+    await userEvent.keyboard('101')
+    await userEvent.click(screen.getByRole('button', { name: '저장' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('수면 점수는 0~100 사이')
+  })
+
+  test('컨디션이 낮은 날은 횟수 범위 자동 증량을 보류하고, 「그래도 올리기」로 올릴 수 있다', async () => {
+    await saveCondition({ date: dateKey(NOW), sleep: 50, battery: 30, readiness: null, hrv: null, feel: null })
+    await db.exercises.update('Dumbbell_Flyes', { repRange: { min: 8, max: 12 } })
+    const past = await startSession(NOW - 3 * 86_400_000)
+    const withPast = await addItem(past.id, 'Dumbbell_Flyes')
+    withPast.items[0].sets = [
+      { weight: 14, reps: 12, sec: null, km: null, done: true },
+      { weight: 14, reps: 12, sec: null, km: null, done: true },
+    ]
+    await saveSession({ ...withPast, endedAt: NOW - 3 * 86_400_000 + 3_600_000 })
+    const s = await startSession(NOW)
+    const added = await addItem(s.id, 'Dumbbell_Flyes')
+    expect(added.items[0].sets.map(x => [x.weight, x.reps])).toEqual([[14, 12], [14, 12]])
+    expect(added.items[0].progressed).toEqual({ from: 14, to: 16.5, held: true })
+    renderAt(<WorkoutPage />, '/workout')
+    const status = await screen.findByText(/오늘 컨디션이 낮아/)
+    await userEvent.click(within(status.closest('[role=status]') as HTMLElement).getByRole('button', { name: '그래도 올리기' }))
+    await waitFor(async () => expect((await getActiveSession())?.items[0].sets.map(x => [x.weight, x.reps])).toEqual([[16.5, 8], [16.5, 8]]))
+    expect((await getActiveSession())?.items[0].progressed).toEqual({ from: 14, to: 16.5 })
+  })
 })

@@ -4,6 +4,8 @@ import { dateKey } from '@/domain/date'
 import { DEFAULT_SETTINGS } from '@/domain/parts'
 import { completedItems, initialSets, templateSets, workingItems } from '@/domain/session'
 import { applySupersetGroups, normalizeSupersets } from '@/domain/superset'
+import { assess } from '@/domain/condition'
+import { conditionOn } from './condition'
 import { applyRangeUp, rangeProgress } from '@/domain/progression'
 import type {
   BodyEntry, BodyMetric, Exercise, PartId, Plan, RecordMode, Routine, Session, SessionItem, SetEntry, Settings, Stretch, StretchWhen,
@@ -198,7 +200,7 @@ export async function addItem(sessionId: string, exerciseId: string, sets?: SetE
   if (s.endedAt === null && canBeMain(ex) && !s.items.some(it => it.main) && (await wasMainLastTime(exerciseId))) {
     Object.assign(item, { main: true, method: methodFor(ex) })
   }
-  if (!sets?.length && !item.main) await progressByRange(item, ex)
+  if (!sets?.length && !item.main) await progressByRange(item, ex, s.date)
   s.items.push(item)
   await db.sessions.put(s)
   await db.exercises.update(exerciseId, { lastUsedAt: Date.now() })
@@ -209,13 +211,19 @@ export async function addItem(sessionId: string, exerciseId: string, sets?: SetE
  * 횟수 범위를 정한 종목: 지난번 모든 세트가 최대 횟수를 채웠으면 무게를 한 단계 올려 최소 횟수로 깐다.
  * 메인 종목은 운동법이 무게를 정하므로 쓰지 않는다
  */
-async function progressByRange(item: SessionItem, ex: Exercise): Promise<void> {
+async function progressByRange(item: SessionItem, ex: Exercise, date: string): Promise<void> {
   if (!ex.repRange || ex.mode !== 'weight_reps') return
   const last = await lastItemFor(ex.id)
   if (!last) return
   const step = ex.methodConfig?.step ?? (await getSettings()).weightStep
   const p = rangeProgress(last.sets, ex.repRange, step)
   if (p?.kind !== 'up') return
+  // 그날 아침 컨디션이 낮으면 올리지 않고 알려만 준다 (카드에서 「그래도 올리기」)
+  const c = await conditionOn(date)
+  if (c && assess(c).holdProgress) {
+    item.progressed = { from: p.from, to: p.to, held: true }
+    return
+  }
   item.sets = applyRangeUp(item.sets, ex.repRange, step)
   item.progressed = { from: p.from, to: p.to }
 }
@@ -279,7 +287,7 @@ export async function addPlanItem(date: string, exerciseId: string, sets?: SetEn
   if (!ex) throw new Error('종목을 찾을 수 없습니다')
   const item: SessionItem = { exerciseId, sets: sets?.length ? templateSets(sets) : initialSets(ex, await lastItemFor(exerciseId)), memo }
   const wasMain = canBeMain(ex) && (await wasMainLastTime(exerciseId))
-  if (!sets?.length && !wasMain) await progressByRange(item, ex)
+  if (!sets?.length && !wasMain) await progressByRange(item, ex, date)
   let out: Plan = { date, items: [] }
   await updatePlan(date, p => {
     if (wasMain && !p.items.some(it => it.main)) Object.assign(item, { main: true, method: methodFor(ex) })

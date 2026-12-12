@@ -184,3 +184,18 @@ test('루틴 id가 겹친 백업은 하나만 남긴다', () => {
   const out = normalizeBackup(file({ data: { ...file().data, routines: [r, { ...r, name: '둘째' }] } as never })).data.routines!
   expect(out.map(x => x.name)).toEqual(['가슴'])
 })
+
+test('아침 컨디션: 모양이 틀린 칸·줄은 버리고 날짜순으로 받는다', () => {
+  const withDiet = (data: object) => JSON.stringify({ ...file(), data: { ...file().data, ...data } })
+  const r = readBackup(withDiet({ conditions: [
+    { date: '2026-12-12', sleep: 82, battery: 150, readiness: 70, hrv: 'balanced', feel: 4 },
+    { date: '2026-12-11', sleep: 'x', battery: 40, readiness: null, hrv: 'great', feel: 9 },
+    { date: 'nope', sleep: 80 },
+    { date: '2026-12-12', sleep: 10 },
+  ] }))
+  expect(r.ok).toBe(true)
+  expect(r.ok ? normalizeBackup(r.file).data.conditions : null).toEqual([
+    { date: '2026-12-11', sleep: null, battery: 40, readiness: null, hrv: null, feel: null },
+    { date: '2026-12-12', sleep: 82, battery: null, readiness: 70, hrv: 'balanced', feel: 4 },
+  ])
+})

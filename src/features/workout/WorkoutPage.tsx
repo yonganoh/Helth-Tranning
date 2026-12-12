@@ -22,6 +22,7 @@ import { LoadRoutineButton } from './LoadRoutineButton'
 import { SaveRoutineDialog } from './SaveRoutineDialog'
 import { StretchList } from './StretchList'
 import { useStopwatch } from './useStopwatch'
+import { ConditionCard } from './ConditionCard'
 
 type View = 'pick' | 'list' | 'finish' | 'discarded'
 
@@ -441,6 +442,7 @@ function WorkoutSession() {
             <dd className="num text-base font-bold">{formatVolume(totals.volume)}</dd>
           </div>
         </dl>
+        {live && <ConditionCard date={todayKey} />}
         <Dialog open={durationText !== null} onOpenChange={open => !open && setDurationText(null)}>
           <DialogContent>
             <DialogHeader className="text-left">
@@ -618,6 +620,7 @@ function WorkoutSession() {
     <div className="flex flex-col gap-4 p-4">
       <h1 className="text-xl font-bold">{heading}</h1>
       {live && dock.bar}
+      {live && <ConditionCard date={todayKey} />}
       {live && !hasItems && planLeft.length > 0 && (
         <section aria-label="오늘 계획" className="flex flex-col gap-2 rounded-2xl border border-primary/40 p-4">
           <h2 className="text-sm font-semibold">오늘 계획</h2>

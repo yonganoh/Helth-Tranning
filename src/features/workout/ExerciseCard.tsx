@@ -322,7 +322,28 @@ export function ExerciseCard({
             <p className="text-xs text-muted-foreground">lb로 적으면 kg으로 바꿔 보여 줍니다. 고칠 때는 lb로 나옵니다.</p>
           )}
 
-          {item.progressed && !planning && doneCount === 0 && (
+          {item.progressed && !planning && doneCount === 0 && (item.progressed.held ? (
+            <div role="status" className="flex items-center gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs">
+              <span className="min-w-0 flex-1">
+                지난번 {ex.repRange ? `${ex.repRange.max}회` : '최대 횟수'}를 다 채웠지만 오늘 컨디션이 낮아 <b className="num">{formatWeight(item.progressed.from)}kg</b> 그대로 두었습니다.
+              </span>
+              <Button size="sm" variant="outline" className="h-8 shrink-0 px-3" onClick={() => {
+                const p = item.progressed!
+                const range = ex.repRange
+                void store.update(items => items.map((it, k) => {
+                  if (k !== itemIndex) return it
+                  const diff = p.to - p.from
+                  return {
+                    ...it,
+                    progressed: { from: p.from, to: p.to },
+                    sets: it.sets.map(s => (s.kind === 'warmup' || s.weight === null ? s : { ...s, weight: Math.round(((s.weight ?? 0) + diff) * 100) / 100, ...(range ? { reps: range.min } : {}) })),
+                  }
+                }))
+              }}>
+                그래도 올리기
+              </Button>
+            </div>
+          ) : (
             <div role="status" className="flex items-center gap-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-xs">
               <span className="min-w-0 flex-1">
                 지난번 {ex.repRange ? `${ex.repRange.max}회` : '최대 횟수'}를 다 채워서 <b className="num">{formatWeight(item.progressed.from)} → {formatWeight(item.progressed.to)}kg</b>으로 올렸습니다.
@@ -339,7 +360,7 @@ export function ExerciseCard({
                 되돌리기
               </Button>
             </div>
-          )}
+          ))}
 
           <SetHeader layout={layout} distanceUnit={ex.distanceUnit ?? 'km'} planning={planning} />
           {item.sets.map((s, i) => (

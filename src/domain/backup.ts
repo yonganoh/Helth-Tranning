@@ -1,4 +1,5 @@
 import { templateSets } from './session'
+import type { Condition } from './condition'
 import type { BodyEntry, BodyMetric, Exercise, Meal, MyFood, Plan, Routine, Session, SessionItem, Settings, Stretch } from './types'
 
 export const BACKUP_APP = 'workout-log'
@@ -25,6 +26,8 @@ export interface BackupFile {
     routines?: Routine[]
     /** 식단 목표와 즐겨찾기·지난번 양 */
     diet?: { target: unknown; prefs: unknown } | null
+    /** 아침 컨디션 (가민 값). 예전 백업에는 없다 */
+    conditions?: Condition[]
   }
 }
 
@@ -179,6 +182,7 @@ export function normalizeBackup(file: BackupFile): BackupFile {
         sugar: numOrNull(f.sugar), sodium: numOrNull(f.sodium),
       })),
       diet: d.diet ? cleanDiet(d.diet) : null,
+      conditions: cleanConditions(d.conditions),
       bodyMetrics: d.bodyMetrics.map((m, i) => ({
         ...m, unit: isText(m.unit) ? m.unit : '', order: isNum(m.order) ? m.order : i, hidden: Boolean(m.hidden),
       })),
@@ -190,6 +194,21 @@ export function normalizeBackup(file: BackupFile): BackupFile {
 export function daysSinceBackup(lastAt: number | null, now: number): number | null {
   if (lastAt === null) return null
   return Math.max(0, Math.floor((now - lastAt) / 86_400_000))
+}
+
+const HRV_VALUES = ['balanced', 'unbalanced', 'low', 'poor']
+const score = (v: unknown) => (isNum(v) && v >= 0 && v <= 100 ? Math.round(v) : null)
+
+/** 컨디션 기록에서 모양이 틀린 줄·칸은 버린다 */
+function cleanConditions(v: unknown): Condition[] {
+  if (!Array.isArray(v)) return []
+  const seen = new Set<string>()
+  return v.filter(isRecord).filter(c => isDateKey(c.date) && !seen.has(c.date as string) && seen.add(c.date as string)).map(c => ({
+    date: c.date as string,
+    sleep: score(c.sleep), battery: score(c.battery), readiness: score(c.readiness),
+    hrv: HRV_VALUES.includes(c.hrv as string) ? (c.hrv as Condition['hrv']) : null,
+    feel: Number.isInteger(c.feel) && (c.feel as number) >= 1 && (c.feel as number) <= 5 ? (c.feel as Condition['feel']) : null,
+  })).sort((a, b) => a.date.localeCompare(b.date))
 }
 
 const SEXES = ['male', 'female']
