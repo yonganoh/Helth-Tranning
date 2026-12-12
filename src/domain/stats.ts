@@ -75,8 +75,9 @@ export function exerciseTrend(
       const assist = ex.mode === 'assist_reps' && bw === null
       const cur = byDate.get(s.date) ?? { best: assist ? Infinity : 0, sec: 0, km: 0 }
       for (const set of it.sets) {
-        if (e1rm && ((set.reps ?? 0) > 15 || (set.reps ?? 0) <= 0)) continue
-        const v = e1rm ? Math.round(estimate1RM(set.weight ?? 0, set.reps ?? 0) * 10) / 10 : bw !== null ? assistedLoad(bw, set.weight ?? 0) : ex.mode === 'weight_reps' || assist ? (set.weight ?? 0) : ex.mode === 'reps' ? (set.reps ?? 0) : (set.sec ?? 0)
+        const capable = (set.reps ?? 0) + (set.rir ?? 0)
+        if (e1rm && (capable > 15 || (set.reps ?? 0) <= 0)) continue
+        const v = e1rm ? Math.round(estimate1RM(set.weight ?? 0, capable) * 10) / 10 : bw !== null ? assistedLoad(bw, set.weight ?? 0) : ex.mode === 'weight_reps' || assist ? (set.weight ?? 0) : ex.mode === 'reps' ? (set.reps ?? 0) : (set.sec ?? 0)
         // 보조 무게는 적을수록 좋다
         cur.best = assist ? Math.min(cur.best, v) : Math.max(cur.best, v)
         cur.sec += set.sec ?? 0

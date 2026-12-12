@@ -25,13 +25,13 @@ export function initialSets(ex: Exercise, last: SessionItem | undefined): SetEnt
   // 지난번에 완료한 세트를 깐다. 워밍업은 빼고, 탑·백오프 같은 세트 종류 표시는 지운다
   const done = last?.sets.filter(s => s.done && s.kind !== 'warmup') ?? []
   // 못 채운 세트는 실제 횟수 대신 계획했던 횟수를 다시 목표로 깐다
-  if (done.length > 0) return done.map(({ kind: _kind, target, failed: _f, ...s }) => ({ ...s, reps: target ?? s.reps, done: false }))
+  if (done.length > 0) return done.map(({ kind: _kind, target, failed: _f, rir: _r, ...s }) => ({ ...s, reps: target ?? s.reps, done: false }))
   return Array.from({ length: FIRST_TIME_SETS }, () => blankSet(ex.mode))
 }
 
 /** 루틴·계획에 저장할 세트: 완료·실패 표시와 자동 계산 표시를 지우고, 못 채운 세트는 계획했던 횟수로 */
 export function templateSets(sets: SetEntry[]): SetEntry[] {
-  return sets.map(({ auto: _a, target, failed: _f, ...x }) => ({ ...x, reps: target ?? x.reps, done: false }))
+  return sets.map(({ auto: _a, target, failed: _f, rir: _r, ...x }) => ({ ...x, reps: target ?? x.reps, done: false }))
 }
 
 /** 목록의 종목별 세트. 같은 종목이 두 번이면 처음 것 */

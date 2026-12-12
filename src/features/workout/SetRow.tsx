@@ -156,7 +156,7 @@ export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, 
           data-kind={set.kind}
           onClick={onKind}
           className={cn(
-            'grid h-11 place-items-center rounded-xl border text-xs font-bold',
+            'flex h-11 flex-col items-center justify-center rounded-xl border text-xs font-bold',
             set.kind === 'warmup' && 'text-muted-foreground',
             set.kind && set.kind !== 'warmup' && 'border-primary text-primary',
             failed && 'border-destructive bg-destructive/10 text-destructive',
@@ -168,6 +168,7 @@ export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, 
               {set.kind && <span className="text-[10px] font-normal">{KIND_SHORT[set.kind]}</span>}
             </span>
           ) : set.kind ? KIND_SHORT[set.kind] : <span className="num text-sm font-normal">{n}</span>}
+          {set.rir !== undefined && <span className="num -mt-1 text-[10px] font-semibold text-primary">R{set.rir}</span>}
         </button>
       )}
       {(layout === 'weight' || layout === 'assist') && (

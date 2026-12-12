@@ -122,6 +122,7 @@ const cleanItems = (items: SessionItem[]): SessionItem[] =>
       ...(x.auto === true ? { auto: true } : {}),
       ...(isNum(x.restSec) && x.restSec >= 0 ? { restSec: Math.min(3600, Math.round(x.restSec)) } : {}),
       ...(x.failed === true && isNum(x.target) ? { target: x.target, failed: true } : {}),
+      ...(isNum(x.rir) && x.rir >= 0 && x.rir <= 10 ? { rir: Math.round(x.rir) } : {}),
     })),
   }))
 

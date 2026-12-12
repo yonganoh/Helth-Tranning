@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { db } from '@/db/db'
-import { addItem, addRoutine, allRoutines, getActiveSession, getSession, routinesFor, saveSession, sessionsOn, setBodyEntry, startSession } from '@/db/repo'
+import { addItem, addRoutine, allRoutines, deleteSession, getActiveSession, getSession, routinesFor, saveSession, sessionsOn, setBodyEntry, startSession } from '@/db/repo'
 import { dateKey } from '@/domain/date'
 import * as alarm from '@/lib/alarm'
 import { BENCH, renderAt, resetDb, seedFinished, SQUAT } from '@/test/fixtures'
@@ -556,4 +556,46 @@ test('세트 옆 추천 무게: 횟수를 바꾸면 그 횟수에 맞는 무게�
   await userEvent.click(within(hint).getByRole('button', { name: '넣기' }))
   await waitFor(async () => expect((await getActiveSession())?.items[0].sets[1]).toMatchObject({ weight: 47.5, reps: 12 }))
   await waitFor(() => expect(within(card).queryByLabelText('2세트 추천 무게')).not.toBeInTheDocument())
+})
+
+test('RIR: 세트 번호를 눌러 더 할 수 있었던 횟수를 적으면 버튼에 R2로 보이고 저장된다', async () => {
+  const s = await startSession(NOW)
+  await addItem(s.id, BENCH)
+  renderAt(<WorkoutPage />, '/workout')
+  const card = await screen.findByRole('region', { name: '벤치프레스' })
+  await userEvent.click(await within(card).findByRole('button', { name: '1세트 종류: 일반' }))
+  const dialog = await screen.findByRole('dialog', { name: '1세트 종류' })
+  await userEvent.click(within(dialog).getByRole('button', { name: 'RIR 2' }))
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0].rir).toBe(2))
+  expect(within(card).getByRole('button', { name: '1세트 종류: 일반' })).toHaveTextContent('R2')
+  await userEvent.click(within(card).getByRole('button', { name: '1세트 종류: 일반' }))
+  await userEvent.click(within(await screen.findByRole('dialog', { name: '1세트 종류' })).getByRole('button', { name: 'RIR 지우기' }))
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets[0].rir).toBeUndefined())
+})
+
+test('횟수 범위: 8~12회로 정하고 지난번 모든 세트가 12회를 채웠으면 다음에 +2.5kg, 8회로 깔고 되돌릴 수 있다', async () => {
+  const s0 = await startSession(NOW)
+  await addItem(s0.id, 'Dumbbell_Flyes')
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('button', { name: '횟수 범위 정하기 (자동 증량)' }))
+  const dialog = await screen.findByRole('dialog', { name: '덤벨 플라이 횟수 범위' })
+  await userEvent.click(within(dialog).getByRole('button', { name: '저장' }))
+  expect(await screen.findByRole('button', { name: '횟수 범위 8~12회 · 다 채우면 +2.5kg' })).toBeInTheDocument()
+  await deleteSession(s0.id)
+
+  const past = await startSession(NOW - 3 * 86_400_000)
+  const withPast = await addItem(past.id, 'Dumbbell_Flyes')
+  withPast.items[0].sets = [
+    { weight: 14, reps: 12, sec: null, km: null, done: true },
+    { weight: 14, reps: 12, sec: null, km: null, done: true },
+  ]
+  await saveSession({ ...withPast, endedAt: NOW - 3 * 86_400_000 + 3_600_000 })
+  const s = await startSession(NOW)
+  const added = await addItem(s.id, 'Dumbbell_Flyes')
+  expect(added.items[0].sets.map(x => [x.weight, x.reps])).toEqual([[16.5, 8], [16.5, 8]])
+  expect(added.items[0].progressed).toEqual({ from: 14, to: 16.5 })
+  const status = await screen.findByText(/14 → 16.5kg/)
+  await userEvent.click(within(status.closest('[role=status]') as HTMLElement).getByRole('button', { name: '되돌리기' }))
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets.map(x => x.weight)).toEqual([14, 14]))
+  expect((await getActiveSession())?.items[0].progressed).toBeUndefined()
 })

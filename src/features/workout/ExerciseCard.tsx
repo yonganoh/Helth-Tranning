@@ -21,6 +21,7 @@ import { primeAudio } from '@/lib/alarm'
 import { cn } from '@/lib/utils'
 import { ExerciseInfo } from './ExerciseInfo'
 import { MainHint, MainPanel } from './MainPanel'
+import { RangeDialog } from './RangeDialog'
 import { RmDialog } from './RmDialog'
 import { layoutFor, SetHeader, SetRow } from './SetRow'
 import type { ItemsStore } from './itemsStore'
@@ -121,6 +122,7 @@ export function ExerciseCard({
   const [restDraft, setRestDraft] = useState<string | null>(null)
   const [showInfo, setShowInfo] = useState(false)
   const [showRm, setShowRm] = useState(false)
+  const [rangeOpen, setRangeOpen] = useState(false)
   /** 추천 무게를 보여 줄 세트: 방금 고친 세트, 없으면 다음에 할 세트 */
   const [hintFor, setHintFor] = useState<number | null>(null)
   const weighted = ex?.mode === 'weight_reps'
@@ -320,6 +322,25 @@ export function ExerciseCard({
             <p className="text-xs text-muted-foreground">lb로 적으면 kg으로 바꿔 보여 줍니다. 고칠 때는 lb로 나옵니다.</p>
           )}
 
+          {item.progressed && !planning && doneCount === 0 && (
+            <div role="status" className="flex items-center gap-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-xs">
+              <span className="min-w-0 flex-1">
+                지난번 {ex.repRange ? `${ex.repRange.max}회` : '최대 횟수'}를 다 채워서 <b className="num">{formatWeight(item.progressed.from)} → {formatWeight(item.progressed.to)}kg</b>으로 올렸습니다.
+              </span>
+              <Button size="sm" variant="outline" className="h-8 shrink-0 px-3" onClick={() => {
+                const p = item.progressed!
+                const diff = p.to - p.from
+                void store.update(items => items.map((it, k) => {
+                  if (k !== itemIndex) return it
+                  const { progressed: _p, ...rest } = it
+                  return { ...rest, sets: it.sets.map(s => (s.kind === 'warmup' || s.weight === null ? s : { ...s, weight: Math.round(((s.weight ?? 0) - diff) * 100) / 100 })) }
+                }))
+              }}>
+                되돌리기
+              </Button>
+            </div>
+          )}
+
           <SetHeader layout={layout} distanceUnit={ex.distanceUnit ?? 'km'} planning={planning} />
           {item.sets.map((s, i) => (
             <Fragment key={i}>
@@ -372,6 +393,12 @@ export function ExerciseCard({
               마지막 세트 삭제
             </Button>
           </div>
+
+          {ex.mode === 'weight_reps' && (
+            <Button variant="outline" className="h-11" onClick={() => setRangeOpen(true)}>
+              {ex.repRange ? `횟수 범위 ${ex.repRange.min}~${ex.repRange.max}회 · 다 채우면 +${formatWeight(step)}kg` : '횟수 범위 정하기 (자동 증량)'}
+            </Button>
+          )}
 
           {(layout === 'weight' || layout === 'assist') && (
             <div className="grid grid-cols-2 gap-2 [&>*:only-child]:col-span-2">
@@ -464,9 +491,38 @@ export function ExerciseCard({
                 </Button>
               )
             })()}
+            {!planning && kindFor !== null && item.sets[kindFor]?.reps != null && (
+              <div role="group" aria-label="남은 횟수 (RIR)" className="mt-1 flex flex-col gap-1.5">
+                <span className="text-sm font-semibold">더 할 수 있었던 횟수 (RIR)</span>
+                <div className="grid grid-cols-7 gap-1">
+                  {[0, 1, 2, 3, 4, 5].map(n => {
+                    const on = item.sets[kindFor]?.rir === n
+                    return (
+                      <Button key={n} variant={on ? 'default' : 'outline'} aria-pressed={on} aria-label={`RIR ${n}`} className="h-11 px-0 text-base"
+                        onClick={() => {
+                          void patchSet(kindFor, () => ({ rir: n }))
+                          setKindFor(null)
+                        }}>
+                        {n === 5 ? '5+' : n}
+                      </Button>
+                    )
+                  })}
+                  <Button variant="outline" aria-label="RIR 지우기" className="h-11 px-0 text-xs" disabled={item.sets[kindFor]?.rir === undefined}
+                    onClick={() => {
+                      void patchSet(kindFor, () => ({ rir: undefined }))
+                      setKindFor(null)
+                    }}>
+                    없음
+                  </Button>
+                </div>
+                <span className="text-xs text-muted-foreground">0은 한계까지 한 것. 적어 두면 1RM 추정(RM 표·추천 무게·통계)에 반영합니다.</span>
+              </div>
+            )}
           </div>
         </DialogContent>
       </Dialog>
+
+      <RangeDialog ex={ex} open={rangeOpen} onOpenChange={setRangeOpen} step={step} />
 
       <Dialog open={menu} onOpenChange={setMenu}>
         <DialogContent>

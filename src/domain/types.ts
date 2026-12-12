@@ -26,6 +26,8 @@ export interface Exercise {
   distanceUnit?: 'km' | '층'
   /** 무게를 lb로 적는다(칸에는 kg으로 보인다) */
   lbInput?: boolean
+  /** 횟수 범위. 지난번 모든 세트가 max회를 채우면 다음에 무게를 올리고 min회부터 */
+  repRange?: RepRange
   /** 메인 종목으로 할 때 마지막으로 쓴 운동법과, 이 종목에서 고친 숫자 */
   method?: MethodId
   methodConfig?: Partial<MethodConfig>
@@ -76,6 +78,8 @@ export interface SetEntry {
   target?: number
   /** 계획한 횟수를 못 채운 세트 */
   failed?: boolean
+  /** RIR: 더 할 수 있었던 횟수 (0이면 한계까지 함) */
+  rir?: number
 }
 
 /** 그 날 할 운동 계획. 날짜마다 하나. 세트는 늘 미완료다. 실제 기록이 아니므로 통계·추천에 쓰지 않는다 */
@@ -107,6 +111,13 @@ export interface SessionItem {
   method?: MethodId
   /** 슈퍼세트 묶음 표시. 붙어 있고 같은 값인 종목끼리 번갈아 한다 */
   superset?: string
+  /** 횟수 범위를 다 채워 무게를 올려 깐 종목: 올리기 전과 후 무게 */
+  progressed?: { from: number; to: number }
+}
+
+export interface RepRange {
+  min: number
+  max: number
 }
 
 export interface Session {

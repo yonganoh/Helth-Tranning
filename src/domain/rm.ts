@@ -64,8 +64,10 @@ export function bestOf(sets: { set: SetEntry; date: string | null }[]): BestSet 
   for (const { set, date } of sets) {
     const w = set.weight ?? 0
     const r = set.reps ?? 0
-    if (!set.done || set.kind === 'warmup' || w <= 0 || r <= 0 || r > 15) continue
-    const oneRM = estimate1RM(w, r)
+    // RIR을 적었으면 "할 수 있었던 횟수"로 계산한다
+    const capable = r + (set.rir ?? 0)
+    if (!set.done || set.kind === 'warmup' || w <= 0 || r <= 0 || capable > 15) continue
+    const oneRM = estimate1RM(w, capable)
     if (!best || oneRM > best.oneRM) best = { weight: w, reps: r, oneRM, date }
   }
   return best
