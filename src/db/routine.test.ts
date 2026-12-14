@@ -1,6 +1,6 @@
 import { db } from './db'
 import { exportBackup, importBackup } from './backup'
-import { addRoutine, overwriteRoutine, updateExercise, addRoutineToPlan, addRoutineToSession, deleteRoutine, ensureSeeded, getPlan, getSession, nextRoutineName, renameRoutine, routinesFor, startSession } from './repo'
+import { addRoutine, overwriteRoutine, updateExercise, addRoutineToPlan, addRoutineToSession, deleteRoutine, moveRoutineExercise, ensureSeeded, getPlan, getSession, nextRoutineName, renameRoutine, routinesFor, startSession } from './repo'
 import { routineMemosOf, routineSetsOf } from '@/domain/session'
 import { supersetGroupsOf } from '@/domain/superset'
 
@@ -161,4 +161,20 @@ test('슈퍼세트 묶음도 루틴에 저장되고, 불러오면 다시 묶인�
   await db.routines.clear()
   await importBackup(file)
   expect((await routinesFor('chest'))[0].supersets).toEqual([[BENCH, FLY]])
+})
+
+test('루틴 안에서 종목 순서를 옮기고, 떨어진 슈퍼세트 묶음은 푼다', async () => {
+  const r = await addRoutine({ part: 'chest', name: '순서', exerciseIds: [BENCH, FLY, 'Dips_-_Chest_Version'], supersets: [[BENCH, FLY]] })
+  await moveRoutineExercise(r.id, 2, 0)
+  let saved = (await routinesFor('chest')).find(x => x.id === r.id)!
+  expect(saved.exerciseIds).toEqual(['Dips_-_Chest_Version', BENCH, FLY])
+  expect(saved.supersets).toEqual([[BENCH, FLY]])
+  await moveRoutineExercise(r.id, 1, 2)
+  saved = (await routinesFor('chest')).find(x => x.id === r.id)!
+  expect(saved.exerciseIds).toEqual(['Dips_-_Chest_Version', FLY, BENCH])
+  expect(saved.supersets).toEqual([[FLY, BENCH]])
+  await moveRoutineExercise(r.id, 0, 1)
+  saved = (await routinesFor('chest')).find(x => x.id === r.id)!
+  expect(saved.exerciseIds).toEqual([FLY, 'Dips_-_Chest_Version', BENCH])
+  expect(saved.supersets).toBeUndefined()
 })

@@ -3,7 +3,7 @@ import stretchSeed from '@/data/stretches.json'
 import { dateKey } from '@/domain/date'
 import { DEFAULT_SETTINGS } from '@/domain/parts'
 import { completedItems, initialSets, templateSets, workingItems } from '@/domain/session'
-import { applySupersetGroups, normalizeSupersets } from '@/domain/superset'
+import { applySupersetGroups, normalizeSupersets, supersetGroupsOf } from '@/domain/superset'
 import { assess } from '@/domain/condition'
 import { conditionOn } from './condition'
 import { applyRangeUp, rangeProgress } from '@/domain/progression'
@@ -602,6 +602,20 @@ export async function overwriteRoutine(
 export async function renameRoutine(id: string, name: string): Promise<void> {
   const next = name.trim()
   if (next) await db.routines.update(id, { name: next })
+}
+
+/** 루틴 안에서 종목 순서를 바꾼다. 붙어 있지 않게 된 슈퍼세트 묶음은 풀린다 */
+export async function moveRoutineExercise(id: string, from: number, to: number): Promise<void> {
+  await db.transaction('rw', db.routines, async () => {
+    const r = await db.routines.get(id)
+    if (!r || from === to || from < 0 || to < 0 || from >= r.exerciseIds.length || to >= r.exerciseIds.length) return
+    const ids = [...r.exerciseIds]
+    const [moved] = ids.splice(from, 1)
+    ids.splice(to, 0, moved)
+    const items = applySupersetGroups(ids.map(exerciseId => ({ exerciseId, sets: [], memo: '' })), r.supersets)
+    const groups = supersetGroupsOf(normalizeSupersets(items))
+    await db.routines.update(id, { exerciseIds: ids, supersets: groups.length ? groups : undefined })
+  })
 }
 
 export async function deleteRoutine(id: string): Promise<void> {

@@ -403,3 +403,11 @@ test('루틴 이름을 바꾸고 지운다', async () => {
   await userEvent.click(await screen.findByRole('button', { name: '가슴 강하게 지우기' }))
   await waitFor(async () => expect(await allRoutines()).toEqual([]))
 })
+
+test('루틴 종목이 순서대로, 저장된 세트 수와 함께 보인다', async () => {
+  const set = { weight: 60, reps: 8, sec: null, km: null, done: false }
+  await addRoutine({ part: 'chest', name: '가슴 C', exerciseIds: [BENCH, 'Dumbbell_Flyes'], sets: { [BENCH]: [set, set, set] } })
+  renderAt(<SettingsPage />, '/settings')
+  const list = await screen.findByRole('list', { name: '가슴 C 종목 순서' })
+  expect(within(list).getAllByRole('listitem').map(li => li.textContent)).toEqual(['1벤치프레스3세트', '2덤벨 플라이지난 기록'])
+})
