@@ -6,9 +6,17 @@ import { useSettings } from '@/db/hooks'
 import { updateStretch } from '@/db/repo'
 import { exerciseImageUrls, MUSCLE_KO, videoSearchUrl } from '@/domain/muscles'
 import { formatClock, MIN_REST_SEC, remainingSec } from '@/domain/rest'
-import type { Stretch } from '@/domain/types'
+import type { Stretch, StretchKind } from '@/domain/types'
 import { keepAwake, playBeep, primeAudio, vibrate } from '@/lib/alarm'
 import { cn } from '@/lib/utils'
+
+const KIND_NAMES: Record<StretchKind, string> = { roll: '폼롤러', mobility: '가동성', activation: '활성화' }
+
+/** 목록 둘째 줄: 운동 전 루틴의 역할, 그다음 늘려 주는 근육 */
+function subtitle(s: Stretch): string {
+  const muscles = (s.muscles ?? []).slice(0, 3).map(m => MUSCLE_KO[m] ?? m)
+  return [...(s.kind ? [KIND_NAMES[s.kind]] : []), ...muscles].join(' · ')
+}
 
 function Photos({ stretch }: { stretch: Stretch }) {
   const [attempt, setAttempt] = useState(0)
@@ -85,6 +93,7 @@ function StretchTimer({ stretch, onDone, onClose }: { stretch: Stretch; onDone: 
           <DialogDescription>{stretch.nameEn ?? '직접 만든 스트레칭'}</DialogDescription>
         </DialogHeader>
         <Photos stretch={stretch} />
+        {stretch.cue && <p className="text-sm">{stretch.cue}</p>}
         <a
           href={videoSearchUrl(`${stretch.nameEn ?? stretch.name} stretch 스트레칭`)}
           target="_blank"
@@ -93,44 +102,61 @@ function StretchTimer({ stretch, onDone, onClose }: { stretch: Stretch; onDone: 
         >
           영상 찾기 (유튜브)
         </a>
-        <div className="flex items-center justify-center gap-4">
-          <button type="button" aria-label="시간 줄이기" className={step} disabled={endAt !== null || paused !== null} onClick={() => change(-10)}>
-            <Minus className="size-4" aria-hidden />
-          </button>
-          <div role="timer" aria-live="off" className="num w-28 text-center text-5xl font-bold">{formatClock(remaining)}</div>
-          <button type="button" aria-label="시간 늘리기" className={step} disabled={endAt !== null || paused !== null} onClick={() => change(10)}>
-            <Plus className="size-4" aria-hidden />
-          </button>
-        </div>
-        {finished ? (
+        {stretch.reps ? (
           <>
-            <p className="text-center text-sm font-semibold text-ok">끝났습니다. 완료로 표시했습니다.</p>
-            <Button className="h-12" onClick={onClose}>닫기</Button>
+            <p className="num text-center text-3xl font-bold">{stretch.reps}</p>
+            <Button
+              className="h-12 text-base font-bold"
+              onClick={() => {
+                onDone()
+                onClose()
+              }}
+            >
+              했어요
+            </Button>
           </>
-        ) : endAt === null ? (
-          <Button
-            className="h-12 text-base font-bold"
-            onClick={() => {
-              primeAudio()
-              fired.current = false
-              setNow(Date.now())
-              setEndAt(Date.now() + (paused ?? sec) * 1000)
-              setPaused(null)
-            }}
-          >
-            {paused === null ? '시작' : '계속'}
-          </Button>
         ) : (
-          <Button
-            variant="outline"
-            className="h-12"
-            onClick={() => {
-              setPaused(remaining)
-              setEndAt(null)
-            }}
-          >
-            멈춤
-          </Button>
+          <>
+            <div className="flex items-center justify-center gap-4">
+              <button type="button" aria-label="시간 줄이기" className={step} disabled={endAt !== null || paused !== null} onClick={() => change(-10)}>
+                <Minus className="size-4" aria-hidden />
+              </button>
+              <div role="timer" aria-live="off" className="num w-28 text-center text-5xl font-bold">{formatClock(remaining)}</div>
+              <button type="button" aria-label="시간 늘리기" className={step} disabled={endAt !== null || paused !== null} onClick={() => change(10)}>
+                <Plus className="size-4" aria-hidden />
+              </button>
+            </div>
+            {finished ? (
+              <>
+                <p className="text-center text-sm font-semibold text-ok">끝났습니다. 완료로 표시했습니다.</p>
+                <Button className="h-12" onClick={onClose}>닫기</Button>
+              </>
+            ) : endAt === null ? (
+              <Button
+                className="h-12 text-base font-bold"
+                onClick={() => {
+                  primeAudio()
+                  fired.current = false
+                  setNow(Date.now())
+                  setEndAt(Date.now() + (paused ?? sec) * 1000)
+                  setPaused(null)
+                }}
+              >
+                {paused === null ? '시작' : '계속'}
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                className="h-12"
+                onClick={() => {
+                  setPaused(remaining)
+                  setEndAt(null)
+                }}
+              >
+                멈춤
+              </Button>
+            )}
+          </>
         )}
       </DialogContent>
     </Dialog>
@@ -166,11 +192,9 @@ export function StretchList({ stretches, checked, onToggle }: Props) {
               <button type="button" onClick={() => setOpenId(s.id)} className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 text-left">
                 <span className={cn('min-w-0', done && 'text-muted-foreground')}>
                   <span className="block">{s.name}</span>
-                  {s.muscles && s.muscles.length > 0 && (
-                    <span className="block truncate text-xs text-muted-foreground">{s.muscles.slice(0, 3).map(m => MUSCLE_KO[m] ?? m).join(' · ')}</span>
-                  )}
+                  {subtitle(s) && <span className="block truncate text-xs text-muted-foreground">{subtitle(s)}</span>}
                 </span>{' '}
-                <span className="num shrink-0 text-sm text-muted-foreground">{s.sec}초</span>
+                <span className="num shrink-0 text-right text-sm text-muted-foreground">{s.reps ?? `${s.sec}초`}</span>
               </button>
             </li>
           )

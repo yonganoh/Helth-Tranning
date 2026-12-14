@@ -1,3 +1,7 @@
+import type { Lift } from './form'
+
+export type StretchKind = 'roll' | 'mobility' | 'activation'
+
 export type PartId = 'chest' | 'back' | 'shoulder' | 'arm' | 'core' | 'leg' | 'cardio'
 /** assist_reps: 보조 무게 × 횟수 (어시스트 머신). 체중을 알면 실제 무게 = 체중 − 보조, 모르면 보조 무게만 본다 */
 export type RecordMode = 'weight_reps' | 'assist_reps' | 'reps' | 'time' | 'time_distance'
@@ -164,6 +168,14 @@ export interface Stretch {
   order: number
   /** 그날 부위와 상관없이 항상 보여 준다 (예: 무릎 관리) */
   pinned: boolean
+  /** 운동 전 루틴에서의 역할: 폼롤러 → 가동성 → 활성화 순서로 한다 */
+  kind?: StretchKind
+  /** 이 동작이 맞는 주요 종목 (스쿼트·데드리프트·벤치프레스·오버헤드프레스) */
+  lifts?: Lift[]
+  /** 횟수로 하는 동작이면 횟수 (예: "좌우 각 5회"). 없으면 시간(sec)으로 한다 */
+  reps?: string
+  /** 한 줄 설명. 사진이 없는 동작의 자세 안내 */
+  cue?: string
   custom: boolean
   hidden: boolean
   seedName: string | null

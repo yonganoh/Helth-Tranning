@@ -268,11 +268,36 @@ test('계획이 없어도 지난번 그 부위 운동(메인 포함)에 맞춰 �
   renderAt(<WorkoutPage />, '/workout')
   await userEvent.click(await screen.findByRole('button', { name: /^하체/ }))
   expect(await screen.findByRole('heading', { name: '하체 준비 스트레칭' })).toBeInTheDocument()
-  expect(await screen.findByText('지난 하체 운동(메인 루마니안 데드리프트)에 맞춰 골랐습니다.')).toBeInTheDocument()
+  expect(await screen.findByText(/^지난 하체 운동의 데드리프트에 맞춰 골랐습니다/)).toBeInTheDocument()
   // 늘 보이는 무릎 관리 동작 다음 첫 동작은 햄스트링을 주로 늘린다
   const rows = await db.stretches.toArray()
   const picked = screen.getAllByRole('button', { name: /완료$/ })
     .map(b => rows.find(r => r.name === b.getAttribute('aria-label')!.replace(/ 완료$/, '')))
     .filter(r => r && !r.pinned)
   expect(picked[0]?.muscles?.[0]).toBe('hamstrings')
+})
+
+describe('주요 종목 운동 전 루틴', () => {
+  test('스쿼트를 계획한 하체 날은 폼롤러 → 가동성 → 활성화 순서로 나오고, 가동성은 횟수로 보인다', async () => {
+    await seedFinished('2026-11-25', [['Barbell_Squat', [[60, 5]]], ['Leg_Extensions', [[30, 12]]]])
+    renderAt(<WorkoutPage />, '/workout')
+    await userEvent.click(await screen.findByRole('button', { name: /^하체/ }))
+    expect(await screen.findByText(/스쿼트에 맞춰 골랐습니다\. 폼롤러 → 가동성 → 활성화 순서로 5~7분 하세요\./)).toBeInTheDocument()
+    const names = screen.getAllByRole('button', { name: / 완료$/ }).map(b => b.getAttribute('aria-label')!.replace(/ 완료$/, ''))
+    expect(names).toEqual(['대퇴사두 폼롤러', '장경인대 폼롤러', '종아리 폼롤러', '무릎 벽 대기 (발목)', '고블릿 스쿼트 버티기', '90/90 고관절 전환', '데드버그'])
+    expect(screen.getByRole('button', { name: /^무릎 벽 대기 \(발목\).*가동성.*좌우 각 10회$/ })).toBeInTheDocument()
+  })
+
+  test('횟수 동작은 설명과 횟수가 뜨고, 했어요를 누르면 체크된다', async () => {
+    await seedFinished('2026-11-25', [['Barbell_Bench_Press_-_Medium_Grip', [[60, 5]]]])
+    renderAt(<WorkoutPage />, '/workout')
+    await userEvent.click(await screen.findByRole('button', { name: /^가슴/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^오픈북 흉추 회전.*좌우 각 8회$/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/위쪽 팔을 책 펴듯/)).toBeInTheDocument()
+    expect(within(dialog).getByText('좌우 각 8회')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('timer')).not.toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: '했어요' }))
+    await waitFor(async () => expect((await getActiveSession())?.stretchPre).toEqual(['Open_Book']))
+  })
 })

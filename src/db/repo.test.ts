@@ -258,9 +258,9 @@ describe('유산소와 시간 종목', () => {
 })
 
 describe('스트레칭 목록', () => {
-  test('스트레칭 123개가 들어 있다', async () => {
+  test('스트레칭 136개가 들어 있다', async () => {
     const all = await allStretches()
-    expect(all).toHaveLength(123)
+    expect(all).toHaveLength(136)
     expect(all.find(s => s.id === 'Arm_Circles')).toMatchObject({ name: '팔 돌리기', part: 'shoulder', when: 'pre', sec: 30, hidden: false })
   })
 
@@ -268,7 +268,7 @@ describe('스트레칭 목록', () => {
     await db.stretches.clear()
     await db.kv.delete('seedSignature')
     await ensureSeeded()
-    expect(await db.stretches.count()).toBe(123)
+    expect(await db.stretches.count()).toBe(136)
   })
 
   test('시간·전후 구분·이름을 바꾸면 데이터 갱신 뒤에도 남는다', async () => {
@@ -276,6 +276,13 @@ describe('스트레칭 목록', () => {
     await db.kv.delete('seedSignature')
     await ensureSeeded()
     expect(await db.stretches.get('Arm_Circles')).toMatchObject({ sec: 45, when: 'post', name: '팔 크게 돌리기', hidden: true })
+  })
+
+  test('이전에 설치된 동작도 운동 전 루틴 정보(역할·종목·횟수)를 받는다', async () => {
+    await db.stretches.update('Cat_Stretch', { kind: undefined, lifts: undefined, reps: undefined, sec: 40 })
+    await db.kv.delete('seedSignature')
+    await ensureSeeded()
+    expect(await db.stretches.get('Cat_Stretch')).toMatchObject({ kind: 'mobility', lifts: ['deadlift'], reps: '10회', sec: 40 })
   })
 
   test('직접 만든 스트레칭을 추가한다', async () => {

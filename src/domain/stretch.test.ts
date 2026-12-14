@@ -1,4 +1,4 @@
-import { muscleFocus, pickStretches, stretchPartsOf } from './stretch'
+import { liftsOf, muscleFocus, pickStretches, stretchPartsOf } from './stretch'
 import type { Exercise, PartId, SessionItem, Stretch, StretchWhen } from './types'
 
 const st = (id: string, part: PartId, when: StretchWhen, extra: Partial<Stretch> = {}): Stretch => ({
@@ -103,5 +103,55 @@ describe('그날 한 운동의 근육에 맞춰 고른다', () => {
     const focus = muscleFocus([item('bench', true)], exercises)
     expect(ids(pickStretches(legPost, ['chest'], 'post', 3, focus))).toEqual(['pin', 'chest'])
     expect(ids(pickStretches(legPost, ['leg'], 'post', 2, muscleFocus([], exercises)))).toEqual(['pin', 'quad', 'calf'])
+  })
+})
+
+describe('주요 종목 운동 전 루틴', () => {
+  const lift = (id: string, kind: Stretch['kind'], lifts: Stretch['lifts'], extra: Partial<Stretch> = {}) => st(id, 'leg', 'pre', { kind, lifts, ...extra })
+  const drills = [
+    lift('sq-roll-1', 'roll', ['squat'], { order: 1 }), lift('sq-roll-2', 'roll', ['squat'], { order: 2 }), lift('sq-roll-3', 'roll', ['squat'], { order: 3 }),
+    lift('sq-mob-1', 'mobility', ['squat'], { order: 1 }), lift('sq-mob-2', 'mobility', ['squat'], { order: 2 }),
+    lift('sq-mob-3', 'mobility', ['squat'], { order: 3 }), lift('sq-mob-4', 'mobility', ['squat'], { order: 4 }),
+    lift('sq-act', 'activation', ['squat']), lift('sq-act-2', 'activation', ['squat']),
+    lift('dl-mob-1', 'mobility', ['deadlift'], { order: 1 }), lift('dl-mob-2', 'mobility', ['deadlift'], { order: 2 }),
+    lift('dl-act', 'activation', ['deadlift']), lift('both-roll', 'roll', ['squat', 'deadlift'], { order: 0 }),
+    lift('sq-hidden', 'mobility', ['squat'], { order: 0, hidden: true }),
+    lift('sq-post', 'mobility', ['squat'], { order: 0, when: 'post' }),
+  ]
+  const pool = [...all, ...drills]
+
+  test('폼롤러 2 → 가동성 3 → 활성화 1 순서로 고른다', () => {
+    expect(ids(pickStretches(pool, ['leg'], 'pre', 4, undefined, ['squat']))).toEqual([
+      'both-roll', 'sq-roll-1', 'sq-mob-1', 'sq-mob-2', 'sq-mob-3', 'sq-act',
+    ])
+  })
+
+  test('두 종목이면 메인 종목부터 번갈아 고른다', () => {
+    expect(ids(pickStretches(pool, ['leg'], 'pre', 4, undefined, ['deadlift', 'squat']))).toEqual([
+      'both-roll', 'sq-roll-1', 'dl-mob-1', 'sq-mob-1', 'dl-mob-2', 'dl-act',
+    ])
+  })
+
+  test('항상 보여 주는 동작은 맨 위에 두고 폼롤러를 그만큼 줄인다', () => {
+    const pinned = st('knee', 'leg', 'pre', { pinned: true, kind: 'roll' })
+    expect(ids(pickStretches([...pool, pinned], ['chest'], 'pre', 4, undefined, ['squat']))).toEqual([
+      'knee', 'both-roll', 'sq-mob-1', 'sq-mob-2', 'sq-mob-3', 'sq-act',
+    ])
+  })
+
+  test('맞는 동작이 없는 종목이거나 운동 후면 부위 기준으로 고른다', () => {
+    expect(ids(pickStretches(pool, ['chest'], 'pre', 4, undefined, ['bench']))).toEqual(['chest-pre-1', 'sh-pre-1'])
+    expect(ids(pickStretches(pool, ['leg'], 'post', 3, undefined, ['squat']))).toEqual(['sq-post', 'leg-post-1', 'leg-post-2'])
+  })
+
+  test('그날 종목에서 주요 종목을 메인부터 찾는다', () => {
+    const ex = (id: string, name: string): Exercise => ({ id, name } as Exercise)
+    const exercises = new Map([
+      ['Barbell_Squat', ex('Barbell_Squat', '바벨 스쿼트')], ['Barbell_Deadlift', ex('Barbell_Deadlift', '바벨 데드리프트')],
+      ['Leg_Extensions', ex('Leg_Extensions', '레그 익스텐션')], ['Front_Squat', ex('Front_Squat', '프론트 스쿼트')],
+    ])
+    const item = (exerciseId: string, main = false): SessionItem => ({ exerciseId, sets: [], memo: '', ...(main ? { main: true } : {}) })
+    expect(liftsOf([item('Barbell_Squat'), item('Leg_Extensions'), item('Barbell_Deadlift', true), item('Front_Squat')], exercises)).toEqual(['deadlift', 'squat'])
+    expect(liftsOf([item('Leg_Extensions')], exercises)).toEqual([])
   })
 })

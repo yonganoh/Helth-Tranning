@@ -9,7 +9,8 @@ import { useActiveSession, useBodyWeightAt, useExercisesMap, useSettings, useStr
 import { addItem, addRoutineToSession, usableCount, createSessionOn, lastItemsOfPart, deleteSession, finishSession, getSession, loadPlanItems, moveItem, moveItemTo, planItemsLeft, removeItem, startSession, updateSession } from '@/db/repo'
 import { addDays, dateKey, daysBetween, parseDateKey } from '@/domain/date'
 import { completedItems, formatVolume, isStaleSession, sessionTotals, workingItems } from '@/domain/session'
-import { muscleFocus, pickStretches } from '@/domain/stretch'
+import { liftsOf, muscleFocus, pickStretches } from '@/domain/stretch'
+import { LIFT_NAMES } from '@/domain/form'
 import type { PartId, Routine, Session, SessionItem } from '@/domain/types'
 import { keepAwake } from '@/lib/alarm'
 import { ExerciseCard } from './ExerciseCard'
@@ -356,6 +357,7 @@ function WorkoutSession() {
     return pastOfPart.length > 0 ? { items: pastOfPart, from: 'past' } : { items: [], from: null }
   }
   const focusFor = (part: PartId) => muscleFocus(preBasis(part).items, exercises)
+  const liftsFor = (part: PartId) => liftsOf(preBasis(part).items, exercises)
 
   if (prePart) {
     return (
@@ -368,9 +370,21 @@ function WorkoutSession() {
           const main = basis.items.find(it => it.main)
           const mainName = main ? exercises.get(main.exerciseId)?.name : undefined
           const label = { today: '오늘 고른 종목', plan: '오늘 계획', past: `지난 ${settings.partNames[prePart]} 운동` }[basis.from]
+          const lifts = liftsFor(prePart)
+          if (lifts.length > 0) {
+            return (
+              <p className="text-xs text-muted-foreground">
+                {label}의 {lifts.map(l => LIFT_NAMES[l]).join('·')}에 맞춰 골랐습니다. 폼롤러 → 가동성 → 활성화 순서로 5~7분 하세요.
+              </p>
+            )
+          }
           return <p className="text-xs text-muted-foreground">{label}{mainName ? `(메인 ${mainName})` : ''}에 맞춰 골랐습니다.</p>
         })()}
-        <StretchList stretches={pickStretches(stretches, [prePart], 'pre', 4, focusFor(prePart))} checked={session?.stretchPre ?? []} onToggle={id => void togglePre(id)} />
+        <StretchList
+          stretches={pickStretches(stretches, [prePart], 'pre', 4, focusFor(prePart), liftsFor(prePart))}
+          checked={session?.stretchPre ?? []}
+          onToggle={id => void togglePre(id)}
+        />
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" className="h-12" onClick={leavePre}>건너뛰기</Button>
           <Button className="h-12 font-semibold" onClick={leavePre}>종목 고르기</Button>
@@ -543,7 +557,7 @@ function WorkoutSession() {
           // 오늘 고른 종목의 부위. 아직 세트를 안 했어도 넣는다
           const parts = [...new Set(session.items.flatMap(it => exercises.get(it.exerciseId)?.part ?? []))]
           const focus = muscleFocus(session.items, exercises)
-          const pre = pickStretches(stretches, parts, 'pre', 4, focus)
+          const pre = pickStretches(stretches, parts, 'pre', 4, focus, liftsOf(session.items, exercises))
           const post = pickStretches(stretches, parts, 'post', 3, focus)
           if (pre.length + post.length === 0) return null
           return (

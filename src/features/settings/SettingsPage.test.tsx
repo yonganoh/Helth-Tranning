@@ -187,7 +187,7 @@ describe('스트레칭 설정', () => {
     await openShoulder()
     await userEvent.click(screen.getByRole('button', { name: '스트레칭 추가' }))
     expect(await screen.findByText('스트레칭 이름을 입력하세요.')).toBeInTheDocument()
-    expect(await db.stretches.count()).toBe(123)
+    expect(await db.stretches.count()).toBe(136)
   })
 })
 
