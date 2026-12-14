@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { requestDriveBackup } from '@/db/driveSync'
 import { useActiveSession, useBodyWeightAt, useExercisesMap, useSettings, useStretches } from '@/db/hooks'
-import { addItem, addRoutineToSession, usableCount, createSessionOn, lastItemsOfPart, deleteSession, finishSession, getSession, loadPlanItems, moveItem, planItemsLeft, removeItem, startSession, updateSession } from '@/db/repo'
+import { addItem, addRoutineToSession, usableCount, createSessionOn, lastItemsOfPart, deleteSession, finishSession, getSession, loadPlanItems, moveItem, moveItemTo, planItemsLeft, removeItem, startSession, updateSession } from '@/db/repo'
 import { addDays, dateKey, daysBetween, parseDateKey } from '@/domain/date'
 import { completedItems, formatVolume, isStaleSession, sessionTotals, workingItems } from '@/domain/session'
 import { muscleFocus, pickStretches } from '@/domain/stretch'
@@ -23,6 +23,7 @@ import { SaveRoutineDialog } from './SaveRoutineDialog'
 import { StretchList } from './StretchList'
 import { useStopwatch } from './useStopwatch'
 import { ConditionCard } from './ConditionCard'
+import { movedIndex, SortableCard, SortableCards } from './SortableCards'
 
 type View = 'pick' | 'list' | 'finish' | 'discarded'
 
@@ -310,6 +311,17 @@ function WorkoutSession() {
     setExpanded(opened === null ? null : swap(opened))
   }
 
+  /** 길게 눌러 끌어서 from 자리의 종목을 to 자리로 */
+  const moveTo = async (from: number, to: number) => {
+    if (!session) return
+    await moveItemTo(sessionStore(session), from, to)
+    const map = (k: number) => movedIndex(k, from, to)
+    stopwatch.remap(map)
+    if (live) dock.remapSource(map)
+    const opened = expanded === undefined ? firstOpen(session) : expanded
+    setExpanded(opened === null ? null : map(opened))
+  }
+
   const remove = async (i: number) => {
     if (!session) return
     // 끝난 운동을 고치다 마지막 종목까지 지우면 그 날 기록을 통째로 지운다
@@ -569,9 +581,12 @@ function WorkoutSession() {
             </section>
           )
         })()}
+        <SortableCards ids={session.items.map((it, i) => `${i}:${it.exerciseId}`)} onMove={(from, to) => void moveTo(from, to)}>
         {session.items.map((it, i) => (
+          <SortableCard key={`${session.id}-${i}-${it.exerciseId}`} id={`${i}:${it.exerciseId}`}>
+          {handle => (
           <ExerciseCard
-            key={`${session.id}-${i}-${it.exerciseId}`}
+            dragHandle={handle}
             store={sessionStore(session)}
             date={session.date}
             itemIndex={i}
@@ -595,7 +610,10 @@ function WorkoutSession() {
             isFirst={i === 0}
             isLast={i === session.items.length - 1}
           />
+          )}
+          </SortableCard>
         ))}
+        </SortableCards>
         <div className="grid grid-cols-2 gap-2 [&>*:only-child]:col-span-2">
           <LoadRoutineButton onPick={r => void pickRoutine(r)} />
           <Button variant="outline" className="h-12" onClick={() => setSavingRoutine(true)}>루틴으로 저장</Button>

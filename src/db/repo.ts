@@ -365,6 +365,18 @@ export async function moveItemIn(store: { update(change: (items: SessionItem[]) 
   })
 }
 
+/** 종목을 from 자리에서 to 자리로 옮긴다 (길게 눌러 끌기) */
+export async function moveItemTo(store: { update(change: (items: SessionItem[]) => SessionItem[]): Promise<void> }, from: number, to: number): Promise<void> {
+  if (from === to) return
+  await store.update(items => {
+    if (from < 0 || to < 0 || from >= items.length || to >= items.length) return items
+    const next = [...items]
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved)
+    return normalizeSupersets(next)
+  })
+}
+
 /** 그날 운동에서 종목 하나를 지운다 */
 export async function removeItem(sessionId: string, index: number): Promise<void> {
   await updateSession(sessionId, s => ({ ...s, items: normalizeSupersets(s.items.filter((_, i) => i !== index)) }))

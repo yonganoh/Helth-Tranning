@@ -4,12 +4,13 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { addPlanItem, addRoutineToPlan, deletePlan, exercisesInSessionsOn, getPlan, moveItemIn } from '@/db/repo'
+import { addPlanItem, addRoutineToPlan, deletePlan, exercisesInSessionsOn, getPlan, moveItemIn, moveItemTo } from '@/db/repo'
 import { parseDateKey } from '@/domain/date'
 import type { PartId, Routine } from '@/domain/types'
 import { ExerciseCard } from './ExerciseCard'
 import { ExerciseSheet } from './ExerciseSheet'
 import { LoadRoutineButton } from './LoadRoutineButton'
+import { movedIndex, SortableCard, SortableCards } from './SortableCards'
 import { SaveRoutineDialog } from './SaveRoutineDialog'
 import { planStore } from './itemsStore'
 import { PartPicker } from './PartPicker'
@@ -76,9 +77,18 @@ export function PlanPage({ date, extra }: { date: string; extra?: (items: number
       </div>
       <p className="text-xs text-muted-foreground">그날 운동 탭에서 한 번에 불러와 그대로 하거나 고쳐서 할 수 있습니다.</p>
       {extra?.(items.length)}
+      <SortableCards
+        ids={items.map((it, i) => `${i}:${it.exerciseId}`)}
+        onMove={(from, to) => {
+          void moveItemTo(store, from, to)
+          setExpanded(e => (e === null ? null : movedIndex(e, from, to)))
+        }}
+      >
       {items.map((it, i) => (
+        <SortableCard key={`${date}-${i}-${it.exerciseId}`} id={`${i}:${it.exerciseId}`}>
+        {handle => (
         <ExerciseCard
-          key={`${date}-${i}-${it.exerciseId}`}
+          dragHandle={handle}
           store={store}
           date={date}
           itemIndex={i}
@@ -97,7 +107,10 @@ export function PlanPage({ date, extra }: { date: string; extra?: (items: number
           isLast={i === items.length - 1}
           badge={loaded?.has(it.exerciseId) ? '불러옴' : undefined}
         />
+        )}
+        </SortableCard>
       ))}
+      </SortableCards>
       <Button variant="outline" className="h-11" onClick={() => setSavingRoutine(true)}>루틴으로 저장</Button>
       <SaveRoutineDialog items={items} open={savingRoutine} onOpenChange={setSavingRoutine} />
       <Button variant="outline" className="h-12 text-destructive" onClick={() => setConfirmDelete(true)}>계획 지우기</Button>

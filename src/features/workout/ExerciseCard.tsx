@@ -12,6 +12,7 @@ import { groupOf, linkWithNext, supersetLabels, supersetStep, unlinkGroup } from
 import { dateKey } from '@/domain/date'
 import { recentSetsFor, updateExercise, withMain } from '@/db/repo'
 import { bestOf, roundDownTo, weightForReps } from '@/domain/rm'
+import type { DragHandle } from './SortableCards'
 import { DEFAULT_METHOD_CONFIG, KIND_NAMES, syncBackoffs } from '@/domain/method'
 import { exerciseImageUrls } from '@/domain/muscles'
 import { effectiveRest, MIN_REST_SEC } from '@/domain/rest'
@@ -95,6 +96,8 @@ interface Props {
   /** 이름 옆에 붙는 작은 표시 (계획 화면의 「불러옴」) */
   badge?: string
   onMove: (dir: 1 | -1) => void
+  /** 길게 눌러 끌어 옮기기 (카드 머리에 붙인다) */
+  dragHandle?: DragHandle
   onRemove: () => void
   isFirst: boolean
   isLast: boolean
@@ -102,7 +105,7 @@ interface Props {
 
 export function ExerciseCard({
   store, itemIndex, date, mode, expanded, onExpand, stopwatch, commitStopwatch = () => null, onRestStart = () => {}, onRestStop = () => {}, restSource = null, onRestRetarget = () => {}, onAllDone = () => {}, onOpen = () => {},
-  onMove, onRemove, isFirst, isLast, badge,
+  onMove, onRemove, isFirst, isLast, badge, dragHandle,
 }: Props) {
   const settings = useSettings()
   const navigate = useNavigate()
@@ -263,7 +266,7 @@ export function ExerciseCard({
         grouped && itemIndex < groupEnd && 'rounded-b-md',
       )}
     >
-      <div className="flex items-center gap-3">
+      <div {...dragHandle} className="flex touch-manipulation items-center gap-3 select-none [-webkit-touch-callout:none]">
         <Thumb ex={ex} color={settings.partColors[ex.part]} onClick={() => setShowInfo(true)} />
         <button type="button" onClick={() => onExpand(!expanded)} className="flex min-w-0 flex-1 flex-col items-start text-left">
           <h2 className="line-clamp-2 text-base leading-snug font-bold">{ex.name}</h2>
