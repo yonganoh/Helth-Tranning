@@ -1,4 +1,5 @@
 import {
+  setNames,
   clampKm, clampReps, clampSec, clampWeight, completedItems, formatDuration, initialSets, isStaleSession, parseDuration, partRecency,
   sessionTotals, stepWeight, summarizeDay, withReps,
 } from './session'
@@ -260,4 +261,10 @@ describe('보조 무게 × 횟수 (어시스트 풀업)', () => {
     ]
     expect(sessionTotals(items, amap).volume).toBe(600)
   })
+})
+
+test('세트 이름: 워밍업은 따로, 나머지는 워밍업을 뺀 번호', () => {
+  const s = (kind?: 'warmup' | 'top' | 'backoff') => ({ weight: 50, reps: 5, sec: null, km: null, done: false, ...(kind ? { kind } : {}) })
+  expect(setNames([s('warmup'), s('warmup'), s('top'), s('backoff'), s('backoff')])).toEqual(['워밍업 1', '워밍업 2', '1세트', '2세트', '3세트'])
+  expect(setNames([s(), s('warmup'), s()])).toEqual(['1세트', '워밍업', '2세트'])
 })

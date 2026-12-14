@@ -16,7 +16,7 @@ import type { DragHandle } from './SortableCards'
 import { DEFAULT_METHOD_CONFIG, KIND_NAMES, syncBackoffs } from '@/domain/method'
 import { exerciseImageUrls } from '@/domain/muscles'
 import { effectiveRest, MIN_REST_SEC } from '@/domain/rest'
-import { applyKind, countedSets, formatDuration, formatWeight, restAfter } from '@/domain/session'
+import { applyKind, countedSets, setNames, formatDuration, formatWeight, restAfter } from '@/domain/session'
 import type { Exercise, SetEntry, SetKind } from '@/domain/types'
 import { primeAudio } from '@/lib/alarm'
 import { cn } from '@/lib/utils'
@@ -153,6 +153,7 @@ export function ExerciseCard({
   const withWeight = item.sets.some(s => s.weight !== null)
   const layout = layoutFor(ex.mode, withWeight)
   const doneCount = item.sets.filter(s => s.done).length
+  const names = setNames(item.sets)
   const myRunning = stopwatch && stopwatch.item === itemIndex ? stopwatch.index : null
 
   // 횟수에 맞는 추천 무게 (최근 기록 중 가장 센 세트의 추정 1RM 기준). 메인 종목은 운동법 추천이 따로 있어 뺀다
@@ -371,6 +372,7 @@ export function ExerciseCard({
             <Fragment key={i}>
             <SetRow
               index={i}
+              setName={names[i]}
               layout={layout}
               set={s}
               restSec={s.restSec ?? exRest}
@@ -386,7 +388,7 @@ export function ExerciseCard({
               onStopwatch={() => toggleStopwatch(i)}
             />
             {showHint && i === hintIndex && best && (
-              <div aria-label={`${i + 1}세트 추천 무게`} className="-mt-0.5 flex items-center gap-2 rounded-lg bg-primary/10 px-3 py-1.5 text-xs">
+              <div aria-label={`${names[i]} 추천 무게`} className="-mt-0.5 flex items-center gap-2 rounded-lg bg-primary/10 px-3 py-1.5 text-xs">
                 <span className="min-w-0 flex-1">
                   {hintReps}회면 <b className="num text-sm">{formatWeight(hintWeight!)}kg</b>
                   <span className="text-muted-foreground"> · 최고 {formatWeight(best.weight)}×{best.reps} 기준</span>
@@ -468,7 +470,7 @@ export function ExerciseCard({
       <Dialog open={kindFor !== null} onOpenChange={open => !open && setKindFor(null)}>
         <DialogContent>
           <DialogHeader className="text-left">
-            <DialogTitle>{kindFor !== null ? `${kindFor + 1}세트 종류` : '세트 종류'}</DialogTitle>
+            <DialogTitle>{kindFor !== null ? `${names[kindFor] ?? `${kindFor + 1}세트`} 종류` : '세트 종류'}</DialogTitle>
             <DialogDescription>워밍업 세트는 볼륨과 기록에서 뺍니다.</DialogDescription>
           </DialogHeader>
           {kindFor !== null && item.sets.length > 1 && (
@@ -479,7 +481,7 @@ export function ExerciseCard({
                   <Button
                     key={dir}
                     variant="outline"
-                    aria-label={`${kindFor + 1}세트 ${dir < 0 ? '위로' : '아래로'}`}
+                    aria-label={`${names[kindFor]} ${dir < 0 ? '위로' : '아래로'}`}
                     className="h-12 text-base"
                     // 스톱워치가 도는 세트가 있으면 자리를 바꾸지 않는다 (잰 시간이 다른 줄에 적히지 않게)
                     disabled={to < 0 || to >= item.sets.length || myRunning !== null}
@@ -538,7 +540,7 @@ export function ExerciseCard({
                     void patchSet(i, x => ({ failed: true, target: x.target ?? x.reps ?? undefined }))
                     // 바로 실제 한 횟수를 적게 횟수 칸으로 간다
                     setTimeout(() => {
-                      const box = document.querySelector<HTMLInputElement>(`input[aria-label="${i + 1}세트 횟수"]`)
+                      const box = document.querySelector<HTMLInputElement>(`input[aria-label="${names[i]} 횟수"]`)
                       box?.focus()
                     }, 50)
                   }}

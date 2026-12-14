@@ -128,12 +128,16 @@ interface Props {
   planning?: boolean
   /** 무게를 lb로 적는다. 칸에는 kg으로, 고치는 동안에는 lb로 보인다 */
   lbInput?: boolean
+  /** 이 세트를 부르는 이름 (워밍업을 뺀 번호. 예: "1세트", "워밍업"). 없으면 줄 순서 */
+  setName?: string
 }
 
-export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, onToggle, onStopwatch, planning = false, lbInput = false }: Props) {
+export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, onToggle, onStopwatch, planning = false, lbInput = false, setName }: Props) {
   const n = index + 1
   const failed = Boolean(set.failed)
-  const name = layout === 'cardio' ? `${n}번` : `${n}세트`
+  const name = layout === 'cardio' ? `${n}번` : (setName ?? `${n}세트`)
+  // 번호 칸: 워밍업은 W, 나머지는 워밍업을 뺀 번호
+  const shown = set.kind === 'warmup' ? 'W' : name.replace(/세트$/, '')
   const num = String
   const stopwatch = (
     <button
@@ -167,7 +171,7 @@ export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, 
               실패
               {set.kind && <span className="text-[10px] font-normal">{KIND_SHORT[set.kind]}</span>}
             </span>
-          ) : set.kind ? KIND_SHORT[set.kind] : <span className="num text-sm font-normal">{n}</span>}
+          ) : set.kind === 'warmup' ? <span className="text-sm font-bold">W</span> : set.kind ? KIND_SHORT[set.kind] : <span className="num text-sm font-normal">{shown}</span>}
           {set.rir !== undefined && <span className="num -mt-1 text-[10px] font-semibold text-primary">R{set.rir}</span>}
         </button>
       )}

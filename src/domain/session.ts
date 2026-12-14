@@ -94,6 +94,17 @@ export function completedItems(s: Session): SessionItem[] {
     .filter(it => it.sets.length > 0)
 }
 
+/**
+ * 세트마다 부르는 이름. 워밍업은 "워밍업"(여럿이면 "워밍업 2"), 나머지는 워밍업을 빼고 센 번호로 "1세트", "2세트"…
+ * 화면의 번호 칸에는 워밍업이 W, 나머지는 이 번호로 보인다
+ */
+export function setNames(sets: SetEntry[]): string[] {
+  const warmups = sets.filter(s => s.kind === 'warmup').length
+  let w = 0
+  let n = 0
+  return sets.map(s => (s.kind === 'warmup' ? (warmups > 1 ? `워밍업 ${++w}` : '워밍업') : `${++n}세트`))
+}
+
 /** 세트 수로 셀 세트: 워밍업은 뺀다 */
 export const countedSets = (sets: SetEntry[]): SetEntry[] => sets.filter(s => s.kind !== 'warmup')
 
