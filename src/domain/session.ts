@@ -94,6 +94,9 @@ export function completedItems(s: Session): SessionItem[] {
     .filter(it => it.sets.length > 0)
 }
 
+/** 세트 수로 셀 세트: 워밍업은 뺀다 */
+export const countedSets = (sets: SetEntry[]): SetEntry[] => sets.filter(s => s.kind !== 'warmup')
+
 /** 기록으로 치는 것: 완료한 세트 중 워밍업을 뺀 것. 요약·통계·최고 기록은 이것만 본다 */
 export function workingItems(s: Session): SessionItem[] {
   return s.items
@@ -279,10 +282,11 @@ export function sessionTotals(
   for (const it of items) {
     const assisted = exercises?.get(it.exerciseId)?.mode === 'assist_reps'
     for (const s of it.sets) {
+      // 워밍업은 세트 수에도 볼륨에도 넣지 않는다
+      if (s.kind === 'warmup') continue
       total++
       if (!s.done) continue
       done++
-      if (s.kind === 'warmup') continue
       if (!assisted) volume += (s.weight ?? 0) * (s.reps ?? 0)
       else if (bodyWeight !== null) volume += assistedLoad(bodyWeight, s.weight ?? 0) * (s.reps ?? 0)
     }

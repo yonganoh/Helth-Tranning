@@ -47,12 +47,12 @@ describe('applyKind', () => {
 })
 
 describe('sessionTotals', () => {
-  test('세트 수와, 워밍업을 뺀 완료 세트의 무게×횟수 합', () => {
+  test('워밍업을 뺀 세트 수와, 워밍업을 뺀 완료 세트의 무게×횟수 합', () => {
     const items = [
       { exerciseId: 'a', memo: '', sets: [set({ weight: 40, reps: 8, done: true, kind: 'warmup' as const }), set({ done: true }), set()] },
       { exerciseId: 'b', memo: '', sets: [set({ weight: null, reps: 15, done: true })] },
     ]
-    expect(sessionTotals(items)).toEqual({ done: 3, total: 4, volume: 600 })
+    expect(sessionTotals(items)).toEqual({ done: 2, total: 3, volume: 600 })
   })
 })
 

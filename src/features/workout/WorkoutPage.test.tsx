@@ -67,7 +67,7 @@ test('종목 추가 화면에서 돌아가기를 누르면 카드 목록으로 �
   expect(await screen.findByRole('region', { name: '벤치프레스' })).toBeInTheDocument()
 })
 
-test('맨 위에 완료 세트와 볼륨(워밍업 제외)이 보인다', async () => {
+test('맨 위에 완료 세트와 볼륨(워밍업 제외)이 보이고, 카드 세트 수에도 워밍업은 들어가지 않는다', async () => {
   const s = await startSession(NOW - 25 * 60_000)
   const withItem = await addItem(s.id, BENCH)
   withItem.items[0].sets = [
@@ -79,8 +79,9 @@ test('맨 위에 완료 세트와 볼륨(워밍업 제외)이 보인다', async 
   renderAt(<WorkoutPage />, '/workout')
   const box = await screen.findByLabelText('오늘 요약')
   expect(within(box).getByText('25분')).toBeInTheDocument()
-  expect(within(box).getByText('2/3')).toBeInTheDocument()
+  expect(within(box).getByText('1/2')).toBeInTheDocument()
   expect(within(box).getByText('500kg')).toBeInTheDocument()
+  expect(within(await screen.findByRole('region', { name: '벤치프레스' })).getByText('1/2세트')).toBeInTheDocument()
 })
 
 test('한 종목의 세트를 다 하면 접히고 다음 종목이 펼쳐진다', async () => {

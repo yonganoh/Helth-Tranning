@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useExercisesMap, useSettings } from '@/db/hooks'
 import { allRoutines, deleteRoutine } from '@/db/repo'
 import { PART_IDS } from '@/domain/parts'
+import { countedSets } from '@/domain/session'
 import type { Routine } from '@/domain/types'
 
 /** 저장한 루틴을 부위별로 모두 보여 주고, 고르면 종목이 한 번에 들어간다. 루틴이 없으면 버튼도 없다 */
@@ -53,8 +54,8 @@ export function LoadRoutineButton({ onPick }: { onPick: (routine: Routine) => vo
                   const list = r.exerciseIds.flatMap(id => {
                     const e = names.get(id)
                     if (!e || e.hidden) return []
-                    const n = r.sets?.[id]?.length
-                    return [n ? `${e.name} ${n}세트` : `${e.name} (지난 기록)`]
+                    const saved = r.sets?.[id]
+                    return [saved?.length ? `${e.name} ${countedSets(saved).length}세트` : `${e.name} (지난 기록)`]
                   })
                   return (
                     <div key={r.id} className="flex items-stretch gap-2">

@@ -16,7 +16,7 @@ import type { DragHandle } from './SortableCards'
 import { DEFAULT_METHOD_CONFIG, KIND_NAMES, syncBackoffs } from '@/domain/method'
 import { exerciseImageUrls } from '@/domain/muscles'
 import { effectiveRest, MIN_REST_SEC } from '@/domain/rest'
-import { applyKind, formatDuration, formatWeight, restAfter } from '@/domain/session'
+import { applyKind, countedSets, formatDuration, formatWeight, restAfter } from '@/domain/session'
 import type { Exercise, SetEntry, SetKind } from '@/domain/types'
 import { primeAudio } from '@/lib/alarm'
 import { cn } from '@/lib/utils'
@@ -274,7 +274,8 @@ export function ExerciseCard({
             {label && <span aria-label={`슈퍼세트 ${label}`} className="rounded-full border border-primary px-2 py-0.5 text-[11px] font-bold text-primary">{label}</span>}
             {item.main && <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground">메인</span>}
             <span style={{ color: settings.partColors[ex.part] }}>{settings.partNames[ex.part]}</span>
-            <span className="num">{doneCount}/{item.sets.length}{isCardio ? '번' : '세트'}</span>
+            {/* 워밍업은 세트 수에 넣지 않는다 */}
+            <span className="num">{countedSets(item.sets).filter(s => s.done).length}/{countedSets(item.sets).length}{isCardio ? '번' : '세트'}</span>
             {badge && <span className="rounded-full border px-2 py-0.5 text-[11px]">{badge}</span>}
             {item.main && mode !== 'edit' && !expanded && <MainHint item={item} ex={ex} config={methodConfig} step={step} />}
           </span>

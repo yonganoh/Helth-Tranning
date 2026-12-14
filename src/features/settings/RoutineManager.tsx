@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { useExercisesMap } from '@/db/hooks'
 import { allRoutines, deleteRoutine, moveRoutineExercise, renameRoutine } from '@/db/repo'
 import { PART_IDS } from '@/domain/parts'
+import { countedSets } from '@/domain/session'
 import type { Routine, Settings } from '@/domain/types'
 import { SortableCard, SortableCards } from '@/features/workout/SortableCards'
 
@@ -52,7 +53,7 @@ function RoutineRow({ routine, nameOf }: { routine: Routine; nameOf: (id: string
                   <span className="num w-5 shrink-0 text-xs text-muted-foreground">{i + 1}</span>
                   <span className="min-w-0 flex-1 truncate">{nameOf(id)}</span>
                   <span className="num shrink-0 text-xs text-muted-foreground">
-                    {routine.sets?.[id]?.length ? `${routine.sets[id].length}세트` : '지난 기록'}
+                    {routine.sets?.[id]?.length ? `${countedSets(routine.sets[id]).length}세트` : '지난 기록'}
                   </span>
                 </div>
               )}

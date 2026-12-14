@@ -411,3 +411,11 @@ test('루틴 종목이 순서대로, 저장된 세트 수와 함께 보인다', 
   const list = await screen.findByRole('list', { name: '가슴 C 종목 순서' })
   expect(within(list).getAllByRole('listitem').map(li => li.textContent)).toEqual(['1벤치프레스3세트', '2덤벨 플라이지난 기록'])
 })
+
+test('루틴 세트 수에 워밍업은 넣지 않는다', async () => {
+  const set = { weight: 60, reps: 8, sec: null, km: null, done: false }
+  await addRoutine({ part: 'chest', name: '가슴 W', exerciseIds: [BENCH], sets: { [BENCH]: [{ ...set, kind: 'warmup' as const }, set, set] } })
+  renderAt(<SettingsPage />, '/settings')
+  const list = await screen.findByRole('list', { name: '가슴 W 종목 순서' })
+  expect(within(list).getByRole('listitem')).toHaveTextContent('2세트')
+})
