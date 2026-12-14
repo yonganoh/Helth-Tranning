@@ -651,3 +651,18 @@ describe('오늘 컨디션', () => {
     expect((await getActiveSession())?.items[0].progressed).toEqual({ from: 14, to: 16.5 })
   })
 })
+
+test('루틴에 저장한 세트 수(3세트)가 지난번 기록(5세트)보다 먼저이고, 세트가 없는 예전 루틴 종목은 「지난 기록」으로 보인다', async () => {
+  const set = (weight: number, reps: number) => ({ weight, reps, sec: null, km: null, done: true })
+  const past = await startSession(NOW - 7 * 86_400_000)
+  const withPast = await addItem(past.id, BENCH)
+  withPast.items[0].sets = [set(60, 8), set(60, 8), set(60, 8), set(60, 8), set(60, 8)]
+  await saveSession({ ...withPast, endedAt: NOW - 7 * 86_400_000 + 3_600_000 })
+  await addRoutine({ part: 'chest', name: '가슴 B', exerciseIds: [BENCH, 'Dumbbell_Flyes'], sets: { [BENCH]: [set(70, 6), set(70, 6), set(70, 6)] } })
+  renderAt(<WorkoutPage />, '/workout')
+  await userEvent.click(await screen.findByRole('button', { name: '루틴 불러오기' }))
+  const dialog = await screen.findByRole('dialog', { name: '루틴 불러오기' })
+  expect(within(dialog).getByText('2종목 · 벤치프레스 3세트 · 덤벨 플라이 (지난 기록)')).toBeInTheDocument()
+  await userEvent.click(within(dialog).getByRole('button', { name: /^가슴 B.*종목/ }))
+  await waitFor(async () => expect((await getActiveSession())?.items[0].sets.map(x => [x.weight, x.reps, x.done])).toEqual([[70, 6, false], [70, 6, false], [70, 6, false]]))
+})

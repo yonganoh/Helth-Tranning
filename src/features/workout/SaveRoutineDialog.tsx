@@ -69,7 +69,7 @@ export function SaveRoutineDialog({ items, open, onOpenChange }: { items: Sessio
         </div>
         {routines && routines.length > 0 && exerciseIds.length > 0 && (
           <section aria-label="기존 루틴에 덮어쓰기" className="flex flex-col gap-2 border-t pt-3">
-            <h3 className="text-xs font-semibold text-muted-foreground">또는 기존 루틴에 덮어쓰기 (이름은 그대로, 종목만 바뀝니다)</h3>
+            <h3 className="text-xs font-semibold text-muted-foreground">또는 기존 루틴에 덮어쓰기 (이름은 그대로, 종목·세트·메모를 지금 것으로)</h3>
             <div className="flex max-h-48 flex-col gap-2 overflow-y-auto">
               {routines.map(r => {
                 const armed = asking?.id === r.id

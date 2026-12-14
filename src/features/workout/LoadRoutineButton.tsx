@@ -40,14 +40,22 @@ export function LoadRoutineButton({ onPick }: { onPick: (routine: Routine) => vo
         <DialogContent className="max-h-[85dvh] overflow-y-auto">
           <DialogHeader className="text-left">
             <DialogTitle>루틴 불러오기</DialogTitle>
-            <DialogDescription>고르면 종목이 지난번 무게·횟수로 한 번에 들어갑니다. 이미 있는 종목은 건너뜁니다.</DialogDescription>
+            <DialogDescription>
+              고르면 저장한 세트(무게·횟수)로 한 번에 들어갑니다. 「지난 기록」 표시 종목은 세트가 저장되지 않아 지난번 운동대로 들어갑니다. 이미 있는 종목은 건너뜁니다.
+            </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
             {PART_IDS.filter(p => routines.some(r => r.part === p)).map(p => (
               <section key={p} aria-label={`${settings.partNames[p]} 루틴`} className="flex flex-col gap-2">
                 <h3 className="text-xs font-semibold text-muted-foreground">{settings.partNames[p]}</h3>
                 {routines.filter(r => r.part === p).map(r => {
-                  const list = r.exerciseIds.map(id => names.get(id)).filter(e => e && !e.hidden).map(e => e!.name)
+                  // 세트를 저장해 둔 종목은 세트 수를, 아니면(세트 저장 기능 전에 만든 루틴) 지난 기록으로 들어간다고 보여 준다
+                  const list = r.exerciseIds.flatMap(id => {
+                    const e = names.get(id)
+                    if (!e || e.hidden) return []
+                    const n = r.sets?.[id]?.length
+                    return [n ? `${e.name} ${n}세트` : `${e.name} (지난 기록)`]
+                  })
                   return (
                     <div key={r.id} className="flex items-stretch gap-2">
                       <button
@@ -59,7 +67,7 @@ export function LoadRoutineButton({ onPick }: { onPick: (routine: Routine) => vo
                         className="flex min-h-14 min-w-0 flex-1 flex-col justify-center rounded-xl bg-surface-2 px-3 py-2 text-left shadow-btn"
                       >
                         <span className="font-semibold">{r.name}</span>{' '}
-                        <span className="line-clamp-2 text-xs text-muted-foreground">{list.length}종목 · {list.join(' · ')}</span>
+                        <span className="line-clamp-3 text-xs text-muted-foreground">{list.length}종목 · {list.join(' · ')}</span>
                       </button>
                       {asking?.id === r.id ? (
                         <button
