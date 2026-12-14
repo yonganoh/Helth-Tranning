@@ -467,6 +467,37 @@ export function ExerciseCard({
             <DialogTitle>{kindFor !== null ? `${kindFor + 1}세트 종류` : '세트 종류'}</DialogTitle>
             <DialogDescription>워밍업 세트는 볼륨과 기록에서 뺍니다.</DialogDescription>
           </DialogHeader>
+          {kindFor !== null && item.sets.length > 1 && (
+            <div role="group" aria-label="세트 순서" className="grid grid-cols-2 gap-2">
+              {([-1, 1] as const).map(dir => {
+                const to = kindFor + dir
+                return (
+                  <Button
+                    key={dir}
+                    variant="outline"
+                    aria-label={`${kindFor + 1}세트 ${dir < 0 ? '위로' : '아래로'}`}
+                    className="h-12 text-base"
+                    // 스톱워치가 도는 세트가 있으면 자리를 바꾸지 않는다 (잰 시간이 다른 줄에 적히지 않게)
+                    disabled={to < 0 || to >= item.sets.length || myRunning !== null}
+                    onClick={() => {
+                      const from = kindFor
+                      void patchSets(sets => {
+                        const next = [...sets]
+                        ;[next[from], next[to]] = [next[to], next[from]]
+                        return next
+                      })
+                      setHintFor(null)
+                      // 창은 열어 둔 채 옮긴 세트를 따라간다 (여러 칸 옮기기 쉽게)
+                      setKindFor(to)
+                    }}
+                  >
+                    {dir < 0 ? <ChevronUp className="size-5" aria-hidden /> : <ChevronDown className="size-5" aria-hidden />}
+                    {dir < 0 ? '위로' : '아래로'}
+                  </Button>
+                )
+              })}
+            </div>
+          )}
           <div className="flex flex-col gap-2">
             {kindChoices.map(k => {
               const current = kindFor !== null && (item.sets[kindFor]?.kind ?? null) === k
