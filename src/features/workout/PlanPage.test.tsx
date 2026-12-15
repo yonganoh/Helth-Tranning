@@ -4,7 +4,7 @@ import { addRoutine, addRoutineToPlan, allRoutines, getActiveSession, getPlan } 
 import { renderAt, resetDb } from '@/test/fixtures'
 import { WorkoutPage } from './WorkoutPage'
 
-vi.mock('@/lib/alarm', () => ({ primeAudio: vi.fn(), playBeep: vi.fn(), scheduleBeep: vi.fn(() => null), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
+vi.mock('@/lib/alarm', () => ({ audioRunning: vi.fn(() => true), primeAudio: vi.fn(), playBeep: vi.fn(), scheduleBeep: vi.fn(() => null), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
 
 const NOW = new Date(2026, 11, 2, 21, 0).getTime()
 

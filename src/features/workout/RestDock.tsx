@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useSettings } from '@/db/hooks'
-import { playBeep, scheduleBeep, vibrate } from '@/lib/alarm'
+import { audioRunning, playBeep, scheduleBeep, vibrate } from '@/lib/alarm'
 import { RestBar } from './RestBar'
 import { useRestPip } from './restPip'
 import { useRestTimer } from './useRestTimer'
@@ -10,8 +10,14 @@ export function useRestDock() {
   const settings = useSettings()
   // 끝나는 시각에 소리를 예약해 두었으면 끝날 때 다시 울리지 않는다
   const scheduled = useRef(false)
+  const cancelScheduled = useRef<(() => void) | null>(null)
   const rest = useRestTimer(() => {
-    if (settings.sound && !scheduled.current) playBeep()
+    // 예약해 두었어도 그사이 소리 장치가 멈췄으면(화면 꺼짐, 전화 등) 예약한 소리는 나지 않는다. 지우고 바로 울린다
+    if (settings.sound && (!scheduled.current || !audioRunning())) {
+      cancelScheduled.current?.()
+      cancelScheduled.current = null
+      playBeep()
+    }
     if (settings.vibrate) vibrate()
   })
   const { endAt } = rest
@@ -22,8 +28,10 @@ export function useRestDock() {
     if (endAt === null || !settings.sound || endAt <= Date.now()) return
     const cancel = scheduleBeep(endAt)
     scheduled.current = Boolean(cancel)
+    cancelScheduled.current = cancel
     return () => {
       cancel?.()
+      cancelScheduled.current = null
       scheduled.current = false
     }
   }, [endAt, settings.sound])

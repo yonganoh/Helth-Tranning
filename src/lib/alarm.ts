@@ -85,8 +85,14 @@ export function vibrate(): void {
   }
 }
 
+/** 소리 장치가 지금 소리를 낼 수 있는 상태인지. 화면이 꺼지거나 전화가 오면 브라우저가 멈춰 둔다 */
+export function audioRunning(): boolean {
+  return audio?.state === 'running'
+}
+
 let lock: WakeLockSentinel | null = null
-let wanted = false
+// 화면 켜짐을 원하는 곳의 수 (운동 화면, 스트레칭 창). 한 곳이 끝나도 다른 곳이 남아 있으면 유지한다
+let holders = 0
 
 async function acquire(): Promise<void> {
   try {
@@ -99,12 +105,12 @@ async function acquire(): Promise<void> {
 
 // 화면이 가려지면 브라우저가 잠금을 풀어 버리므로, 돌아왔을 때 다시 요청한다
 document.addEventListener('visibilitychange', () => {
-  if (wanted && document.visibilityState === 'visible') void acquire()
+  if (holders > 0 && document.visibilityState === 'visible') void acquire()
 })
 
 export async function keepAwake(on: boolean): Promise<void> {
-  wanted = on
-  if (on) return acquire()
+  holders = Math.max(0, holders + (on ? 1 : -1))
+  if (holders > 0) return acquire()
   try {
     await lock?.release()
   } catch {
