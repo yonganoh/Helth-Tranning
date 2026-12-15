@@ -63,8 +63,10 @@ const sessionOk = (s: Row) =>
 const planOk = (p: Row) => isDateKey(p.date) && itemsOk(p.items)
 
 const inRange = (v: unknown, max: number) => isNum(v) && v >= 0 && v <= max
+// 값이 지나치게 커도(기준량을 잘못 적은 내 음식 등) 숫자이기만 하면 받는다. 이것 하나로 백업 전체를 못 쓰게 되면 안 된다
+const NUTRIENT_MAX = 1e7
 const nutrientsOk = (n: unknown) =>
-  isRecord(n) && inRange(n.kcal, 2000) && inRange(n.carb, 1000) && inRange(n.prot, 1000) && inRange(n.fat, 1000)
+  isRecord(n) && inRange(n.kcal, NUTRIENT_MAX) && inRange(n.carb, NUTRIENT_MAX) && inRange(n.prot, NUTRIENT_MAX) && inRange(n.fat, NUTRIENT_MAX)
 const itemOk = (it: unknown) =>
   isRecord(it) && isText(it.foodId) && isText(it.name) && isNum(it.amount) && it.amount > 0 && it.amount <= 100_000 && nutrientsOk(it.per100)
 const mealOk = (m: Row) =>

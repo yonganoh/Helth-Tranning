@@ -11,6 +11,15 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 
+/** 휴식 타이머가 아직 도는 중인지 (useRestTimer가 끝나는 시각을 여기에 적어 둔다) */
+function restRunning(): boolean {
+  try {
+    return Number(sessionStorage.getItem('restEndAt')) > Date.now()
+  } catch {
+    return false
+  }
+}
+
 // 앱 파일을 폰에 받아 두는 서비스 워커를 켠다 (오프라인 사용, 홈 화면 설치).
 // 새 버전을 받으면 화면 위에 알려 바로 바꿀 수 있게 하고, 그냥 두면 다른 앱으로 나갔을 때 바꾼다.
 const applyUpdate = registerSW({
@@ -19,6 +28,8 @@ const applyUpdate = registerSW({
     announceUpdate(() => void applyUpdate(true))
     const swap = () => {
       if (document.visibilityState !== 'hidden') return
+      // 휴식 타이머가 도는 중에 새로 고치면 예약해 둔 알람 소리가 사라진다. 끝난 뒤 다음에 나갈 때 바꾼다
+      if (restRunning()) return
       document.removeEventListener('visibilitychange', swap)
       void applyUpdate(true)
     }

@@ -28,6 +28,10 @@ export function MyFoodDialog({ initialName, onSaved, onClose }: { initialName: s
       if (!Number.isFinite(num(k)) || num(k) < 0 || values[k].trim() === '') return setError(`${label}을 0 이상의 숫자로 적어 주세요.`)
     }
     const per100 = (k: string) => Math.round((num(k) / base) * 100 * 100) / 100
+    // 기준량을 g이 아니라 "1"(개)로 적으면 100g당 값이 말이 안 되게 커진다
+    if (per100('kcal') > 2000 || ['carb', 'prot', 'fat'].some(k => per100(k) > 1000)) {
+      return setError(`기준량은 개수가 아니라 ${unit}으로 적어 주세요. 예: 1개가 55${unit}이면 55`)
+    }
     const food = await saveMyFood({
       name, unit, serving: base, ingredients: null,
       kcal: per100('kcal'), carb: per100('carb'), prot: per100('prot'), fat: per100('fat'), sugar: null, sodium: null,

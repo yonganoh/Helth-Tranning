@@ -18,7 +18,7 @@ const select = 'h-11 rounded-md border bg-transparent px-2 text-sm'
 const fmt = (n: number) => n.toLocaleString('ko-KR')
 const toText = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n))
 
-function Form({ saved, latestWeight }: { saved: DietTargetSetting; latestWeight: number | null }) {
+function Form({ saved, latestWeight, onMessage: setMessage }: { saved: DietTargetSetting; latestWeight: number | null; onMessage: (text: string) => void }) {
   const p = saved.profile
   const [sex, setSex] = useState<string>(p?.sex ?? '')
   const [age, setAge] = useState(toText(p?.age))
@@ -27,7 +27,6 @@ function Form({ saved, latestWeight }: { saved: DietTargetSetting; latestWeight:
   const [activity, setActivity] = useState<string>(toText(p?.activity))
   const [goal, setGoal] = useState<string>(p?.goal ?? '')
   const [manual, setManual] = useState<Record<string, string>>(() => Object.fromEntries(MANUAL.map(([k]) => [k, toText(saved.manual[k])])))
-  const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
   const num = (t: string) => (t.trim() === '' ? null : Number(t.replace(',', '.')))
@@ -122,7 +121,6 @@ function Form({ saved, latestWeight }: { saved: DietTargetSetting; latestWeight:
       </div>
       <p className="text-xs text-muted-foreground">일반적인 계산식(Mifflin-St Jeor)으로 낸 추정이며 의학적 처방이 아닙니다.</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      {message && <p role="status" className="text-sm text-ok">{message}</p>}
       <Button className="h-11" onClick={() => void save()}>목표 저장</Button>
     </div>
   )
@@ -132,12 +130,15 @@ export function DietTargetManager() {
   const saved = useLiveQuery(getDietTarget, [])
   const latestWeight = useLiveQuery(async () => [...(await allBodyEntries())].reverse().find(e => e.metricId === 'weight')?.value ?? null, [])
   const calibration = useCalibration()
+  // 저장하면 입력 칸을 새로 만들기 때문에(key) 안내 글은 바깥에 둔다
+  const [message, setMessage] = useState('')
   if (!saved || latestWeight === undefined) return null
   const current = effectiveTarget(saved.profile ? { ...saved.profile, weight: saved.profile.weight ?? latestWeight } : null, saved.manual)
   return (
     <div className="flex flex-col gap-3">
       {/* 목표가 밖에서 바뀌면(아래 카드의 버튼) 입력 칸을 새 값으로 다시 채운다 */}
-      <Form key={JSON.stringify(saved)} saved={saved} latestWeight={latestWeight} />
+      <Form key={JSON.stringify(saved)} saved={saved} latestWeight={latestWeight} onMessage={setMessage} />
+      {message && <p role="status" className="text-sm text-ok">{message}</p>}
       {calibration && <CalibrationCard view={calibration} goal={saved.profile?.goal ?? 'keep'} currentKcal={current?.kcal ?? null} />}
     </div>
   )

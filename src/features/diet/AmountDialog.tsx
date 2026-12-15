@@ -30,6 +30,7 @@ export function AmountDialog({ food, initial, mode, onSave, onRemove, onClose }:
 
   const save = () => {
     if (amount === null) return setError('양은 0보다 큰 숫자로 적어 주세요.')
+    if (amount > 100_000) return setError('양이 너무 큽니다. 단위를 확인해 주세요.')
     onSave(amount)
   }
 

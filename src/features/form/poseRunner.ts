@@ -43,6 +43,9 @@ export const MAX_SEC = 60
  * 영상을 처음부터 끝까지 fps 간격으로 넘기며 관절을 찾는다.
  * 영상을 재생하지 않고 한 장면씩 옮겨 가므로 폰이 느려도 장면을 건너뛰지 않는다
  */
+// 엔진은 영상이 바뀌어도 시각이 계속 커져야 한다. 뒤로 가면 오류가 나므로 지난 영상의 마지막 시각 뒤에서 이어 센다
+let lastTs = 0
+
 export async function readFrames(
   video: HTMLVideoElement, detector: PoseDetector,
   opts: { fps?: number; onProgress?: (ratio: number) => void; signal?: AbortSignal } = {},
@@ -50,11 +53,13 @@ export async function readFrames(
   const fps = opts.fps ?? 15
   const duration = Math.min(video.duration || 0, MAX_SEC)
   const frames: PoseFrame[] = []
+  const base = lastTs
   for (let k = 0; k * (1 / fps) <= duration; k++) {
     if (opts.signal?.aborted) throw new DOMException('취소', 'AbortError')
     const t = k / fps
     await seek(video, t)
-    frames.push({ t, pts: detector.detect(video, Math.round(t * 1000) + 1) })
+    lastTs = base + Math.round(t * 1000) + 1
+    frames.push({ t, pts: detector.detect(video, lastTs) })
     opts.onProgress?.(Math.min(1, t / (duration || 1)))
   }
   return frames

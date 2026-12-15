@@ -3,7 +3,7 @@ import type { FoodFile } from '@/domain/food'
 import { db } from './db'
 import {
   addMeal, addMealItem, copyMealTo, deleteMeal, deleteMyFood, getDietPrefs, getFoods, mealsBetween, mealsOn, recentFoods, removeMealItem,
-  saveMyFood, toggleFavorite, updateMeal, updateMealItem, _resetFoodCache, copyDayTo, markEaten,
+  saveMyFood, renameMyFood, saveMealSet, toggleFavorite, updateMeal, updateMealItem, _resetFoodCache, copyDayTo, markEaten,
 } from './diet'
 
 const file: FoodFile = {
@@ -201,4 +201,13 @@ describe('식단 계획', () => {
     expect(copied.flatMap(x => x.items).every(i => i.planned)).toBe(true)
     expect(await mealsOn('2026-12-01')).toHaveLength(2)
   })
+})
+
+test('내 음식 이름을 고치면 저장해 둔 끼니 세트 안의 이름도 바뀐다', async () => {
+  await resetDb()
+  const food = await saveMyFood({ name: '프로틴 쉐이크', unit: 'g', serving: 30, ingredients: null, kcal: 400, carb: 10, prot: 80, fat: 5, sugar: null, sodium: null })
+  const item = { foodId: food.id, name: food.name, unit: 'g' as const, amount: 30, per100: { kcal: 400, carb: 10, prot: 80, fat: 5, sugar: null, sodium: null } }
+  await saveMealSet('아침', [item])
+  await renameMyFood(food.id, '프로틴 셰이크')
+  expect((await getDietPrefs()).mealSets[0].items[0].name).toBe('프로틴 셰이크')
 })

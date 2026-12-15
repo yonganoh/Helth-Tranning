@@ -145,7 +145,12 @@ describe('식단 백업 다듬기', () => {
   test('터무니없는 양이나 칼로리는 받지 않는다', () => {
     expect(readBackup(withDiet({ meals: [{ ...meal, items: [{ ...meal.items[0], amount: -5 }] }] })).ok).toBe(false)
     expect(readBackup(withDiet({ meals: [{ ...meal, items: [{ ...meal.items[0], amount: 1e9 }] }] })).ok).toBe(false)
-    expect(readBackup(withDiet({ meals: [{ ...meal, items: [{ ...meal.items[0], per100: { ...meal.items[0].per100, kcal: 99999 } }] }] })).ok).toBe(false)
+    expect(readBackup(withDiet({ meals: [{ ...meal, items: [{ ...meal.items[0], per100: { ...meal.items[0].per100, kcal: -1 } }] }] })).ok).toBe(false)
+  })
+
+  test('기준량을 잘못 적어 100g당 값이 아주 큰 내 음식이 있어도 백업 전체를 버리지 않는다', () => {
+    const food = { id: 'my-1', name: '계란', unit: 'g', serving: 1, ingredients: null, kcal: 20000, carb: 100, prot: 1300, fat: 1400, sugar: null, sodium: null }
+    expect(readBackup(withDiet({ myFoods: [food] })).ok).toBe(true)
   })
 
   test('목표·즐겨찾기 중 모양이 틀린 부분은 버리고 나머지는 받는다', () => {

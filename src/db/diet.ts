@@ -234,8 +234,13 @@ export async function saveMyFood(input: Omit<MyFood, 'id'> & { id?: string }): P
 export async function renameMyFood(id: string, name: string): Promise<void> {
   const next = name.trim()
   if (!next) return
-  await db.transaction('rw', db.myFoods, db.meals, async () => {
+  await db.transaction('rw', db.myFoods, db.meals, db.kv, async () => {
     await db.myFoods.update(id, { name: next })
+    const prefs = await getDietPrefs()
+    if (prefs.mealSets.some(s => s.items.some(it => it.foodId === id))) {
+      const mealSets = prefs.mealSets.map(s => ({ ...s, items: s.items.map(it => (it.foodId === id ? { ...it, name: next } : it)) }))
+      await db.kv.put({ key: PREFS_KEY, value: { ...prefs, mealSets } })
+    }
     const meals = (await db.meals.toArray()).filter(m => m.items.some(it => it.foodId === id))
     for (const m of meals) await db.meals.put({ ...m, items: m.items.map(it => (it.foodId === id ? { ...it, name: next } : it)) })
   })

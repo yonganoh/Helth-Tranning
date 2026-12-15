@@ -226,7 +226,11 @@ export function ExerciseCard({
       if (grouped && done && !editing && !isCardio) return supersetAfter(i, sets)
       if (done && sets.every(x => x.done)) onAllDone()
       if (editing || isCardio) return
-      if (!done) return onRestStop()
+      // 돌고 있는 휴식을 시작한 세트를 풀었을 때만 휴식을 멈춘다. 다른 세트를 잘못 눌렀다 풀어도 알람은 그대로다
+      if (!done) {
+        if (restSource?.index === i) onRestStop()
+        return
+      }
       restFor(i, sets)
     })()
   }
@@ -407,7 +411,9 @@ export function ExerciseCard({
               className="h-11"
               onClick={() =>
                 patchSets(sets => {
-                  const { kind, auto: _auto, ...last } = sets.at(-1) ?? { weight: 0, reps: 10, sec: null, km: null }
+                  // 지난 세트의 실패 표시·RIR은 새 세트로 가져가지 않는다. 못 채운 세트였으면 계획했던 횟수로 더한다
+                  const { kind, auto: _auto, target, failed: _failed, rir: _rir, ...prev } = sets.at(-1) ?? { weight: 0, reps: 10, sec: null, km: null }
+                  const last = { ...prev, reps: target ?? prev.reps }
                   // 탑세트는 하나뿐이다. 탑세트를 복사할 때는 보통 세트로 더한다
                   const copy = kind && kind !== 'top' ? { ...last, kind } : last
                   return [...sets, isCardio ? { ...copy, sec: 0, km: null, done: false } : { ...copy, done: false }]
@@ -664,7 +670,7 @@ export function ExerciseCard({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{ex.name}을(를) 지울까요?</DialogTitle>
-            <DialogDescription>완료한 {doneCount}세트도 함께 지워집니다.</DialogDescription>
+            <DialogDescription>완료한 {countedSets(item.sets).filter(s => s.done).length}세트도 함께 지워집니다.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" className="h-11" onClick={() => setConfirmRemove(false)}>취소</Button>

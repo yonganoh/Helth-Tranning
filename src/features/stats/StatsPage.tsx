@@ -33,6 +33,9 @@ const dayText = (key: string) => {
 function Trend({ points, label, unit }: { points: TrendPoint[]; label: string; unit: string }) {
   const best = Math.max(...points.map(p => p.value))
   const { shown, more } = useMoreRows([...points].reverse(), 12)
+  if (points.length === 0) {
+    return <p className="text-sm text-muted-foreground">이 기준으로 볼 기록이 없습니다. 추정 1RM은 무게를 적은 15회 이하 세트만 계산합니다.</p>
+  }
   return (
     <>
       <p className="num text-lg font-bold">

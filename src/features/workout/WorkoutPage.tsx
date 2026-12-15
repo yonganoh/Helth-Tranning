@@ -97,6 +97,19 @@ function WorkoutSession() {
   const active = useActiveSession()
   const edited = useLiveQuery(async () => (editId ? ((await getSession(editId)) ?? null) : null), [editId])
   const session: Session | null | undefined = live ? active : edited
+  // 고치던 지난 운동이 지워졌으면(뒤로 가기 등) 빈 화면에 남지 않고 달력으로 간다. 여기서 종목을 고르면 오늘 운동에 몰래 들어간다
+  const goneEdit = Boolean(editId) && edited === null
+  useEffect(() => {
+    if (!goneEdit || !editId) return
+    let stale = false
+    // 화면 값은 잠깐 옛것일 수 있으므로 저장소에서 다시 확인하고 옮긴다
+    void getSession(editId).then(s => {
+      if (!s && !stale) navigate('/', { replace: true })
+    })
+    return () => {
+      stale = true
+    }
+  }, [goneEdit, editId, navigate])
   const exercises = useExercisesMap()
   const bodyWeightAt = useBodyWeightAt()
 

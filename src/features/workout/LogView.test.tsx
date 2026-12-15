@@ -280,6 +280,23 @@ test('예약해 둔 사이 소리 장치가 멈췄으면(화면 꺼짐 등) 예�
   vi.mocked(alarm.audioRunning).mockReturnValue(true)
 })
 
+test('휴식 중에 운동 화면을 나가도(달력·식단 등) 예약한 알람은 지우지 않는다', async () => {
+  const cancel = vi.fn()
+  vi.mocked(alarm.scheduleBeep).mockReturnValue(cancel)
+  const view = render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '1세트 완료' }))
+  await screen.findByText('휴식 중')
+  await waitFor(() => expect(alarm.scheduleBeep).toHaveBeenCalledTimes(1))
+  view.unmount()
+  expect(cancel).not.toHaveBeenCalled()
+  // 돌아오면 같은 예약을 그대로 쓴다
+  render(<Harness />)
+  await screen.findByText('휴식 중')
+  expect(alarm.scheduleBeep).toHaveBeenCalledTimes(1)
+  await userEvent.click(screen.getByRole('button', { name: '건너뛰기' }))
+  await waitFor(() => expect(cancel).toHaveBeenCalled())
+})
+
 test('휴식을 줄여 바로 끝나도 소리가 난다', async () => {
   vi.mocked(alarm.scheduleBeep).mockReturnValue(vi.fn())
   render(<Harness />)

@@ -1,5 +1,5 @@
 import { Check, Square, Timer } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { clampKm, clampReps, clampSec, formatDuration, kgToLb, parseDuration, parseRest, parseWeight, withReps } from '@/domain/session'
 import { KIND_NAMES } from '@/domain/method'
 import type { RecordMode, SetEntry, SetKind } from '@/domain/types'
@@ -28,6 +28,8 @@ function Field<T>({ label, value, format, normalize, editFormat, onCommit, input
   const [synced, setSynced] = useState(shown)
   // 고치는 중인 칸은 덮어쓰지 않는다. 방금 저장한 값이 늦게 돌아와 막 지운 글자를 되살리는 일을 막는다
   const [editing, setEditing] = useState(false)
+  // 눌렀을 때 다른 단위로 바꿔 보여 준 글자. 그대로 나가면 저장하지 않는다
+  const focusText = useRef<string | null>(null)
   if (shown !== synced) {
     setSynced(shown)
     if (!editing || readOnly) setText(shown)
@@ -47,12 +49,19 @@ function Field<T>({ label, value, format, normalize, editFormat, onCommit, input
           if (editFormat && !readOnly) {
             el.value = editFormat(value)
             setText(el.value)
+            focusText.current = el.value
           }
           el.select()
         }}
         onBlur={() => {
           setEditing(false)
           if (readOnly) return
+          // 눌렀다가 그대로 나가면 값을 건드리지 않는다 (lb로 보여 준 값을 다시 kg으로 바꾸면 62.5가 62.51이 된다)
+          if (focusText.current !== null && text === focusText.current) {
+            focusText.current = null
+            return setText(shown)
+          }
+          focusText.current = null
           const next = normalize(text)
           if (next === null) return setText(shown)
           setText(format(next))

@@ -70,3 +70,13 @@ test('기간 안의 계획을 날짜 순으로 주고, 지울 수 있다', async
   await deletePlan('2026-11-30')
   expect((await plansBetween('2026-11-01', '2026-12-31')).map(p => p.date)).toEqual(['2026-12-02'])
 })
+
+test('계획으로 복사할 때 그날의 RIR과 증량 안내는 가져가지 않는다', async () => {
+  const id = await finishedBench()
+  const s = (await db.sessions.get(id))!
+  await db.sessions.put({ ...s, items: s.items.map(it => ({ ...it, progressed: { from: 77.5, to: 80 }, sets: it.sets.map(x => ({ ...x, rir: 1 })) })) })
+  await copySessionToPlan(id, '2026-11-30', 'replace')
+  const item = (await getPlan('2026-11-30'))!.items[0]
+  expect(item.progressed).toBeUndefined()
+  expect(item.sets.every(x => x.rir === undefined)).toBe(true)
+})
