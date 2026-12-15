@@ -103,7 +103,22 @@ test('직접 만든 종목은 사진이 없다고 알려 준다', async () => {
     hidden: false, custom: true, lastUsedAt: null, primaryMuscles: [], secondaryMuscles: [], images: [], seedName: null,
   })
   renderAt(<ExerciseInfo exerciseId="custom-x" onClose={() => {}} />)
-  expect(await screen.findByText('이 종목은 자세 사진과 근육 정보가 없습니다.')).toBeInTheDocument()
+  expect(await screen.findByText(/^이 종목은 자세 사진과 근육 정보가 없습니다\./)).toBeInTheDocument()
+})
+
+test('사진이 없는 종목은 다른 종목의 사진을 골라 넣고, 다시 뺄 수 있다', async () => {
+  await db.exercises.add({
+    id: 'custom-x', name: '내 운동', nameEn: null, part: 'arm', mode: 'reps', restSec: null, featured: true, favorite: false,
+    hidden: false, custom: true, lastUsedAt: null, primaryMuscles: [], secondaryMuscles: [], images: [], seedName: null,
+  })
+  renderAt(<ExerciseInfo exerciseId="custom-x" onClose={() => {}} />)
+  await userEvent.click(await screen.findByRole('button', { name: '사진 고르기' }))
+  await userEvent.type(screen.getByRole('searchbox', { name: '사진을 가져올 종목 검색' }), '푸시업')
+  await userEvent.click(await screen.findByRole('button', { name: '푸시업' }))
+  expect(await screen.findByText(/비슷한 종목 「푸시업」의 사진입니다/)).toBeInTheDocument()
+  expect(screen.getByRole('img', { name: '내 운동 자세 1' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: '사진 빼기' }))
+  await waitFor(async () => expect(await db.exercises.get('custom-x')).toMatchObject({ images: [], imageFrom: 'none' }))
 })
 
 test('종목을 누르면 그 종목을 알려 준다', async () => {

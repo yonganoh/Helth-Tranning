@@ -24,6 +24,8 @@ export interface Exercise {
   secondaryMuscles: string[]
   /** 자세 사진 경로 (오픈소스 저장소 기준) */
   images: string[]
+  /** 사진을 빌려 온 종목의 id (사진이 없는 종목에 비슷한 종목 사진을 넣었을 때). 'none'이면 사진을 넣지 않기로 한 것 */
+  imageFrom?: string
   /** 종목 데이터가 준 이름. 사용자가 이름을 고쳤는지 가릴 때 쓴다 */
   seedName: string | null
   /** 유산소 거리 단위. 없으면 km */

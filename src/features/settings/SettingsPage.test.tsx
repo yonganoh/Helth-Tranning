@@ -46,7 +46,7 @@ test('종목을 추가하면 그 부위 목록에 나온다', async () => {
   await userEvent.selectOptions(screen.getByLabelText('새 종목 기록 방식'), 'weight_reps')
   await userEvent.click(screen.getByRole('button', { name: '종목 추가' }))
   await waitFor(async () => expect((await listExercises('chest')).some(e => e.name === '머신 플라이' && e.custom)).toBe(true))
-  expect(screen.getByLabelText('새 종목 이름')).toHaveValue('')
+  await waitFor(() => expect(screen.getByLabelText('새 종목 이름')).toHaveValue(''))
 })
 
 test('이름이 빈 종목은 추가되지 않고 이유를 알려 준다', async () => {

@@ -3,8 +3,11 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import Model, { type IExerciseData, type Muscle } from 'react-body-highlighter'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { db } from '@/db/db'
 import { useSettings } from '@/db/hooks'
+import { matchExercises, setExerciseImageFrom } from '@/db/repo'
 import { exerciseImageUrls, MUSCLE_ON_MAP, musclesKo, videoSearchUrl } from '@/domain/muscles'
 import type { Exercise } from '@/domain/types'
 
@@ -28,6 +31,51 @@ function Photos({ ex }: { ex: Exercise }) {
           <figcaption className="py-1 text-center text-xs text-muted-foreground">{i === 0 ? '시작' : '끝'}</figcaption>
         </figure>
       ))}
+    </div>
+  )
+}
+
+/** 사진이 원래 없는 종목: 비슷한 종목의 사진을 빌려 쓰고, 다른 종목 것으로 바꾸거나 뺄 수 있다 */
+function PhotoSource({ ex }: { ex: Exercise }) {
+  const [picking, setPicking] = useState(false)
+  const [q, setQ] = useState('')
+  const source = useLiveQuery(async () => (ex.imageFrom && ex.imageFrom !== 'none' ? ((await db.exercises.get(ex.imageFrom)) ?? null) : null), [ex.imageFrom])
+  const found = useLiveQuery(async () => {
+    if (!picking || !q.trim()) return []
+    const rows = (await db.exercises.toArray()).filter(e => e.id !== ex.id && e.images.length > 0 && !e.imageFrom)
+    // 이름이 짧은(검색어에 가까운) 종목부터
+    return matchExercises(rows.sort((a, b) => a.name.length - b.name.length), q).slice(0, 8)
+  }, [picking, q, ex.id])
+  const choose = (id: string | null) => {
+    void setExerciseImageFrom(ex.id, id)
+    setPicking(false)
+    setQ('')
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      {source && <p className="text-xs text-muted-foreground">비슷한 종목 「{source.name}」의 사진입니다. 기구 모양이 다를 수 있습니다.</p>}
+      {picking ? (
+        <>
+          <Input type="search" aria-label="사진을 가져올 종목 검색" placeholder="종목 이름 (예: 레그프레스)" value={q} onChange={e => setQ(e.target.value)} className="h-11" autoFocus />
+          <ul className="flex flex-col">
+            {(found ?? []).map(e => (
+              <li key={e.id}>
+                <button type="button" onClick={() => choose(e.id)} className="flex min-h-11 w-full items-center gap-3 border-b py-1 text-left text-sm">
+                  <img src={exerciseImageUrls(e.images[0])[0]} alt="" crossOrigin="anonymous" className="size-10 shrink-0 rounded-lg bg-muted object-cover" />
+                  {e.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {q.trim() && found?.length === 0 && <p className="text-sm text-muted-foreground">찾은 종목이 없습니다.</p>}
+          <Button variant="outline" className="h-11" onClick={() => setPicking(false)}>취소</Button>
+        </>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="outline" className="h-11" onClick={() => setPicking(true)}>{ex.images.length > 0 ? '다른 사진 고르기' : '사진 고르기'}</Button>
+          {ex.images.length > 0 && <Button variant="outline" className="h-11" onClick={() => choose(null)}>사진 빼기</Button>}
+        </div>
+      )}
     </div>
   )
 }
@@ -79,10 +127,14 @@ export function ExerciseInfo({ exerciseId, onClose }: { exerciseId: string | nul
               추세 보기
             </Link>
             {ex.images.length === 0 && ex.primaryMuscles.length === 0 ? (
-              <p className="text-sm text-muted-foreground">이 종목은 자세 사진과 근육 정보가 없습니다.</p>
+              <>
+                <p className="text-sm text-muted-foreground">이 종목은 자세 사진과 근육 정보가 없습니다. 비슷한 종목의 사진을 골라 넣을 수 있습니다.</p>
+                <PhotoSource ex={ex} />
+              </>
             ) : (
               <div className="flex flex-col gap-4">
-                {ex.images.length > 0 && <Photos key={ex.id} ex={ex} />}
+                {ex.images.length > 0 && <Photos key={ex.images[0]} ex={ex} />}
+                {(ex.custom || ex.imageFrom || ex.images.length === 0) && <PhotoSource ex={ex} />}
                 <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
                   <dt className="text-muted-foreground">주로 쓰는 근육</dt>
                   <dd className="font-semibold">{musclesKo(ex.primaryMuscles)}</dd>

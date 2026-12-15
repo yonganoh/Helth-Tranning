@@ -1,5 +1,6 @@
 import seed from '@/data/exercises.json'
 import stretchSeed from '@/data/stretches.json'
+import { similarExercise } from '@/domain/exerciseMatch'
 import { dateKey } from '@/domain/date'
 import { DEFAULT_SETTINGS } from '@/domain/parts'
 import { completedItems, initialSets, templateSets, workingItems } from '@/domain/session'
@@ -79,7 +80,7 @@ export async function ensureSeeded(): Promise<void> {
     (await db.exercises.count()) > 0 &&
     (await db.stretches.count()) > 0
   ) {
-    return
+    return fillMissingImages()
   }
 
   await db.transaction('rw', db.exercises, db.stretches, db.kv, async () => {
@@ -120,6 +121,43 @@ export async function ensureSeeded(): Promise<void> {
       }),
     )
     await db.kv.put({ key: 'seedSignature', value: signature })
+  })
+  await fillMissingImages()
+}
+
+/** 사진을 빌려 온다. 직접 만든 종목은 근육 정보도 같이 받는다 (스트레칭 추천과 근육 그림에 쓴다) */
+function borrowFrom(ex: Exercise, source: Exercise): Exercise {
+  const muscles = ex.custom ? { primaryMuscles: source.primaryMuscles, secondaryMuscles: source.secondaryMuscles } : {}
+  return { ...ex, ...muscles, images: source.images, imageFrom: source.id }
+}
+
+/**
+ * 사진이 없는 종목(직접 만든 머신 종목 등)에 이름이 가장 비슷한 종목의 사진을 넣는다.
+ * 사용자가 고른 종목이 있으면 그것을 따르고, 사진을 빼기로 한 종목('none')은 건드리지 않는다.
+ */
+export async function fillMissingImages(): Promise<void> {
+  await db.transaction('rw', db.exercises, async () => {
+    const all = await db.exercises.toArray()
+    const empty = all.filter(e => e.images.length === 0 && e.imageFrom !== 'none')
+    if (empty.length === 0) return
+    const byId = new Map(all.map(e => [e.id, e]))
+    for (const ex of empty) {
+      const chosen = ex.imageFrom ? byId.get(ex.imageFrom) : undefined
+      const source = chosen && chosen.images.length > 0 ? chosen : similarExercise(ex, all)
+      if (source) await db.exercises.put(borrowFrom(ex, source))
+    }
+  })
+}
+
+/** 종목 사진을 다른 종목 것으로 바꾼다. null이면 사진을 뺀다 */
+export async function setExerciseImageFrom(id: string, sourceId: string | null): Promise<void> {
+  await db.transaction('rw', db.exercises, async () => {
+    const ex = await db.exercises.get(id)
+    if (!ex) return
+    const source = sourceId ? await db.exercises.get(sourceId) : undefined
+    if (source && source.images.length > 0) return void (await db.exercises.put(borrowFrom(ex, source)))
+    const muscles = ex.custom ? { primaryMuscles: [], secondaryMuscles: [] } : {}
+    await db.exercises.put({ ...ex, ...muscles, images: [], imageFrom: 'none' })
   })
 }
 
@@ -168,7 +206,8 @@ export async function addExercise(input: { name: string; part: PartId; mode: Rec
     primaryMuscles: [], secondaryMuscles: [], images: [], seedName: null,
   }
   await db.exercises.add(ex)
-  return ex
+  await fillMissingImages()
+  return (await db.exercises.get(ex.id)) ?? ex
 }
 
 export async function updateExercise(id: string, patch: Partial<Exercise>): Promise<void> {

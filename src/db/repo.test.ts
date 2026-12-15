@@ -5,7 +5,7 @@ import { addMeal, addMealItem, mealsOn, saveMyFood, toggleFavorite } from './die
 import { getDietTarget, saveDietTarget } from './dietTarget'
 import { db } from './db'
 import {
-  addExercise, addItem, allExercisesMap, deleteSession, ensureSeeded, finishSession, getActiveSession, getSettings,
+  addExercise, setExerciseImageFrom, addItem, allExercisesMap, deleteSession, ensureSeeded, finishSession, getActiveSession, getSettings,
   addBodyMetric, addStretch, createSessionOn, recentItemsFor, setMainItem, allBodyEntries, allStretches, lastItemFor, listBodyMetrics, setBodyEntry, updateBodyMetric, lastItemsMap, listExercises, matchExercises, updateStretch, saveSession, searchExercises, sessionsBetween, sessionsOn, startSession, updateExercise,
   updateSettings, moveItem, removeItem,
 } from './repo'
@@ -200,7 +200,8 @@ describe('종목 데이터 갱신', () => {
     await ensureSeeded()
     const e = await db.exercises.get('custom-1')
     expect(e?.name).toBe('머신 플라이')
-    expect(e?.images).toEqual([])
+    // 빠져 있던 사진은 비슷한 종목(펙덱 플라이) 것으로 채운다
+    expect(e).toMatchObject({ images: ['Butterfly/0.jpg', 'Butterfly/1.jpg'], imageFrom: 'Butterfly' })
     expect(await db.exercises.count()).toBeGreaterThan(700)
   })
 
@@ -550,4 +551,33 @@ test('종목을 지운다', async () => {
   await addItem(s.id, SQUAT)
   await removeItem(s.id, 0)
   expect((await getActiveSession())?.items.map(it => it.exerciseId)).toEqual([SQUAT])
+})
+
+describe('사진이 없는 종목', () => {
+  test('직접 만든 머신 종목은 비슷한 종목의 사진과 근육 정보를 받는다', async () => {
+    const ex = await addExercise({ name: '체스트 프레스 머신', part: 'chest', mode: 'weight_reps' })
+    expect(ex.imageFrom).toBe('Machine_Bench_Press')
+    expect(ex.images).toHaveLength(2)
+    expect(ex.primaryMuscles).toEqual(['chest'])
+  })
+
+  test('전에 만들어 둔 종목도 앱을 열 때 사진을 받고, 비슷한 종목이 없으면 그대로 둔다', async () => {
+    const base = { nameEn: null, mode: 'weight_reps' as const, restSec: null, featured: true, favorite: false, hidden: false, custom: true, lastUsedAt: null, primaryMuscles: [], secondaryMuscles: [], images: [], seedName: null }
+    await db.exercises.bulkAdd([
+      { ...base, id: 'custom-a', name: '레그 프레스 머신', part: 'leg' },
+      { ...base, id: 'custom-b', name: '우리집 강아지 산책', part: 'leg' },
+    ])
+    await ensureSeeded()
+    expect((await db.exercises.get('custom-a'))?.images.length).toBeGreaterThan(0)
+    expect(await db.exercises.get('custom-b')).toMatchObject({ images: [] })
+  })
+
+  test('사진을 다른 종목 것으로 바꾸거나 뺄 수 있고, 뺀 것은 다시 채우지 않는다', async () => {
+    const ex = await addExercise({ name: '체스트 프레스 머신', part: 'chest', mode: 'weight_reps' })
+    await setExerciseImageFrom(ex.id, 'Pushups')
+    expect(await db.exercises.get(ex.id)).toMatchObject({ imageFrom: 'Pushups', images: (await db.exercises.get('Pushups'))!.images })
+    await setExerciseImageFrom(ex.id, null)
+    await ensureSeeded()
+    expect(await db.exercises.get(ex.id)).toMatchObject({ imageFrom: 'none', images: [], primaryMuscles: [] })
+  })
 })
