@@ -1,5 +1,6 @@
 import { Minus, Plus } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useSettings } from '@/db/hooks'
@@ -10,6 +11,7 @@ import { updateExercise, updateSettings } from '@/db/repo'
 import { PART_IDS } from '@/domain/parts'
 import { MIN_REST_SEC } from '@/domain/rest'
 import type { PartId, Settings } from '@/domain/types'
+import { alarmStatus, askNotify, notifyRestEnd, notifyState, playBeep, primeAudio, vibrate } from '@/lib/alarm'
 import { BackupManager } from './BackupManager'
 import { BodyMetricManager } from './BodyMetricManager'
 import { DietTargetManager } from './DietTargetManager'
@@ -72,6 +74,75 @@ function PartRow({ part, settings }: { part: PartId; settings: Settings }) {
 
 const stepButton = 'grid size-11 place-items-center rounded-lg bg-muted'
 
+const NOTIFY_TEXT: Record<string, string> = {
+  granted: '허용됨', denied: '차단됨 (휴대폰 설정에서 이 앱의 알림을 허용해야 합니다)', default: '아직 묻지 않음', unsupported: '이 브라우저는 지원하지 않음',
+}
+
+/** 휴대폰 알림으로 알리기와 알람 테스트. 안 울릴 때 무엇이 막혔는지 바로 볼 수 있다 */
+function AlarmCheck({ notify }: { notify: boolean }) {
+  const [left, setLeft] = useState<number | null>(null)
+  const [result, setResult] = useState<string[]>([])
+  const [perm, setPerm] = useState(notifyState)
+
+  const setNotify = async (on: boolean) => {
+    if (on) {
+      const state = await askNotify()
+      setPerm(state)
+      if (state !== 'granted') return void updateSettings({ notify: false })
+    }
+    await updateSettings({ notify: on })
+  }
+
+  useEffect(() => {
+    if (left === null) return
+    if (left > 0) {
+      const t = setTimeout(() => setLeft(left - 1), 1000)
+      return () => clearTimeout(t)
+    }
+    setLeft(null)
+    playBeep()
+    vibrate()
+    void (async () => {
+      const sent = notify ? await notifyRestEnd('알람 테스트', '이 알림이 보이면 알림은 정상입니다.') : false
+      const s = alarmStatus()
+      setResult([
+        `소리: ${s.audio === 'running' ? '울렸습니다. 안 들리면 휴대폰 미디어 음량을 올리세요' : `소리 장치가 막혀 있습니다 (${s.audio})`}`,
+        `진동: ${s.vibrate ? '보냈습니다. 안 느껴지면 휴대폰이 무음·방해 금지이거나 진동 세기가 0입니다' : '이 휴대폰 브라우저는 진동을 지원하지 않습니다 (아이폰)'}`,
+        `알림: ${notify ? (sent ? '보냈습니다' : `못 보냈습니다 (${NOTIFY_TEXT[s.notify]})`) : '꺼져 있습니다'}`,
+        `화면 켜짐 유지: ${s.wakeLock ? '지원' : '지원 안 함'} · 버전 ${__BUILD__}`,
+      ])
+    })()
+  }, [left, notify])
+
+  return (
+    <>
+      <Line label="휴대폰 알림으로도 알리기">
+        <Switch aria-label="휴대폰 알림으로도 알리기" checked={notify && perm === 'granted'} onCheckedChange={on => void setNotify(on)} />
+      </Line>
+      <p className="text-xs text-muted-foreground">
+        화면이 꺼져 있거나 다른 앱을 볼 때도 알림이 뜹니다. 소리와 진동은 휴대폰 알림 설정을 따릅니다. 알림 권한: {NOTIFY_TEXT[perm]}
+      </p>
+      <Button
+        variant="outline"
+        className="mt-2 h-11"
+        disabled={left !== null}
+        onClick={() => {
+          primeAudio()
+          setResult([])
+          setLeft(5)
+        }}
+      >
+        {left === null ? '알람 테스트 (5초 뒤)' : `${left}초 뒤 울립니다`}
+      </Button>
+      {result.length > 0 && (
+        <ul role="status" className="flex flex-col gap-1 pt-2 text-xs text-muted-foreground">
+          {result.map(line => <li key={line}>{line}</li>)}
+        </ul>
+      )}
+    </>
+  )
+}
+
 export function SettingsPage() {
   const settings = useSettings()
   const stepMill = useLiveQuery(() => db.exercises.get('cardio-stepmill'), [])
@@ -111,6 +182,7 @@ export function SettingsPage() {
         <Line label="끝나면 진동">
           <Switch aria-label="끝나면 진동" checked={settings.vibrate} onCheckedChange={vibrate => void updateSettings({ vibrate })} />
         </Line>
+        <AlarmCheck notify={settings.notify} />
       </Group>
 
       <Group title="무게">

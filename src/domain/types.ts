@@ -145,6 +145,8 @@ export interface Settings {
   unit: 'kg' | 'lb'
   sound: boolean
   vibrate: boolean
+  /** 휴식이 끝나면 휴대폰 알림으로도 알린다 (화면이 꺼져 있거나 다른 앱을 볼 때) */
+  notify: boolean
   theme: 'system' | 'light' | 'dark'
   weekStart: 0 | 1
   partNames: Record<PartId, string>

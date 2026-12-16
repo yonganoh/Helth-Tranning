@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS: Settings = {
   unit: 'kg',
   sound: true,
   vibrate: true,
+  notify: false,
   theme: 'system',
   weekStart: 1,
   partNames: { chest: '가슴', back: '등', shoulder: '어깨', arm: '팔', core: '코어', leg: '하체', cardio: '유산소' },

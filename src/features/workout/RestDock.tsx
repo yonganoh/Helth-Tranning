@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSettings } from '@/db/hooks'
-import { audioRunning, playBeep, scheduleBeep, vibrate } from '@/lib/alarm'
+import { audioRunning, clearRestNotice, notifyRestEnd, playBeep, scheduleBeep, vibrate } from '@/lib/alarm'
 import { RestBar } from './RestBar'
 import { useRestPip } from './restPip'
 import { useRestTimer } from './useRestTimer'
@@ -23,6 +23,7 @@ export function useRestDock() {
       playBeep()
     }
     if (settings.vibrate) vibrate()
+    if (settings.notify) void notifyRestEnd()
   })
   const { endAt } = rest
 
@@ -55,6 +56,8 @@ export function useRestDock() {
     pending?.cancel()
     pending = null
     forget()
+    // 휴식을 닫았거나 새 휴식이 시작됐으면 지난 알림은 치운다
+    void clearRestNotice()
     if (endAt === null || !settings.sound || endAt <= Date.now()) return
     const cancel = scheduleBeep(endAt)
     scheduled.current = Boolean(cancel)

@@ -6,6 +6,8 @@ import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  // 설정 화면에 보여 주는 빌드 날짜. 휴대폰에 새 버전이 들어왔는지 확인할 때 쓴다
+  define: { __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ')) },
   base: './',
   plugins: [
     react(),

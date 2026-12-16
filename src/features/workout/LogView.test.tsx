@@ -6,7 +6,7 @@ import * as alarm from '@/lib/alarm'
 import { BENCH, resetDb, seedFinished } from '@/test/fixtures'
 import { WorkoutHarness } from './testHarness'
 
-vi.mock('@/lib/alarm', () => ({ audioRunning: vi.fn(() => true), primeAudio: vi.fn(), playBeep: vi.fn(), scheduleBeep: vi.fn(() => null), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
+vi.mock('@/lib/alarm', () => ({ clearRestNotice: vi.fn(async () => {}), notifyRestEnd: vi.fn(async () => true), audioRunning: vi.fn(() => true), primeAudio: vi.fn(), playBeep: vi.fn(), scheduleBeep: vi.fn(() => null), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
 
 const START = new Date(2026, 10, 28, 9, 0).getTime()
 
@@ -295,6 +295,21 @@ test('휴식 중에 운동 화면을 나가도(달력·식단 등) 예약한 알
   expect(alarm.scheduleBeep).toHaveBeenCalledTimes(1)
   await userEvent.click(screen.getByRole('button', { name: '건너뛰기' }))
   await waitFor(() => expect(cancel).toHaveBeenCalled())
+})
+
+test('휴대폰 알림을 켜 두면 휴식이 끝날 때 알림도 보내고, 휴식을 닫으면 알림을 치운다', async () => {
+  await updateSettings({ notify: true })
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '1세트 완료' }))
+  await screen.findByText('휴식 중')
+  expect(alarm.notifyRestEnd).not.toHaveBeenCalled()
+  await pass(90_000)
+  expect(await screen.findByText('휴식 끝')).toBeInTheDocument()
+  expect(alarm.notifyRestEnd).toHaveBeenCalledTimes(1)
+  vi.mocked(alarm.clearRestNotice).mockClear()
+  await userEvent.click(screen.getByRole('button', { name: '닫기' }))
+  await waitFor(() => expect(alarm.clearRestNotice).toHaveBeenCalled())
+  await updateSettings({ notify: false })
 })
 
 test('휴식을 줄여 바로 끝나도 소리가 난다', async () => {

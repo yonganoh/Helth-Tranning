@@ -118,3 +118,54 @@ export async function keepAwake(on: boolean): Promise<void> {
   }
   lock = null
 }
+
+const REST_TAG = 'rest-end'
+
+export type NotifyState = NotificationPermission | 'unsupported'
+
+export function notifyState(): NotifyState {
+  return typeof Notification === 'undefined' || !navigator.serviceWorker ? 'unsupported' : Notification.permission
+}
+
+/** 알림 권한을 묻는다. 버튼을 누른 자리에서 불러야 창이 뜬다 */
+export async function askNotify(): Promise<NotifyState> {
+  if (notifyState() === 'unsupported') return 'unsupported'
+  try {
+    return await Notification.requestPermission()
+  } catch {
+    return notifyState()
+  }
+}
+
+/** 휴대폰 알림으로 알린다. 화면이 꺼져 있거나 다른 앱을 보고 있어도 뜨고, 휴대폰 설정대로 소리·진동이 난다 */
+export async function notifyRestEnd(title = '휴식 끝', body = '다음 세트를 시작하세요.'): Promise<boolean> {
+  if (notifyState() !== 'granted') return false
+  try {
+    const reg = await navigator.serviceWorker.ready
+    await reg.showNotification(title, { body, tag: REST_TAG, renotify: true, vibrate: [300, 150, 300, 150, 300], icon: './icons/icon-192.png' } as NotificationOptions)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 떠 있는 휴식 알림을 지운다 (다음 세트를 시작했거나 휴식을 닫았을 때) */
+export async function clearRestNotice(): Promise<void> {
+  try {
+    if (notifyState() !== 'granted') return
+    const reg = await navigator.serviceWorker.getRegistration()
+    for (const n of (await reg?.getNotifications({ tag: REST_TAG })) ?? []) n.close()
+  } catch {
+    // 알림을 못 지워도 앱은 그대로 쓴다
+  }
+}
+
+/** 알람이 안 울릴 때 무엇이 막혔는지 보여 주기 위한 상태 */
+export function alarmStatus() {
+  return {
+    audio: audio?.state ?? 'none',
+    vibrate: typeof navigator.vibrate === 'function',
+    wakeLock: 'wakeLock' in navigator,
+    notify: notifyState(),
+  }
+}
