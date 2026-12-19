@@ -11,6 +11,7 @@ import { updateExercise, updateSettings } from '@/db/repo'
 import { PART_IDS } from '@/domain/parts'
 import { MIN_REST_SEC } from '@/domain/rest'
 import type { PartId, Settings } from '@/domain/types'
+import { isNative, RestAlarm } from '@/lib/native'
 import { alarmStatus, askNotify, notifyRestEnd, notifyState, playBeep, primeAudio, vibrate } from '@/lib/alarm'
 import { BackupManager } from './BackupManager'
 import { BodyMetricManager } from './BodyMetricManager'
@@ -76,6 +77,33 @@ const stepButton = 'grid size-11 place-items-center rounded-lg bg-muted'
 
 const NOTIFY_TEXT: Record<string, string> = {
   granted: '허용됨', denied: '차단됨 (휴대폰 설정에서 이 앱의 알림을 허용해야 합니다)', default: '아직 묻지 않음', unsupported: '이 브라우저는 지원하지 않음',
+}
+
+/** 앱(APK): 휴대폰 알람으로 5초 뒤 울려 보고, 막힌 권한을 알려 준다 */
+function NativeAlarmCheck({ sound, vibrate: vib }: { sound: boolean; vibrate: boolean }) {
+  const [lines, setLines] = useState<string[]>([])
+  const test = async () => {
+    await RestAlarm.askNotifications().catch(() => null)
+    const r = await RestAlarm.schedule({ endAt: Date.now() + 5000, sound, vibrate: vib })
+    const s = await RestAlarm.status()
+    setLines([
+      '5초 뒤 울립니다. 화면을 끄거나 홈으로 가 보세요.',
+      `알림 권한: ${r.notifications ? '허용' : '꺼짐 (남은 시간 알림이 안 보입니다. 휴대폰 설정 → 앱 → 운동 기록 → 알림)'}`,
+      `정확한 알람: ${r.exact ? '허용' : '꺼짐 (조금 늦게 울릴 수 있습니다)'}`,
+      `작은 창: ${s.pip ? '지원' : '이 휴대폰은 지원하지 않음'} · 버전 ${__BUILD__}`,
+    ])
+  }
+  return (
+    <>
+      <p className="pt-2 text-xs text-muted-foreground">소리는 휴대폰 알람 음량으로, 무음 모드에서도 납니다. 운동 중에 홈이나 다른 앱으로 가면 작은 창이 됩니다.</p>
+      <Button variant="outline" className="mt-2 h-11" onClick={() => void test()}>알람 테스트 (5초 뒤)</Button>
+      {lines.length > 0 && (
+        <ul role="status" className="flex flex-col gap-1 pt-2 text-xs text-muted-foreground">
+          {lines.map(line => <li key={line}>{line}</li>)}
+        </ul>
+      )}
+    </>
+  )
 }
 
 /** 휴대폰 알림으로 알리기와 알람 테스트. 안 울릴 때 무엇이 막혔는지 바로 볼 수 있다 */
@@ -157,7 +185,11 @@ export function SettingsPage() {
       </Group>
 
       <Group title="구글 드라이브 자동 백업">
-        <DriveManager />
+        {isNative ? (
+          <p className="text-sm text-muted-foreground">앱에서는 구글 드라이브 자동 백업을 쓸 수 없습니다. 아래 「파일로 내보내기」에서 드라이브를 고르면 드라이브에 저장됩니다.</p>
+        ) : (
+          <DriveManager />
+        )}
       </Group>
 
       <Group title="쉬는 시간">
@@ -182,7 +214,7 @@ export function SettingsPage() {
         <Line label="끝나면 진동">
           <Switch aria-label="끝나면 진동" checked={settings.vibrate} onCheckedChange={vibrate => void updateSettings({ vibrate })} />
         </Line>
-        <AlarmCheck notify={settings.notify} />
+        {isNative ? <NativeAlarmCheck sound={settings.sound} vibrate={settings.vibrate} /> : <AlarmCheck notify={settings.notify} />}
       </Group>
 
       <Group title="무게">

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { exportBackup, lastBackupAt, markBackedUp } from '@/db/backup'
 import { requestDriveBackup } from '@/db/driveSync'
 import { backupFileName, daysSinceBackup, readBackup, type BackupFile } from '@/domain/backup'
+import { isNative, shareFile } from '@/lib/native'
 import { dayLabel, RestoreDialog } from './RestoreDialog'
 
 function saveAsFile(name: string, text: string) {
@@ -34,9 +35,11 @@ export function BackupManager() {
     setError('')
     try {
       const now = Date.now()
-      saveAsFile(backupFileName(now), JSON.stringify(await exportBackup(now)))
+      const text = JSON.stringify(await exportBackup(now))
+      if (isNative) await shareFile(backupFileName(now), text)
+      else saveAsFile(backupFileName(now), text)
       await markBackedUp(now)
-      setMessage('백업 파일을 저장했습니다. 다운로드 폴더를 확인하세요.')
+      setMessage(isNative ? '공유 창에서 저장할 곳(드라이브, 내 파일 등)을 골랐으면 백업이 끝납니다.' : '백업 파일을 저장했습니다. 다운로드 폴더를 확인하세요.')
     } catch {
       setError('백업 파일을 저장하지 못했습니다. 다시 해 보세요.')
     }

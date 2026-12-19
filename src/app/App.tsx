@@ -10,6 +10,7 @@ import { SettingsPage } from '@/features/settings/SettingsPage'
 import { WorkoutPage } from '@/features/workout/WorkoutPage'
 import { APP_NAME } from './config'
 import { TabBar } from './TabBar'
+import { NativePip } from './NativePip'
 import { UpdateBanner } from './UpdateBanner'
 
 // 그래프 부품이 커서, 통계·신체 탭은 열 때 받아 온다 (첫 화면을 가볍게)
@@ -47,6 +48,7 @@ export default function App() {
     <HashRouter>
       <div className="mx-auto flex h-full max-w-[480px] flex-col bg-background">
         <UpdateBanner />
+        <NativePip />
         {/* 대시보드와 같은 다크 알약 바 */}
         <div className="shrink-0 px-3 pt-[calc(env(safe-area-inset-top)+8px)] pb-1">
           <header className="flex h-12 items-center justify-between rounded-full border border-[var(--dock-bd)] bg-dock py-1 pr-1 pl-2 text-dock-ink shadow-dock">

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSettings } from '@/db/hooks'
 import { updateSettings } from '@/db/repo'
 import { askNotify, audioRunning, clearRestNotice, notifyRestEnd, notifyRestRunning, notifyState, playBeep, scheduleBeep, vibrate } from '@/lib/alarm'
+import { askNativeNotificationsOnce, isNative, RestAlarm } from '@/lib/native'
 import { RestBar } from './RestBar'
 import { useRestPip } from './restPip'
 import { useRestTimer } from './useRestTimer'
@@ -16,6 +17,8 @@ export function useRestDock() {
   const scheduled = useRef(false)
   const cancelScheduled = useRef<(() => void) | null>(null)
   const rest = useRestTimer(() => {
+    // 앱에서는 휴대폰 알람이 울린다 (화면이 꺼져 있어도). 여기서 또 울리지 않는다
+    if (isNative) return
     // 예약해 두었어도 그사이 소리 장치가 멈췄으면(화면 꺼짐, 전화 등) 예약한 소리는 나지 않는다. 지우고 바로 울린다
     if (settings.sound && (!scheduled.current || !audioRunning())) {
       cancelScheduled.current?.()
@@ -43,7 +46,18 @@ export function useRestDock() {
 
   // 앱을 내려도 울리도록 끝나는 시각에 소리를 오디오 시계에 예약한다. 시각이 바뀌면 다시 예약한다.
   // 달력·식단 등 다른 화면으로 가도 예약은 지우지 않는다 (운동 화면이 닫혀도 울려야 한다)
+  // 앱: 끝나는 시각을 휴대폰 알람에 맡긴다. 시각이 바뀌면 다시 맡기고, 휴식을 닫으면 지운다
   useEffect(() => {
+    if (!isNative) return
+    if (endAt === null) return void RestAlarm.cancel().catch(() => {})
+    if (endAt <= Date.now()) return
+    void askNativeNotificationsOnce().then(() =>
+      RestAlarm.schedule({ endAt, sound: settings.sound, vibrate: settings.vibrate }).catch(() => {}),
+    )
+  }, [endAt, settings.sound, settings.vibrate])
+
+  useEffect(() => {
+    if (isNative) return
     // 시각이 바뀌는 순간에는 예약이 없는 것으로 본다 (줄여서 바로 끝나면 끝날 때 직접 울려야 한다)
     const forget = () => {
       scheduled.current = false
@@ -72,6 +86,7 @@ export function useRestDock() {
   live.current = { endAt, remaining: rest.remaining, done: rest.done, notify: settings.notify }
   useEffect(() => {
     const onVisibility = () => {
+      if (isNative) return
       const v = live.current
       if (!v.notify || v.endAt === null || v.done) return
       if (document.visibilityState === 'hidden') void notifyRestRunning(v.endAt, Math.max(0, Math.ceil((v.endAt - Date.now()) / 1000)))
@@ -88,13 +103,14 @@ export function useRestDock() {
     if (state === 'granted') await updateSettings({ notify: true })
   }
 
-  const pip = useRestPip(rest.endAt === null ? null : { remaining: rest.remaining, done: rest.done })
+  const pip = useRestPip(isNative || rest.endAt === null ? null : { remaining: rest.remaining, done: rest.done })
   const bar =
     rest.endAt === null ? null : (
       <RestBar
-        remaining={rest.remaining} done={rest.done} onAdd={rest.add} onStop={rest.stop} onFloat={pip.supported ? pip.open : undefined}
-        onEnableNotice={!canShowNotice && perm !== 'unsupported' && perm !== 'denied' ? () => void enableNotice() : undefined}
-        noticeBlocked={settings.notify === false && perm === 'denied'}
+        remaining={rest.remaining} done={rest.done} onAdd={rest.add} onStop={rest.stop}
+        onFloat={isNative ? () => void RestAlarm.enterPip().catch(() => {}) : pip.supported ? pip.open : undefined}
+        onEnableNotice={!isNative && !canShowNotice && perm !== 'unsupported' && perm !== 'denied' ? () => void enableNotice() : undefined}
+        noticeBlocked={!isNative && settings.notify === false && perm === 'denied'}
       />
     )
   return { start: rest.start, stop: rest.stop, bar, source: rest.endAt === null ? null : rest.source, retarget: rest.retarget, remapSource: rest.remapSource }
