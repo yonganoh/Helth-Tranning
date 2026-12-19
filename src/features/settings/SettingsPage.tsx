@@ -95,7 +95,7 @@ function NativeAlarmCheck({ sound, vibrate: vib }: { sound: boolean; vibrate: bo
   }
   return (
     <>
-      <p className="pt-2 text-xs text-muted-foreground">소리는 휴대폰 알람 음량으로, 무음 모드에서도 납니다. 운동 중에 홈이나 다른 앱으로 가면 작은 창이 됩니다.</p>
+      <p className="pt-2 text-xs text-muted-foreground">소리는 휴대폰 알람 음량으로, 무음 모드에서도 납니다. 이어폰을 끼고 있으면 이어폰으로(미디어 음량) 나고 음악은 잠깐 작아집니다. 운동 중에 홈이나 다른 앱으로 가면 작은 창이 됩니다.</p>
       <Button variant="outline" className="mt-2 h-11" onClick={() => void test()}>알람 테스트 (5초 뒤)</Button>
       {lines.length > 0 && (
         <ul role="status" className="flex flex-col gap-1 pt-2 text-xs text-muted-foreground">
