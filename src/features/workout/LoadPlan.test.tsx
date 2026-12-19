@@ -4,7 +4,7 @@ import { addPlanItem, getActiveSession, updatePlan } from '@/db/repo'
 import { BENCH, renderAt, resetDb, SQUAT } from '@/test/fixtures'
 import { WorkoutPage } from './WorkoutPage'
 
-vi.mock('@/lib/alarm', () => ({ clearRestNotice: vi.fn(async () => {}), notifyRestEnd: vi.fn(async () => true), audioRunning: vi.fn(() => true), primeAudio: vi.fn(), playBeep: vi.fn(), scheduleBeep: vi.fn(() => null), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
+vi.mock('@/lib/alarm', () => ({ notifyState: vi.fn(() => 'unsupported'), askNotify: vi.fn(async () => 'granted'), notifyRestRunning: vi.fn(async () => true), clearRestNotice: vi.fn(async () => {}), notifyRestEnd: vi.fn(async () => true), audioRunning: vi.fn(() => true), primeAudio: vi.fn(), playBeep: vi.fn(), scheduleBeep: vi.fn(() => null), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
 
 const NOW = new Date(2026, 11, 2, 18, 0).getTime()
 const TODAY = '2026-12-02'

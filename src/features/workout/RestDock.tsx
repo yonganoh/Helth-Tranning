@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSettings } from '@/db/hooks'
-import { audioRunning, clearRestNotice, notifyRestEnd, playBeep, scheduleBeep, vibrate } from '@/lib/alarm'
+import { updateSettings } from '@/db/repo'
+import { askNotify, audioRunning, clearRestNotice, notifyRestEnd, notifyRestRunning, notifyState, playBeep, scheduleBeep, vibrate } from '@/lib/alarm'
 import { RestBar } from './RestBar'
 import { useRestPip } from './restPip'
 import { useRestTimer } from './useRestTimer'
@@ -66,10 +67,35 @@ export function useRestDock() {
     return forget
   }, [endAt, settings.sound, sync])
 
+  // 앱을 내리면(화면 끄기, 홈, 다른 앱) 남은 시간을 알림으로 띄우고, 돌아오면 치운다
+  const live = useRef({ endAt, remaining: rest.remaining, done: rest.done, notify: settings.notify })
+  live.current = { endAt, remaining: rest.remaining, done: rest.done, notify: settings.notify }
+  useEffect(() => {
+    const onVisibility = () => {
+      const v = live.current
+      if (!v.notify || v.endAt === null || v.done) return
+      if (document.visibilityState === 'hidden') void notifyRestRunning(v.endAt, Math.max(0, Math.ceil((v.endAt - Date.now()) / 1000)))
+      else void clearRestNotice()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [])
+  const [perm, setPerm] = useState(notifyState)
+  const canShowNotice = settings.notify && perm === 'granted'
+  const enableNotice = async () => {
+    const state = await askNotify()
+    setPerm(state)
+    if (state === 'granted') await updateSettings({ notify: true })
+  }
+
   const pip = useRestPip(rest.endAt === null ? null : { remaining: rest.remaining, done: rest.done })
   const bar =
     rest.endAt === null ? null : (
-      <RestBar remaining={rest.remaining} done={rest.done} onAdd={rest.add} onStop={rest.stop} onFloat={pip.supported ? pip.open : undefined} />
+      <RestBar
+        remaining={rest.remaining} done={rest.done} onAdd={rest.add} onStop={rest.stop} onFloat={pip.supported ? pip.open : undefined}
+        onEnableNotice={!canShowNotice && perm !== 'unsupported' && perm !== 'denied' ? () => void enableNotice() : undefined}
+        noticeBlocked={settings.notify === false && perm === 'denied'}
+      />
     )
   return { start: rest.start, stop: rest.stop, bar, source: rest.endAt === null ? null : rest.source, retarget: rest.retarget, remapSource: rest.remapSource }
 }

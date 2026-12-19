@@ -149,6 +149,26 @@ export async function notifyRestEnd(title = '휴식 끝', body = '다음 세트�
   }
 }
 
+/**
+ * 앱을 내렸을 때 남은 휴식을 알림으로 보여 준다. 끝나는 시각을 적고 소리 없이 띄운다.
+ * 끝나면 같은 자리의 "휴식 끝" 알림으로 바뀌며 그때 소리·진동이 난다.
+ */
+export async function notifyRestRunning(endAt: number, remainingSec: number): Promise<boolean> {
+  if (notifyState() !== 'granted') return false
+  const end = new Date(endAt).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+  const left = `${Math.floor(remainingSec / 60)}:${String(remainingSec % 60).padStart(2, '0')}`
+  try {
+    const reg = await navigator.serviceWorker.ready
+    await reg.showNotification(`휴식 중 · ${left} 남음`, {
+      body: `${end}에 끝납니다. 끝나면 다시 알려 드립니다.`, tag: REST_TAG, silent: true, timestamp: endAt, requireInteraction: true,
+      icon: './icons/icon-192.png',
+    } as NotificationOptions)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** 떠 있는 휴식 알림을 지운다 (다음 세트를 시작했거나 휴식을 닫았을 때) */
 export async function clearRestNotice(): Promise<void> {
   try {

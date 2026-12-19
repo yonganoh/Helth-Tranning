@@ -1,12 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { db } from '@/db/db'
-import { addItem, getActiveSession, startSession, updateSettings } from '@/db/repo'
+import { addItem, getActiveSession, getSettings, startSession, updateSettings } from '@/db/repo'
 import * as alarm from '@/lib/alarm'
 import { BENCH, resetDb, seedFinished } from '@/test/fixtures'
 import { WorkoutHarness } from './testHarness'
 
-vi.mock('@/lib/alarm', () => ({ clearRestNotice: vi.fn(async () => {}), notifyRestEnd: vi.fn(async () => true), audioRunning: vi.fn(() => true), primeAudio: vi.fn(), playBeep: vi.fn(), scheduleBeep: vi.fn(() => null), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
+vi.mock('@/lib/alarm', () => ({ notifyState: vi.fn(() => 'unsupported'), askNotify: vi.fn(async () => 'granted'), notifyRestRunning: vi.fn(async () => true), clearRestNotice: vi.fn(async () => {}), notifyRestEnd: vi.fn(async () => true), audioRunning: vi.fn(() => true), primeAudio: vi.fn(), playBeep: vi.fn(), scheduleBeep: vi.fn(() => null), vibrate: vi.fn(), keepAwake: vi.fn(async () => {}) }))
 
 const START = new Date(2026, 10, 28, 9, 0).getTime()
 
@@ -309,6 +309,36 @@ test('휴대폰 알림을 켜 두면 휴식이 끝날 때 알림도 보내고, �
   vi.mocked(alarm.clearRestNotice).mockClear()
   await userEvent.click(screen.getByRole('button', { name: '닫기' }))
   await waitFor(() => expect(alarm.clearRestNotice).toHaveBeenCalled())
+  await updateSettings({ notify: false })
+})
+
+test('휴식 중에 앱을 내리면 남은 시간을 알림으로 띄우고, 돌아오면 치운다', async () => {
+  await updateSettings({ notify: true })
+  vi.mocked(alarm.notifyState).mockReturnValue('granted')
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '1세트 완료' }))
+  await screen.findByText('휴식 중')
+  expect(screen.queryByRole('button', { name: /앱을 내려도 남은 시간 보기/ })).not.toBeInTheDocument()
+  const setVisibility = (v: DocumentVisibilityState) => {
+    Object.defineProperty(document, 'visibilityState', { value: v, configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  setVisibility('hidden')
+  await waitFor(() => expect(alarm.notifyRestRunning).toHaveBeenCalledWith(START + 90_000, 90))
+  vi.mocked(alarm.clearRestNotice).mockClear()
+  setVisibility('visible')
+  await waitFor(() => expect(alarm.clearRestNotice).toHaveBeenCalled())
+  vi.mocked(alarm.notifyState).mockReturnValue('unsupported')
+  await updateSettings({ notify: false })
+})
+
+test('알림을 아직 안 켰으면 휴식 바에서 바로 켤 수 있다', async () => {
+  vi.mocked(alarm.notifyState).mockReturnValue('default')
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '1세트 완료' }))
+  await userEvent.click(await screen.findByRole('button', { name: /앱을 내려도 남은 시간 보기/ }))
+  await waitFor(async () => expect((await getSettings()).notify).toBe(true))
+  vi.mocked(alarm.notifyState).mockReturnValue('unsupported')
   await updateSettings({ notify: false })
 })
 

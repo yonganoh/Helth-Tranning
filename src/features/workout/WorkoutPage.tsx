@@ -524,7 +524,8 @@ function WorkoutSession() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-        {live && dock.bar}
+        {/* 팝업 화면처럼 창이 작아도 휴식 시간이 늘 보이게 맨 위에 붙여 둔다 */}
+        {live && dock.bar && <div className="sticky top-0 z-20 -mx-1 rounded-2xl bg-background/80 px-1 pt-1 backdrop-blur">{dock.bar}</div>}
         {live && planLeft.length > 0 && (
           <Button variant="outline" className="h-11" onClick={() => setAddFromPlan([])}>계획에서 종목 더하기</Button>
         )}
