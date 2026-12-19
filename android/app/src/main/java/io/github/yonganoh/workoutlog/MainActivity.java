@@ -4,6 +4,8 @@ import android.app.PictureInPictureParams;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.Rational;
 import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
@@ -16,6 +18,20 @@ public class MainActivity extends BridgeActivity {
     static MainActivity current;
     /** 웹 화면이 운동 중이라고 알려 왔는지 */
     static volatile boolean pipWanted = false;
+    /** 권한 창·공유 창·파일 고르기처럼 앱이 스스로 띄운 화면 때문에 잠깐 가려질 때는 작은 창으로 줄이지 않는다 */
+    static volatile long holdUntil = 0;
+
+    static void hold(long ms) {
+        holdUntil = SystemClock.elapsedRealtime() + ms;
+    }
+
+    private boolean canAutoPip() {
+        if (!pipWanted || Build.VERSION.SDK_INT < 26) return false;
+        if (SystemClock.elapsedRealtime() < holdUntil) return false;
+        if (isInPictureInPictureMode() || isFinishing() || isChangingConfigurations()) return false;
+        PowerManager pm = getSystemService(PowerManager.class);
+        return pm == null || pm.isInteractive();
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -51,11 +67,17 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    // 안드로이드 11 이하: 사용자가 앱을 떠나려 할 때 직접 작은 창으로 들어간다
+    // 홈·최근 앱 버튼으로 떠날 때 (안드로이드 12 이상은 자동으로도 들어간다)
     @Override
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (pipWanted && Build.VERSION.SDK_INT >= 26 && Build.VERSION.SDK_INT < 31) enterPip();
+        if (canAutoPip()) enterPip();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        holdUntil = 0;
     }
 
     @Override
@@ -67,6 +89,8 @@ public class MainActivity extends BridgeActivity {
     // 작은 창일 때는 화면이 보이고 있으므로 웹 화면의 시계를 멈추지 않는다
     @Override
     public void onPause() {
+        // 알림창·엣지 패널·다른 앱 알림을 눌러 다른 앱으로 갈 때는 위 신호가 오지 않는다. 가려지는 순간에 작은 창으로 들어간다
+        if (canAutoPip()) enterPip();
         super.onPause();
         if (Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode() && bridge != null) {
             WebView web = bridge.getWebView();

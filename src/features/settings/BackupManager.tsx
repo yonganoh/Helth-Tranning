@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { exportBackup, lastBackupAt, markBackedUp } from '@/db/backup'
 import { requestDriveBackup } from '@/db/driveSync'
 import { backupFileName, daysSinceBackup, readBackup, type BackupFile } from '@/domain/backup'
-import { isNative, shareFile } from '@/lib/native'
+import { holdNativePip, isNative, shareFile } from '@/lib/native'
 import { dayLabel, RestoreDialog } from './RestoreDialog'
 
 function saveAsFile(name: string, text: string) {
@@ -72,7 +72,7 @@ export function BackupManager() {
       <Button className="h-12 font-semibold" onClick={() => void backup()}>파일로 백업</Button>
       <label className="flex h-12 cursor-pointer items-center justify-center rounded-md border text-sm font-semibold">
         백업 파일로 복원
-        <input ref={input} type="file" accept="application/json,.json" aria-label="백업 파일 고르기" className="sr-only" onChange={e => void choose(e.target.files?.[0])} />
+        <input ref={input} type="file" accept="application/json,.json" aria-label="백업 파일 고르기" onClick={holdNativePip} className="sr-only" onChange={e => void choose(e.target.files?.[0])} />
       </label>
       {message && <p role="status" className="text-sm text-ok">{message}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

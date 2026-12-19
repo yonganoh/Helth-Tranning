@@ -124,6 +124,35 @@ public class RestAlarmPlugin extends Plugin {
         });
     }
 
+    /** 앱이 스스로 띄우는 화면(공유·파일 고르기) 동안 작은 창으로 줄이지 않는다 */
+    @PluginMethod
+    public void holdPip(PluginCall call) {
+        MainActivity.hold(call.getLong("ms", 120000L));
+        call.resolve();
+    }
+
+    /** 휴대폰 설정의 이 앱 정보 화면 (작은 창 허용 켜는 곳) */
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getContext().getPackageName()));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        MainActivity.hold(600000L);
+        getContext().startActivity(i);
+        call.resolve();
+    }
+
+    private boolean pipAllowed() {
+        if (Build.VERSION.SDK_INT < 26) return false;
+        android.app.AppOpsManager ops = getContext().getSystemService(android.app.AppOpsManager.class);
+        if (ops == null) return true;
+        int uid = android.os.Process.myUid();
+        String pkg = getContext().getPackageName();
+        int mode = Build.VERSION.SDK_INT >= 29
+            ? ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_PICTURE_IN_PICTURE, uid, pkg)
+            : ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_PICTURE_IN_PICTURE, uid, pkg);
+        return mode == android.app.AppOpsManager.MODE_ALLOWED || mode == android.app.AppOpsManager.MODE_DEFAULT;
+    }
+
     /** 지금 바로 작은 창으로 */
     @PluginMethod
     public void enterPip(PluginCall call) {
@@ -141,6 +170,7 @@ public class RestAlarmPlugin extends Plugin {
         ret.put("notifications", notificationsAllowed());
         ret.put("exact", Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms());
         ret.put("pip", Build.VERSION.SDK_INT >= 26 && getContext().getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE));
+        ret.put("pipAllowed", pipAllowed());
         call.resolve(ret);
     }
 
@@ -153,6 +183,7 @@ public class RestAlarmPlugin extends Plugin {
             call.resolve(ret);
             return;
         }
+        MainActivity.hold(60000L);
         requestPermissionForAlias("notifications", call, "afterAsk");
     }
 

@@ -1,4 +1,5 @@
 import { ArrowLeft, Camera, Film } from 'lucide-react'
+import { holdNativePip } from '@/lib/native'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { CartesianGrid, Line, LineChart, ReferenceArea, ResponsiveContainer, XAxis, YAxis } from 'recharts'
@@ -168,7 +169,7 @@ function FileButton({ label, icon, capture, disabled, onFile }: { label: string;
         {icon}
         {label}
       </Button>
-      <input ref={ref} type="file" accept="video/*" aria-label={label} className="hidden" {...(capture ? { capture: 'environment' } : {})}
+      <input ref={ref} type="file" accept="video/*" aria-label={label} onClick={holdNativePip} className="hidden" {...(capture ? { capture: 'environment' } : {})}
         onChange={e => {
           onFile(e.target.files?.[0])
           e.target.value = ''

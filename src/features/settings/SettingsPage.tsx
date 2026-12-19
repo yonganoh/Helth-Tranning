@@ -82,21 +82,32 @@ const NOTIFY_TEXT: Record<string, string> = {
 /** 앱(APK): 휴대폰 알람으로 5초 뒤 울려 보고, 막힌 권한을 알려 준다 */
 function NativeAlarmCheck({ sound, vibrate: vib }: { sound: boolean; vibrate: boolean }) {
   const [lines, setLines] = useState<string[]>([])
+  const [pipOff, setPipOff] = useState(false)
+  useEffect(() => {
+    void RestAlarm.status().then(s => setPipOff(s.pip && !s.pipAllowed)).catch(() => {})
+  }, [])
   const test = async () => {
     await RestAlarm.askNotifications().catch(() => null)
     const r = await RestAlarm.schedule({ endAt: Date.now() + 5000, sound, vibrate: vib })
     const s = await RestAlarm.status()
+    setPipOff(s.pip && !s.pipAllowed)
     setLines([
       '5초 뒤 울립니다. 화면을 끄거나 홈으로 가 보세요.',
       `알림 권한: ${r.notifications ? '허용' : '꺼짐 (남은 시간 알림이 안 보입니다. 휴대폰 설정 → 앱 → 운동 기록 → 알림)'}`,
       `정확한 알람: ${r.exact ? '허용' : '꺼짐 (조금 늦게 울릴 수 있습니다)'}`,
-      `작은 창: ${s.pip ? '지원' : '이 휴대폰은 지원하지 않음'} · 버전 ${__BUILD__}`,
+      `작은 창: ${!s.pip ? '이 휴대폰은 지원하지 않음' : s.pipAllowed ? '허용' : '꺼짐 (아래 버튼 → 화면 속 화면 → 허용)'} · 버전 ${__BUILD__}`,
     ])
   }
   return (
     <>
       <p className="pt-2 text-xs text-muted-foreground">소리는 휴대폰 알람 음량으로, 무음 모드에서도 납니다. 이어폰을 끼고 있으면 이어폰으로(미디어 음량) 나고 음악은 잠깐 작아집니다. 운동 중에 홈이나 다른 앱으로 가면 작은 창이 됩니다.</p>
       <Button variant="outline" className="mt-2 h-11" onClick={() => void test()}>알람 테스트 (5초 뒤)</Button>
+      {pipOff && (
+        <div role="alert" className="mt-2 flex flex-col gap-2 rounded-xl bg-muted p-3 text-xs">
+          <p>작은 창이 꺼져 있어서 다른 앱으로 가도 창이 안 뜹니다. 앱 정보 → 화면 속 화면(PIP) → 허용을 켜 주세요.</p>
+          <Button variant="outline" className="h-11" onClick={() => void RestAlarm.openAppSettings().catch(() => {})}>작은 창 허용하러 가기</Button>
+        </div>
+      )}
       {lines.length > 0 && (
         <ul role="status" className="flex flex-col gap-1 pt-2 text-xs text-muted-foreground">
           {lines.map(line => <li key={line}>{line}</li>)}
