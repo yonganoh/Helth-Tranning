@@ -618,6 +618,7 @@ function WorkoutSession() {
             store={sessionStore(session)}
             date={session.date}
             itemIndex={i}
+            fromRoutine={Boolean(session.routineSources?.[it.exerciseId])}
             mode={live ? 'live' : 'edit'}
             expanded={open === i}
             onExpand={o => setExpanded(o ? i : null)}

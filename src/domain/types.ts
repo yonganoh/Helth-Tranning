@@ -137,8 +137,8 @@ export interface Session {
   memo: string
   stretchPre: string[]
   stretchPost: string[]
-  /** 이 운동에 불러온 루틴. 운동을 저장하면 이 루틴의 무게·횟수가 이번 기록으로 바뀐다 */
-  routineIds?: string[]
+  /** 루틴에서 불러온 종목(종목 id → 루틴 id). 운동을 저장하면 그 루틴의 그 종목 무게·횟수·휴식이 이번 기록으로 바뀐다 */
+  routineSources?: Record<string, string>
 }
 
 export interface Settings {

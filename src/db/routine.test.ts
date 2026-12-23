@@ -223,3 +223,23 @@ test('루틴을 지운 뒤 운동을 저장해도 오류 없이 저장된다', a
   await deleteRoutine(r.id)
   expect(await finishSession(s.id, Date.now())).toBe('saved')
 })
+
+test('같은 종목이 든 다른 루틴은 따라오지 않는다: 가슴 루틴의 푸쉬업 10개·15초가 등 루틴 푸쉬업 8개·10초를 바꾸지 않는다', async () => {
+  const PU = 'Pushups'
+  const chest = await addRoutine({ part: 'chest', name: '가슴', exerciseIds: [PU], sets: { [PU]: [set(0, 8, { restSec: 10 })] } })
+  const back = await addRoutine({ part: 'back', name: '등', exerciseIds: [PU], sets: { [PU]: [set(0, 8, { restSec: 10 })] } })
+  const s = await startSession(Date.now())
+  await addRoutineToSession(s.id, chest)
+  await updateSession(s.id, x => ({ ...x, items: x.items.map(it => ({ ...it, sets: [set(0, 10, { restSec: 15 })] })) }))
+  await finishSession(s.id, Date.now())
+  expect((await routinesFor('chest'))[0].sets?.[PU].map(x => [x.reps, x.restSec])).toEqual([[10, 15]])
+  expect((await routinesFor('back'))[0].sets?.[PU].map(x => [x.reps, x.restSec])).toEqual([[8, 10]])
+  // 두 루틴을 같이 불러도 종목은 먼저 불러온 루틴 것이다
+  const t = await startSession(Date.now() + 1000)
+  await addRoutineToSession(t.id, back)
+  await addRoutineToSession(t.id, chest)
+  await updateSession(t.id, x => ({ ...x, items: x.items.map(it => ({ ...it, sets: [set(0, 6, { restSec: 20 })] })) }))
+  await finishSession(t.id, Date.now())
+  expect((await routinesFor('back'))[0].sets?.[PU].map(x => [x.reps, x.restSec])).toEqual([[6, 20]])
+  expect((await routinesFor('chest'))[0].sets?.[PU].map(x => [x.reps, x.restSec])).toEqual([[10, 15]])
+})

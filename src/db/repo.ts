@@ -469,25 +469,25 @@ export async function finishSession(id: string, now: number): Promise<'saved' | 
   }
   await db.sessions.put({ ...s, items, endedAt: s.endedAt ?? now })
   // 지금 막 끝낸 운동만 루틴을 새로 고친다. 지난 운동을 고쳐 저장할 때는 건드리지 않는다
-  if (s.endedAt === null && s.routineIds?.length) await refreshRoutines(s.routineIds, items)
+  if (s.endedAt === null && s.routineSources) await refreshRoutines(s.routineSources, items)
   return 'saved'
 }
 
-/** 운동에서 한 종목의 세트(무게·횟수)를 루틴에 다시 저장한다. 안 한 종목과 루틴의 종목 구성은 그대로 */
-async function refreshRoutines(ids: string[], items: SessionItem[]): Promise<void> {
+/** 루틴에서 불러온 종목의 세트(무게·횟수·휴식)를 그 루틴에만 다시 저장한다. 안 한 종목, 다른 루틴, 루틴의 종목 구성은 그대로 */
+async function refreshRoutines(sources: Record<string, string>, items: SessionItem[]): Promise<void> {
   const done = routineSetsOf(items)
   await db.transaction('rw', db.routines, async () => {
-    for (const id of ids) {
-      const r = await db.routines.get(id)
+    for (const routineId of new Set(Object.values(sources))) {
+      const r = await db.routines.get(routineId)
       if (!r) continue
       const sets = { ...(r.sets ?? {}) }
       let changed = false
       for (const exId of r.exerciseIds) {
-        if (!done[exId]) continue
+        if (sources[exId] !== routineId || !done[exId]) continue
         sets[exId] = done[exId]
         changed = true
       }
-      if (changed) await db.routines.update(id, { sets })
+      if (changed) await db.routines.update(routineId, { sets })
     }
   })
 }
@@ -711,13 +711,12 @@ export async function usableCount(routine: Routine): Promise<number> {
 /** 루틴 종목을 순서대로 운동에 더한다. 이미 있는 종목과 지워진 종목은 건너뛴다 */
 export async function addRoutineToSession(sessionId: string, routine: Routine): Promise<Session | undefined> {
   let s = await db.sessions.get(sessionId)
-  if (s && !s.routineIds?.includes(routine.id)) {
-    await updateSession(sessionId, x => ({ ...x, routineIds: [...(x.routineIds ?? []), routine.id] }))
-    s = await db.sessions.get(sessionId)
-  }
   for (const id of routine.exerciseIds) {
     if (!s || s.items.some(it => it.exerciseId === id) || !(await usable(id))) continue
     s = await addItem(sessionId, id, routine.sets?.[id], routine.memos?.[id])
+    // 이 루틴에서 온 종목만 기록해 둔다. 다른 루틴이 이미 불러온 종목은 그 루틴 것이다
+    await updateSession(sessionId, x => ({ ...x, routineSources: { ...x.routineSources, [id]: routine.id } }))
+    s = await db.sessions.get(sessionId)
   }
   if (s && routine.supersets?.length) {
     await updateSession(sessionId, x => ({ ...x, items: applySupersetGroups(x.items, routine.supersets) }))

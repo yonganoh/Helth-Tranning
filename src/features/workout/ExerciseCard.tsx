@@ -95,6 +95,8 @@ interface Props {
   onOpen?: (index: number) => void
   /** 이름 옆에 붙는 작은 표시 (계획 화면의 「불러옴」) */
   badge?: string
+  /** 루틴에서 불러온 종목이면 휴식 값은 이 루틴에만 저장된다 (종목 기본 휴식은 건드리지 않는다) */
+  fromRoutine?: boolean
   onMove: (dir: 1 | -1) => void
   /** 길게 눌러 끌어 옮기기 (카드 머리에 붙인다) */
   dragHandle?: DragHandle
@@ -105,7 +107,7 @@ interface Props {
 
 export function ExerciseCard({
   store, itemIndex, date, mode, expanded, onExpand, stopwatch, commitStopwatch = () => null, onRestStart = () => {}, onRestStop = () => {}, restSource = null, onRestRetarget = () => {}, onAllDone = () => {}, onOpen = () => {},
-  onMove, onRemove, isFirst, isLast, badge, dragHandle,
+  onMove, onRemove, isFirst, isLast, badge, dragHandle, fromRoutine = false,
 }: Props) {
   const settings = useSettings()
   const navigate = useNavigate()
@@ -614,7 +616,7 @@ export function ExerciseCard({
             )}
             {!isCardio && (
               <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => setRestDraft(String(exRest)))}>
-                이 종목 기본 휴식 ({formatDuration(exRest)})
+                {fromRoutine ? '이 루틴의 휴식' : '이 종목 기본 휴식'} ({formatDuration(exRest)})
               </Button>
             )}
             {!isLast && groupEnd === itemIndex && (
@@ -643,8 +645,8 @@ export function ExerciseCard({
       <Dialog open={restDraft !== null} onOpenChange={open => !open && setRestDraft(null)}>
         <DialogContent>
           <DialogHeader className="text-left">
-            <DialogTitle>{ex.name} 기본 휴식</DialogTitle>
-            <DialogDescription>휴식을 따로 적지 않은 세트에 씁니다. 다음 운동에도 이어집니다.</DialogDescription>
+            <DialogTitle>{ex.name} {fromRoutine ? '이 루틴의 휴식' : '기본 휴식'}</DialogTitle>
+            <DialogDescription>{fromRoutine ? '모든 세트의 휴식으로 바꿉니다. 운동을 저장하면 이 루틴에만 남고, 다른 루틴과 종목 기본 휴식은 그대로입니다.' : '휴식을 따로 적지 않은 세트에 씁니다. 다음 운동에도 이어집니다.'}</DialogDescription>
           </DialogHeader>
           <label className="flex flex-col gap-1 text-sm">
             기본 휴식 (초)
@@ -656,7 +658,11 @@ export function ExerciseCard({
               className="h-11"
               onClick={() => {
                 const n = Math.round(Number(restDraft))
-                if (Number.isFinite(n) && n > 0) void updateExercise(ex.id, { restSec: Math.min(3600, Math.max(MIN_REST_SEC, n)) })
+                if (Number.isFinite(n) && n > 0) {
+                  const sec = Math.min(3600, Math.max(MIN_REST_SEC, n))
+                  if (fromRoutine) void patchSets(sets => sets.map(x => ({ ...x, restSec: sec })))
+                  else void updateExercise(ex.id, { restSec: sec })
+                }
                 setRestDraft(null)
               }}
             >
