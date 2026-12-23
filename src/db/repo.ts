@@ -3,7 +3,7 @@ import stretchSeed from '@/data/stretches.json'
 import { similarExercise } from '@/domain/exerciseMatch'
 import { dateKey } from '@/domain/date'
 import { DEFAULT_SETTINGS } from '@/domain/parts'
-import { completedItems, initialSets, templateSets, workingItems } from '@/domain/session'
+import { completedItems, initialSets, routineSetsOf, templateSets, workingItems } from '@/domain/session'
 import { applySupersetGroups, normalizeSupersets, supersetGroupsOf } from '@/domain/superset'
 import { assess } from '@/domain/condition'
 import { conditionOn } from './condition'
@@ -468,7 +468,28 @@ export async function finishSession(id: string, now: number): Promise<'saved' | 
     return 'discarded'
   }
   await db.sessions.put({ ...s, items, endedAt: s.endedAt ?? now })
+  // 지금 막 끝낸 운동만 루틴을 새로 고친다. 지난 운동을 고쳐 저장할 때는 건드리지 않는다
+  if (s.endedAt === null && s.routineIds?.length) await refreshRoutines(s.routineIds, items)
   return 'saved'
+}
+
+/** 운동에서 한 종목의 세트(무게·횟수)를 루틴에 다시 저장한다. 안 한 종목과 루틴의 종목 구성은 그대로 */
+async function refreshRoutines(ids: string[], items: SessionItem[]): Promise<void> {
+  const done = routineSetsOf(items)
+  await db.transaction('rw', db.routines, async () => {
+    for (const id of ids) {
+      const r = await db.routines.get(id)
+      if (!r) continue
+      const sets = { ...(r.sets ?? {}) }
+      let changed = false
+      for (const exId of r.exerciseIds) {
+        if (!done[exId]) continue
+        sets[exId] = done[exId]
+        changed = true
+      }
+      if (changed) await db.routines.update(id, { sets })
+    }
+  })
 }
 
 export async function deleteSession(id: string): Promise<void> {
@@ -690,6 +711,10 @@ export async function usableCount(routine: Routine): Promise<number> {
 /** 루틴 종목을 순서대로 운동에 더한다. 이미 있는 종목과 지워진 종목은 건너뛴다 */
 export async function addRoutineToSession(sessionId: string, routine: Routine): Promise<Session | undefined> {
   let s = await db.sessions.get(sessionId)
+  if (s && !s.routineIds?.includes(routine.id)) {
+    await updateSession(sessionId, x => ({ ...x, routineIds: [...(x.routineIds ?? []), routine.id] }))
+    s = await db.sessions.get(sessionId)
+  }
   for (const id of routine.exerciseIds) {
     if (!s || s.items.some(it => it.exerciseId === id) || !(await usable(id))) continue
     s = await addItem(sessionId, id, routine.sets?.[id], routine.memos?.[id])

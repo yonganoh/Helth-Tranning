@@ -1,6 +1,6 @@
 import { db } from './db'
 import { exportBackup, importBackup } from './backup'
-import { addRoutine, overwriteRoutine, updateExercise, addRoutineToPlan, addRoutineToSession, deleteRoutine, moveRoutineExercise, ensureSeeded, getPlan, getSession, nextRoutineName, renameRoutine, routinesFor, startSession } from './repo'
+import { addRoutine, overwriteRoutine, updateExercise, addRoutineToPlan, addRoutineToSession, deleteRoutine, moveRoutineExercise, ensureSeeded, getPlan, getSession, nextRoutineName, renameRoutine, routinesFor, startSession, finishSession, updateSession } from './repo'
 import { routineMemosOf, routineSetsOf } from '@/domain/session'
 import { supersetGroupsOf } from '@/domain/superset'
 
@@ -177,4 +177,49 @@ test('루틴 안에서 종목 순서를 옮기고, 떨어진 슈퍼세트 묶음
   saved = (await routinesFor('chest')).find(x => x.id === r.id)!
   expect(saved.exerciseIds).toEqual([FLY, 'Dips_-_Chest_Version', BENCH])
   expect(saved.supersets).toBeUndefined()
+})
+
+test('루틴으로 시작한 운동을 저장하면 그 루틴의 무게·횟수가 이번 기록으로 바뀐다', async () => {
+  const r = await addRoutine({ part: 'chest', name: '가슴', exerciseIds: [BENCH, FLY], sets: { [BENCH]: [set(60, 10), set(60, 10)], [FLY]: [set(14, 12)] } })
+  const s = await startSession(Date.now())
+  await addRoutineToSession(s.id, (await routinesFor('chest'))[0])
+  await updateSession(s.id, x => ({
+    ...x,
+    items: x.items.map(it => (it.exerciseId === BENCH
+      ? { ...it, sets: [set(62.5, 10), set(65, 8, { target: 10, failed: true }), { ...set(65, 8), done: false }] }
+      : { ...it, sets: it.sets.map(y => ({ ...y, done: false })) })),
+  }))
+  expect(await finishSession(s.id, Date.now())).toBe('saved')
+  const [after] = await routinesFor('chest')
+  expect(after.id).toBe(r.id)
+  // 한 종목: 한 만큼(완료한 세트)으로, 못 채운 세트는 계획했던 횟수로
+  expect(after.sets?.[BENCH].map(x => [x.weight, x.reps, x.done])).toEqual([[62.5, 10, false], [65, 10, false]])
+  // 안 한 종목은 그대로
+  expect(after.sets?.[FLY].map(x => [x.weight, x.reps])).toEqual([[14, 12]])
+  expect(after.exerciseIds).toEqual([BENCH, FLY])
+})
+
+test('이미 끝난 운동을 고쳐서 저장하거나, 루틴 없이 한 운동은 루틴을 바꾸지 않는다', async () => {
+  await addRoutine({ part: 'chest', name: '가슴', exerciseIds: [BENCH], sets: { [BENCH]: [set(60, 10)] } })
+  const s = await startSession(Date.now())
+  await addRoutineToSession(s.id, (await routinesFor('chest'))[0])
+  await updateSession(s.id, x => ({ ...x, items: x.items.map(it => ({ ...it, sets: [set(70, 5)] })) }))
+  await finishSession(s.id, Date.now())
+  expect((await routinesFor('chest'))[0].sets?.[BENCH][0].weight).toBe(70)
+  await updateSession(s.id, x => ({ ...x, items: x.items.map(it => ({ ...it, sets: [set(99, 1)] })) }))
+  await finishSession(s.id, Date.now())
+  expect((await routinesFor('chest'))[0].sets?.[BENCH][0].weight).toBe(70)
+  const t = await startSession(Date.now() + 1000)
+  await updateSession(t.id, x => ({ ...x, items: [{ exerciseId: BENCH, memo: '', sets: [set(100, 1)] }] }))
+  await finishSession(t.id, Date.now())
+  expect((await routinesFor('chest'))[0].sets?.[BENCH][0].weight).toBe(70)
+})
+
+test('루틴을 지운 뒤 운동을 저장해도 오류 없이 저장된다', async () => {
+  const r = await addRoutine({ part: 'chest', name: '가슴', exerciseIds: [BENCH] })
+  const s = await startSession(Date.now())
+  await addRoutineToSession(s.id, r)
+  await updateSession(s.id, x => ({ ...x, items: x.items.map(it => ({ ...it, sets: [set(70, 5)] })) }))
+  await deleteRoutine(r.id)
+  expect(await finishSession(s.id, Date.now())).toBe('saved')
 })
