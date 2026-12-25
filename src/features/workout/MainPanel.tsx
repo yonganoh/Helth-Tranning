@@ -24,7 +24,13 @@ const FIELDS: Record<MethodId, [NumberKey, string][]> = {
   rest_pause: [['repMax', '첫 세트 횟수'], ['rpTarget', '세 번의 횟수 합 목표']],
 }
 
-function ConfigDialog({ ex, method, config, onClose }: { ex: Exercise; method: MethodId; config: MethodConfig; onClose: () => void }) {
+function ConfigDialog({ ex, method, config, locked, onSaved, onClose }: {
+  ex: Exercise; method: MethodId; config: MethodConfig
+  /** 이미 한 세트가 있어서 오늘 세트는 다시 짜지 않는다 */
+  locked: boolean
+  onSaved: (next: MethodConfig) => void
+  onClose: () => void
+}) {
   const [draft, setDraft] = useState<Record<string, string>>(() =>
     Object.fromEntries([...FIELDS[method].map(([k]) => [k, String(config[k])]), ['step', config.step === null ? '' : String(config.step)]]),
   )
@@ -49,6 +55,7 @@ function ConfigDialog({ ex, method, config, onClose }: { ex: Exercise; method: M
     const pair = (lo: NumberKey, hi: NumberKey) => shown.includes(lo) && shown.includes(hi) && (next[lo] as number) > (next[hi] as number)
     if (pair('topMin', 'topMax') || pair('repMin', 'repMax')) return setError('최소 횟수가 최대 횟수보다 클 수 없습니다.')
     await updateExercise(ex.id, { methodConfig: next })
+    onSaved({ ...config, ...next })
     onClose()
   }
 
@@ -58,7 +65,7 @@ function ConfigDialog({ ex, method, config, onClose }: { ex: Exercise; method: M
         <DialogHeader className="text-left">
           <DialogTitle>운동법 설정</DialogTitle>
           <DialogDescription>
-            {ex.name} · {METHOD_NAMES[method]}. 여기서 바꾼 값은 이 종목에만 적용됩니다.
+            {ex.name} · {METHOD_NAMES[method]}. 여기서 바꾼 값은 이 종목에만 적용됩니다. {locked ? '이미 한 세트가 있어서 오늘 세트는 그대로 두고 다음에 세트를 짤 때 씁니다.' : '저장하면 아래 세트를 이 값으로 다시 짭니다.'}
           </DialogDescription>
         </DialogHeader>
         {FIELDS[method].map(([key, label]) => (
@@ -94,12 +101,14 @@ interface Props {
   ex: Exercise
   config: MethodConfig
   step: number
+  /** 설정의 무게 증감 단위 (종목에 따로 정한 폭이 없을 때 쓴다) */
+  weightStep: number
   /** 세트를 통째로 바꾼다 */
   onReplaceSets: (sets: SetEntry[]) => void
 }
 
 /** 메인 종목 위에 붙는 운동법 선택과 추천 무게 */
-export function MainPanel({ store, itemIndex, item, ex, config, step, onReplaceSets }: Props) {
+export function MainPanel({ store, itemIndex, item, ex, config, step, weightStep, onReplaceSets }: Props) {
   const recent = useLiveQuery(() => recentItemsFor(ex.id, 6), [ex.id])
   const [configuring, setConfiguring] = useState(false)
   if (!recent) return null
@@ -126,6 +135,13 @@ export function MainPanel({ store, itemIndex, item, ex, config, step, onReplaceS
     if (!anyDone) onReplaceSets(buildSets(next, config, recommend(next, config, recent, step).weight ?? current, step))
   }
 
+  /** 운동법 설정을 저장하면 세트 수·횟수·백오프 무게가 바로 바뀐다. 이미 한 세트가 있으면 건드리지 않는다 */
+  const applyConfig = (next: MethodConfig) => {
+    if (anyDone) return
+    const nextStep = next.step ?? weightStep
+    onReplaceSets(buildSets(method, next, recommend(method, next, recent, nextStep).weight ?? current, nextStep))
+  }
+
   return (
     <section aria-label="추천" className="flex flex-col gap-2 rounded-xl bg-accent p-3">
       <div className="flex items-center gap-2">
@@ -150,7 +166,7 @@ export function MainPanel({ store, itemIndex, item, ex, config, step, onReplaceS
           {rec.weight !== null ? '추천대로 채우기' : '이 무게로 세트 짜기'}
         </Button>
       )}
-      {configuring && <ConfigDialog ex={ex} method={method} config={config} onClose={() => setConfiguring(false)} />}
+      {configuring && <ConfigDialog ex={ex} method={method} config={config} locked={anyDone} onSaved={applyConfig} onClose={() => setConfiguring(false)} />}
     </section>
   )
 }

@@ -29,9 +29,9 @@ export function initialSets(ex: Exercise, last: SessionItem | undefined): SetEnt
   return Array.from({ length: FIRST_TIME_SETS }, () => blankSet(ex.mode))
 }
 
-/** 루틴·계획에 저장할 세트: 완료·실패 표시와 자동 계산 표시를 지우고, 못 채운 세트는 계획했던 횟수로 */
+/** 루틴·계획에 저장할 세트: 완료·실패 표시를 지우고(자동 계산 표시는 백오프에만 남긴다), 못 채운 세트는 계획했던 횟수로 */
 export function templateSets(sets: SetEntry[]): SetEntry[] {
-  return sets.map(({ auto: _a, target, failed: _f, rir: _r, ...x }) => ({ ...x, reps: target ?? x.reps, done: false }))
+  return sets.map(({ auto, target, failed: _f, rir: _r, ...x }) => ({ ...x, ...(auto && x.kind === 'backoff' ? { auto } : {}), reps: target ?? x.reps, done: false }))
 }
 
 /** 목록의 종목별 세트. 같은 종목이 두 번이면 처음 것 */

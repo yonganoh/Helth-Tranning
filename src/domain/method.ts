@@ -187,10 +187,10 @@ export function buildSets(method: MethodId, c: MethodConfig, weight: number, ste
   }
 }
 
-/** 탑세트를 마쳤으면, 앱이 계산해 둔(손대지 않은) 남은 백오프 무게를 실제로 한 횟수에 맞춘다 */
+/** 앱이 계산해 둔(손대지 않은) 남은 백오프 무게를 탑세트에 적힌 무게·횟수에 맞춘다. 탑세트를 하기 전에도 무게를 고치면 따라온다 */
 export function syncBackoffs(sets: SetEntry[], config: MethodConfig, step: number): SetEntry[] {
   const top = sets.find(x => x.kind === 'top')
-  if (!top?.done) return sets
+  if (!top || !((top.weight ?? 0) > 0) || !((top.reps ?? 0) > 0)) return sets
   const back = backoffWeight(top.weight ?? 0, top.reps ?? 0, config, step)
   return sets.map(x => (x.kind === 'backoff' && x.auto && !x.done ? { ...x, weight: back } : x))
 }

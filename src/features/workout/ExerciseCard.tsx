@@ -323,6 +323,7 @@ export function ExerciseCard({
               ex={ex}
               config={methodConfig}
               step={step}
+              weightStep={settings.weightStep}
               onReplaceSets={sets => patchSets(() => sets)}
             />
           )}
@@ -429,7 +430,14 @@ export function ExerciseCard({
             </Button>
           </div>
 
-          {ex.mode === 'weight_reps' && (
+          {ex.mode === 'weight_reps' && !item.main && mode !== 'edit' && (
+            <Button variant="outline" className="h-11" onClick={() => void store.update(items => withMain(items, itemIndex, exercises))}>
+              탑세트 자동 무게 쓰기 (메인 종목으로)
+            </Button>
+          )}
+
+          {/* 메인 종목은 운동법이 무게를 정하므로 횟수 범위를 쓰지 않는다 */}
+          {ex.mode === 'weight_reps' && !item.main && (
             <Button variant="outline" className="h-11" onClick={() => setRangeOpen(true)}>
               {ex.repRange ? `횟수 범위 ${ex.repRange.min}~${ex.repRange.max}회 · 다 채우면 +${formatWeight(step)}kg` : '횟수 범위 정하기 (자동 증량)'}
             </Button>
