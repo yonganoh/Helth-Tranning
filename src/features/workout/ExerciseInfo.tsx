@@ -7,9 +7,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { db } from '@/db/db'
 import { useSettings } from '@/db/hooks'
-import { matchExercises, setExerciseImageFrom } from '@/db/repo'
+import { matchExercises, setExerciseImageFrom, updateExercise } from '@/db/repo'
 import { EXERCISE_VIDEOS, exerciseImageUrls, MUSCLE_ON_MAP, musclesKo, videoSearchUrl } from '@/domain/muscles'
 import type { Exercise } from '@/domain/types'
+import { cleanVideoUrl, videoSite } from '@/domain/video'
 
 function Photos({ ex }: { ex: Exercise }) {
   // 0: 첫 주소, 1: 예비 주소, 2: 둘 다 실패
@@ -80,6 +81,65 @@ function PhotoSource({ ex }: { ex: Exercise }) {
   )
 }
 
+/** 자세 영상 열기와, 그 종목의 영상 링크를 직접 넣는 칸 */
+function VideoLink({ ex }: { ex: Exercise }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const [error, setError] = useState(false)
+  const url = ex.videoUrl ?? EXERCISE_VIDEOS[ex.id]
+  const close = () => {
+    setDraft(null)
+    setError(false)
+  }
+  const save = async () => {
+    const next = cleanVideoUrl(draft ?? '')
+    if (!next) return setError(true)
+    await updateExercise(ex.id, { videoUrl: next })
+    close()
+  }
+  const clear = async () => {
+    await updateExercise(ex.id, { videoUrl: undefined })
+    close()
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <a
+        href={url ?? videoSearchUrl(`${ex.nameEn ?? ex.name} 운동 자세`)}
+        target="_blank"
+        rel="noreferrer"
+        className="flex h-11 items-center justify-center rounded-lg border text-sm font-semibold text-primary"
+      >
+        {url ? `자세 영상 보기 (${videoSite(url)})` : '영상 찾기 (유튜브)'}
+      </a>
+      {draft === null ? (
+        <Button variant="outline" className="h-11" onClick={() => setDraft(url ?? '')}>{url ? '영상 링크 바꾸기' : '영상 링크 넣기'}</Button>
+      ) : (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={e => {
+            e.preventDefault()
+            void save()
+          }}
+        >
+          <Input
+            aria-label="영상 링크" inputMode="url" autoCapitalize="none" autoComplete="off" placeholder="인스타그램·유튜브 링크 붙여넣기"
+            value={draft} onChange={e => { setDraft(e.target.value); setError(false) }} onFocus={e => e.target.select()} className="h-11" autoFocus
+          />
+          {error && <p role="alert" className="text-sm text-destructive">링크를 찾지 못했습니다. https://로 시작하는 주소를 붙여 넣어 주세요.</p>}
+          <div className="grid grid-cols-2 gap-2">
+            <Button type="button" variant="outline" className="h-11" onClick={close}>취소</Button>
+            <Button type="submit" className="h-11">저장</Button>
+          </div>
+          {ex.videoUrl && (
+            <Button type="button" variant="outline" className="h-11" onClick={() => void clear()}>
+              {EXERCISE_VIDEOS[ex.id] ? '처음 영상으로 되돌리기' : '링크 지우기 (유튜브 검색으로)'}
+            </Button>
+          )}
+        </form>
+      )}
+    </div>
+  )
+}
+
 function MuscleMap({ ex, color }: { ex: Exercise; color: string }) {
   const onMap = (names: string[]) => names.flatMap(n => MUSCLE_ON_MAP[n] ?? []) as Muscle[]
   // 보조 근육은 1번(연한 색), 주로 쓰는 근육은 2번(진한 색)
@@ -111,14 +171,7 @@ export function ExerciseInfo({ exerciseId, onClose }: { exerciseId: string | nul
               <DialogTitle>{ex.name}</DialogTitle>
               <DialogDescription>{ex.nameEn ?? settings.partNames[ex.part]}</DialogDescription>
             </DialogHeader>
-            <a
-              href={EXERCISE_VIDEOS[ex.id] ?? videoSearchUrl(`${ex.nameEn ?? ex.name} 운동 자세`)}
-              target="_blank"
-              rel="noreferrer"
-              className="flex h-11 items-center justify-center rounded-lg border text-sm font-semibold text-primary"
-            >
-              {EXERCISE_VIDEOS[ex.id] ? '자세 영상 보기 (인스타그램)' : '영상 찾기 (유튜브)'}
-            </a>
+            <VideoLink key={ex.id} ex={ex} />
             <Link
               to={`/stats?ex=${encodeURIComponent(ex.id)}`}
               onClick={onClose}

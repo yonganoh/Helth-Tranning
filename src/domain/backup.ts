@@ -1,4 +1,5 @@
 import { templateSets } from './session'
+import { cleanVideoUrl } from './video'
 import type { Condition } from './condition'
 import type { BodyEntry, BodyMetric, Exercise, Meal, MyFood, Plan, Routine, Session, SessionItem, Settings, Stretch } from './types'
 
@@ -141,8 +142,8 @@ export function normalizeBackup(file: BackupFile): BackupFile {
     ...file,
     data: {
       ...d,
-      exercises: d.exercises.map(e => ({
-        ...e,
+      exercises: d.exercises.map(({ videoUrl, ...e }) => ({
+        ...e, ...(isText(videoUrl) && cleanVideoUrl(videoUrl) ? { videoUrl: cleanVideoUrl(videoUrl)! } : {}),
         nameEn: e.nameEn ?? null, restSec: numOrNull(e.restSec), lastUsedAt: numOrNull(e.lastUsedAt),
         featured: Boolean(e.featured), favorite: Boolean(e.favorite), hidden: Boolean(e.hidden), custom: Boolean(e.custom),
         primaryMuscles: texts(e.primaryMuscles), secondaryMuscles: texts(e.secondaryMuscles), images: texts(e.images),

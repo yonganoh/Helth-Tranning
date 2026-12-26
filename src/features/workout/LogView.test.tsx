@@ -24,11 +24,17 @@ beforeEach(async () => {
 })
 afterEach(() => vi.useRealTimers())
 
-const pass = (ms: number) =>
+/** 화면에 글자가 나온 뒤에 붙는 타이머·감지까지 끝나게 한다. 그 전에 시간을 건너뛰면 아무도 못 본다 (setTimeout은 진짜 시계다) */
+const settle = () => act(() => new Promise<void>(done => setTimeout(done, 20)))
+
+const pass = async (ms: number) => {
+  await settle()
   act(() => {
     vi.setSystemTime(Date.now() + ms)
     vi.advanceTimersByTime(300)
   })
+  await settle()
+}
 
 test('지난번 세트가 미리 깔려 있다', async () => {
   render(<Harness />)
@@ -51,7 +57,7 @@ test('다른 앱에 다녀와도 남은 시간이 맞다', async () => {
   await userEvent.click(await screen.findByRole('button', { name: '1세트 완료' }))
   await screen.findByText('휴식 중')
   // 화면이 '앱으로 돌아옴' 감지를 붙일 때까지 기다린다 (사람은 그보다 빨리 앱을 오갈 수 없다)
-  await act(async () => {})
+  await settle()
   act(() => {
     vi.setSystemTime(Date.now() + 60_000)
     document.dispatchEvent(new Event('visibilitychange'))
