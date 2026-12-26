@@ -25,5 +25,10 @@ export const exerciseImageUrls = (path: string): [string, string] => [
   `https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises/${path}`,
 ]
 
+/** 사용자가 고른 자세 영상 (종목 id → 주소). 없는 종목은 유튜브 검색으로 연다 */
+export const EXERCISE_VIDEOS: Record<string, string> = {
+  Barbell_Deadlift: 'https://www.instagram.com/reel/DcqDB7WhMZi/',
+}
+
 /** 유튜브에서 그 동작을 검색한 주소 */
 export const videoSearchUrl = (query: string) => `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`

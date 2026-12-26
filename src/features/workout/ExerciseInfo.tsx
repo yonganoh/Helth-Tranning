@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { db } from '@/db/db'
 import { useSettings } from '@/db/hooks'
 import { matchExercises, setExerciseImageFrom } from '@/db/repo'
-import { exerciseImageUrls, MUSCLE_ON_MAP, musclesKo, videoSearchUrl } from '@/domain/muscles'
+import { EXERCISE_VIDEOS, exerciseImageUrls, MUSCLE_ON_MAP, musclesKo, videoSearchUrl } from '@/domain/muscles'
 import type { Exercise } from '@/domain/types'
 
 function Photos({ ex }: { ex: Exercise }) {
@@ -112,12 +112,12 @@ export function ExerciseInfo({ exerciseId, onClose }: { exerciseId: string | nul
               <DialogDescription>{ex.nameEn ?? settings.partNames[ex.part]}</DialogDescription>
             </DialogHeader>
             <a
-              href={videoSearchUrl(`${ex.nameEn ?? ex.name} 운동 자세`)}
+              href={EXERCISE_VIDEOS[ex.id] ?? videoSearchUrl(`${ex.nameEn ?? ex.name} 운동 자세`)}
               target="_blank"
               rel="noreferrer"
               className="flex h-11 items-center justify-center rounded-lg border text-sm font-semibold text-primary"
             >
-              영상 찾기 (유튜브)
+              {EXERCISE_VIDEOS[ex.id] ? '자세 영상 보기 (인스타그램)' : '영상 찾기 (유튜브)'}
             </a>
             <Link
               to={`/stats?ex=${encodeURIComponent(ex.id)}`}
