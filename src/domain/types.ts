@@ -82,6 +82,8 @@ export interface SetEntry {
   auto?: boolean
   /** 이 세트를 마친 뒤 쉬는 초. 없으면 종목의 쉬는 시간 */
   restSec?: number
+  /** 쉬는 시간을 앱이 세트 종류·횟수로 정한다. big은 데드·스쿼트처럼 더 쉬어야 하는 종목. restSec을 직접 적으면 그 값이 먼저다 */
+  restAuto?: 'normal' | 'big'
   /** 계획한 횟수. 그보다 적게 했을 때만 남는다 */
   target?: number
   /** 계획한 횟수를 못 채운 세트 */

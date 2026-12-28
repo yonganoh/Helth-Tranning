@@ -109,7 +109,7 @@ test('복원 전 다듬기는 세트 종류와 메인 종목·운동법을 그�
   f.data.sessions = [{
     id: 's', date: '2026-11-28', startedAt: 1, endedAt: 2, memo: '', stretchPre: [], stretchPost: [],
     items: [{ exerciseId: 'e', memo: '', main: true, method: 'top_backoff', sets: [
-      { weight: 40, reps: 8, sec: null, km: null, done: true, kind: 'warmup', restSec: 60 },
+      { weight: 40, reps: 8, sec: null, km: null, done: true, kind: 'warmup', restSec: 60, restAuto: 'big' },
       { weight: 80, reps: 6, sec: null, km: null, done: true, kind: 'top', restSec: -5 },
       { weight: 70, reps: 9, sec: null, km: null, done: true, kind: 'nonsense' as never },
     ] }],
@@ -118,6 +118,7 @@ test('복원 전 다듬기는 세트 종류와 메인 종목·운동법을 그�
   expect(item).toMatchObject({ main: true, method: 'top_backoff' })
   expect(item.sets.map(x => x.kind)).toEqual(['warmup', 'top', undefined])
   expect(item.sets.map(x => x.restSec)).toEqual([60, undefined, undefined])
+  expect(item.sets[0].restAuto).toBe('big')
 })
 
 describe('식단이 들어간 백업', () => {

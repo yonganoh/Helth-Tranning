@@ -244,12 +244,31 @@ export function isStaleSession(s: Session, now: number): boolean {
   return s.endedAt === null && daysBetween(s.date, dateKey(now)) > 0 && now - s.startedAt > STALE_AFTER_MS
 }
 
+/**
+ * 탑세트 + 백오프에서 그 세트를 마친 뒤 쉴 초. 무겁고 힘든 세트일수록 길다.
+ * 워밍업 1분(탑세트 직전 2분), 탑세트는 횟수에 따라 4분·3분·2분 30초, 백오프 2분. 데드·스쿼트는 탑·백오프에 1분 더.
+ * 실패했거나 한계까지(RIR 0) 했으면 1분 더, 3회 이상 남겼으면 30초 덜 쉰다. 자동으로 정하지 않는 세트는 null
+ */
+export function autoRest(sets: SetEntry[], i: number): number | null {
+  const s = sets[i]
+  if (!s?.restAuto) return null
+  if (s.kind === 'warmup') return sets[i + 1]?.kind === 'top' ? 120 : 60
+  if (s.kind !== 'top' && s.kind !== 'backoff') return null
+  const reps = s.reps ?? 0
+  const base = s.kind === 'backoff' ? 120 : reps <= 5 ? 240 : reps <= 8 ? 180 : 150
+  const effort = s.failed || s.rir === 0 ? 60 : s.rir !== undefined && s.rir >= 3 ? -30 : 0
+  return base + (s.restAuto === 'big' ? 60 : 0) + effort
+}
+
+/** 그 세트 칸에 보이는 휴식: 직접 적은 값, 없으면 자동으로 정한 값, 그것도 없으면 종목 기본 휴식 */
+export const restOf = (sets: SetEntry[], i: number, exerciseRest: number): number => sets[i]?.restSec ?? autoRest(sets, i) ?? exerciseRest
+
 /** 그 세트를 마친 뒤 쉴 초. 다음이 드랍세트면 바로 이어 하므로 null, 레스트-포즈면 20초 */
 export function restAfter(sets: SetEntry[], i: number, exerciseRest: number): number | null {
   const next = sets[i + 1]?.kind
   if (next === 'drop') return null
   if (next === 'rest_pause') return 20
-  return sets[i]?.restSec ?? exerciseRest
+  return restOf(sets, i, exerciseRest)
 }
 
 /** 휴식 칸 입력. 숫자만 적으면 초("90"), 콜론이 있으면 분:초("1:30"). 10~3600초. 비었거나 잘못 적으면 null */

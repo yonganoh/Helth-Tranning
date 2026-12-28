@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { recentItemsFor, updateExercise } from '@/db/repo'
+import { liftFor } from '@/domain/form'
 import { buildSets, METHOD_IDS, METHOD_NAMES, recommend, workingSets } from '@/domain/method'
 import type { Exercise, MethodConfig, MethodId, SessionItem, SetEntry } from '@/domain/types'
 import type { ItemsStore } from './itemsStore'
@@ -125,6 +126,8 @@ export function MainPanel({ store, itemIndex, item, ex, config, step, weightStep
 
   const method = item.method ?? 'top_backoff'
   const rec = recommend(method, config, recent, step)
+  const lift = liftFor(ex.id, ex.name)
+  const big = lift === 'deadlift' || lift === 'squat'
   const anyDone = item.sets.some(s => s.done)
   const current = Math.max(0, ...item.sets.filter(s => s.kind !== 'warmup').map(s => s.weight ?? 0))
 
@@ -132,14 +135,14 @@ export function MainPanel({ store, itemIndex, item, ex, config, step, weightStep
     await store.update(items => items.map((it, i) => (i === itemIndex ? { ...it, method: next } : it)))
     await updateExercise(ex.id, { method: next })
     // 아직 한 세트도 안 했으면 새 운동법대로 세트를 다시 깐다. 이미 한 세트가 있으면 건드리지 않는다
-    if (!anyDone) onReplaceSets(buildSets(next, config, recommend(next, config, recent, step).weight ?? current, step))
+    if (!anyDone) onReplaceSets(buildSets(next, config, recommend(next, config, recent, step).weight ?? current, step, big))
   }
 
   /** 운동법 설정을 저장하면 세트 수·횟수·백오프 무게가 바로 바뀐다. 이미 한 세트가 있으면 건드리지 않는다 */
   const applyConfig = (next: MethodConfig) => {
     if (anyDone) return
     const nextStep = next.step ?? weightStep
-    onReplaceSets(buildSets(method, next, recommend(method, next, recent, nextStep).weight ?? current, nextStep))
+    onReplaceSets(buildSets(method, next, recommend(method, next, recent, nextStep).weight ?? current, nextStep, big))
   }
 
   return (
@@ -161,8 +164,9 @@ export function MainPanel({ store, itemIndex, item, ex, config, step, weightStep
         </p>
       )}
       <p className="text-sm">{rec.reason}</p>
+      {method === 'top_backoff' && <p className="text-xs text-muted-foreground">세트를 채우면 쉬는 시간도 무게·횟수에 맞춰 들어갑니다. 실패·RIR을 적으면 다시 맞추고, 직접 고친 시간은 그대로 둡니다.</p>}
       {!anyDone && (
-        <Button className="h-11" onClick={() => onReplaceSets(buildSets(method, config, rec.weight ?? current, step))}>
+        <Button className="h-11" onClick={() => onReplaceSets(buildSets(method, config, rec.weight ?? current, step, big))}>
           {rec.weight !== null ? '추천대로 채우기' : '이 무게로 세트 짜기'}
         </Button>
       )}

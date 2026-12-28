@@ -279,3 +279,18 @@ test('메인이 아닌 종목 카드에서 탑세트 자동 무게를 바로 켤
   expect(await screen.findByLabelText('운동법')).toHaveValue('top_backoff')
   expect(screen.queryByRole('button', { name: /횟수 범위/ })).toBeNull()
 })
+
+test('추천대로 채우면 쉬는 시간도 세트마다 들어가고, 한 결과에 따라 도는 타이머까지 바뀐다', async () => {
+  await past('2026-11-21', SQUAT, [s(100, 8, 'top')])
+  await open(SQUAT)
+  render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: '추천대로 채우기' }))
+  await waitFor(() => expect(screen.getByLabelText('1세트 휴식')).toHaveValue('4:00'))
+  expect(screen.getByLabelText('2세트 휴식')).toHaveValue('3:00')
+  await userEvent.click(screen.getByRole('button', { name: '1세트 완료' }))
+  expect(await screen.findByRole('timer')).toHaveTextContent('4:00')
+  const session = (await getActiveSession())!
+  const at = session.items[0].sets.findIndex(x => x.kind === 'top')
+  await db.sessions.toCollection().modify(x => { if (x.id === session.id) x.items[0].sets[at].rir = 0 })
+  await waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('5:00'))
+})

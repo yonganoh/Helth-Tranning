@@ -163,14 +163,16 @@ const make = (weight: number, reps: number, kind?: SetKind): SetEntry => ({
   weight, reps, sec: null, km: null, done: false, ...(kind ? { kind } : {}),
 })
 
-/** 운동법대로 세트를 짠다. weight는 탑세트(또는 본 세트) 무게 */
-export function buildSets(method: MethodId, c: MethodConfig, weight: number, step: number): SetEntry[] {
+/** 운동법대로 세트를 짠다. weight는 탑세트(또는 본 세트) 무게. 탑세트 + 백오프는 쉬는 시간도 자동이다 (big: 데드·스쿼트) */
+export function buildSets(method: MethodId, c: MethodConfig, weight: number, step: number, big = false): SetEntry[] {
   const at = (pct: number) => roundToStep(weight * pct, step)
   const warmups = c.warmup && weight > 0 ? WARMUPS.map(w => make(at(w.pct), w.reps, 'warmup')) : []
   switch (method) {
     case 'top_backoff': {
       const back = backoffWeight(weight, c.topMax, c, step)
+      const restAuto = big ? ('big' as const) : ('normal' as const)
       return [...warmups, make(weight, c.topMax, 'top'), ...Array.from({ length: c.backoffSets }, () => ({ ...make(back, c.backoffReps, 'backoff'), auto: true }))]
+        .map(x => ({ ...x, restAuto }))
     }
     case 'drop': {
       const drops = Array.from({ length: c.drops }, (_, i) => make(at((1 - c.dropPct / 100) ** (i + 1)), c.repMax, 'drop'))

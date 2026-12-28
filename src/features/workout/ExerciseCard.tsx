@@ -16,7 +16,7 @@ import type { DragHandle } from './SortableCards'
 import { DEFAULT_METHOD_CONFIG, KIND_NAMES, syncBackoffs } from '@/domain/method'
 import { exerciseImageUrls } from '@/domain/muscles'
 import { effectiveRest, MIN_REST_SEC } from '@/domain/rest'
-import { applyKind, countedSets, setNames, formatDuration, formatWeight, restAfter } from '@/domain/session'
+import { applyKind, countedSets, setNames, formatDuration, formatWeight, restAfter, restOf } from '@/domain/session'
 import type { Exercise, SetEntry, SetKind } from '@/domain/types'
 import { primeAudio } from '@/lib/alarm'
 import { cn } from '@/lib/utils'
@@ -382,7 +382,7 @@ export function ExerciseCard({
               setName={names[i]}
               layout={layout}
               set={s}
-              restSec={s.restSec ?? exRest}
+              restSec={restOf(item.sets, i, exRest)}
               running={myRunning === i && stopwatch ? stopwatch.elapsed : null}
               planning={planning}
               lbInput={Boolean(ex.lbInput)}
@@ -654,7 +654,7 @@ export function ExerciseCard({
         <DialogContent>
           <DialogHeader className="text-left">
             <DialogTitle>{ex.name} {fromRoutine ? '이 루틴의 휴식' : '기본 휴식'}</DialogTitle>
-            <DialogDescription>{fromRoutine ? '모든 세트의 휴식으로 바꿉니다. 운동을 저장하면 이 루틴에만 남고, 다른 루틴과 종목 기본 휴식은 그대로입니다.' : '휴식을 따로 적지 않은 세트에 씁니다. 다음 운동에도 이어집니다.'}</DialogDescription>
+            <DialogDescription>{fromRoutine ? '모든 세트의 휴식으로 바꿉니다. 운동을 저장하면 이 루틴에만 남고, 다른 루틴과 종목 기본 휴식은 그대로입니다.' : `휴식을 따로 적지 않은 세트에 씁니다. 다음 운동에도 이어집니다.${item.sets.some(x => x.restAuto) ? ' 휴식이 자동인 탑세트·백오프·워밍업에는 쓰지 않습니다.' : ''}`}</DialogDescription>
           </DialogHeader>
           <label className="flex flex-col gap-1 text-sm">
             기본 휴식 (초)

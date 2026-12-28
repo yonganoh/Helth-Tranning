@@ -1,4 +1,4 @@
-import { applyKind, formatVolume, parseRest, restAfter, sessionTotals } from './session'
+import { autoRest, applyKind, formatVolume, parseRest, restAfter, sessionTotals } from './session'
 import type { SetEntry } from './types'
 
 const set = (over: Partial<SetEntry> = {}): SetEntry => ({ weight: 60, reps: 10, sec: null, km: null, done: false, ...over })
@@ -60,4 +60,25 @@ test('formatVolume: 1톤 미만은 kg, 넘으면 톤', () => {
   expect(formatVolume(850)).toBe('850kg')
   expect(formatVolume(3240)).toBe('3.2톤')
   expect(formatVolume(0)).toBe('0kg')
+})
+
+describe('autoRest: 탑세트 + 백오프의 자동 휴식', () => {
+  const a = (extra: object) => set({ restAuto: 'normal', ...extra })
+  const b = (extra: object) => set({ restAuto: 'big', ...extra })
+  const top = (reps: number, extra: object = {}) => autoRest([a({ kind: 'top', reps, ...extra })], 0)
+  test('탑세트는 횟수가 적을수록(무거울수록) 길다', () => {
+    expect([1, 5, 6, 8, 9, 12].map(n => top(n))).toEqual([240, 240, 180, 180, 150, 150])
+  })
+  test('데드·스쿼트는 탑·백오프에 1분 더, 워밍업은 같다', () => {
+    const sets = [b({ kind: 'warmup' }), b({ kind: 'warmup' }), b({ kind: 'top', reps: 8 }), b({ kind: 'backoff', reps: 8 })]
+    expect(sets.map((_, i) => autoRest(sets, i))).toEqual([60, 120, 240, 180])
+  })
+  test('실패·한계까지는 1분 더(겹쳐도 한 번), 3회 이상 남기면 30초 덜', () => {
+    expect([top(8, { failed: true }), top(8, { rir: 0 }), top(8, { failed: true, rir: 0 }), top(8, { rir: 1 }), top(8, { rir: 3 })]).toEqual([240, 240, 240, 180, 150])
+  })
+  test('직접 적은 휴식이 먼저고, 자동이 아닌 세트는 종목 휴식을 쓴다', () => {
+    expect(restAfter([a({ kind: 'top', restSec: 100 })], 0, 90)).toBe(100)
+    expect(restAfter([set({ kind: 'top' })], 0, 90)).toBe(90)
+    expect(restAfter([a({})], 0, 90)).toBe(90)
+  })
 })
