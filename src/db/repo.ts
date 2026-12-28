@@ -1,7 +1,7 @@
 import seed from '@/data/exercises.json'
 import stretchSeed from '@/data/stretches.json'
 import { similarExercise } from '@/domain/exerciseMatch'
-import { dateKey } from '@/domain/date'
+import { dateKey, daysBetween } from '@/domain/date'
 import { DEFAULT_SETTINGS } from '@/domain/parts'
 import { completedItems, initialSets, routineSetsOf, templateSets, workingItems } from '@/domain/session'
 import { applySupersetGroups, normalizeSupersets, supersetGroupsOf } from '@/domain/superset'
@@ -383,6 +383,36 @@ export async function copySessionToPlan(sessionId: string, date: string, how: 'r
     // 이미 메인이 있으면 더하는 종목은 메인이 아니다
     const hasMain = p.items.some(it => it.main)
     return { ...p, items: [...p.items, ...items.map(it => (hasMain ? { ...it, main: false } : it))] }
+  })
+}
+
+/** 끝낸 운동을 다른 날(오늘까지)로 복사하거나 이동한다. 시작 시각은 그 날의 같은 시각, 운동 시간은 그대로 */
+export async function transferSessions(ids: string[], to: string, how: 'copy' | 'move', now: number): Promise<void> {
+  await db.transaction('rw', db.sessions, async () => {
+    for (const id of ids) {
+      const s = await db.sessions.get(id)
+      if (!s || s.endedAt === null) continue
+      const at = new Date(s.startedAt)
+      at.setDate(at.getDate() + daysBetween(s.date, to))
+      const length = s.endedAt - s.startedAt
+      // 오늘로 옮길 때 아직 오지 않은 시각이 되지 않게 한다
+      const startedAt = Math.min(at.getTime(), now - length)
+      const next = { ...structuredClone(s), date: to, startedAt, endedAt: startedAt + length }
+      await db.sessions.put(how === 'copy' ? { ...next, id: crypto.randomUUID() } : next)
+    }
+  })
+}
+
+/** 계획 종목을 다른 날 계획 뒤에 더한다. 이동이면 원래 날에서는 그 종목을 뺀다 */
+export async function transferPlan(from: string, to: string, items: SessionItem[], how: 'copy' | 'move'): Promise<void> {
+  if (from === to || items.length === 0) return
+  const ids = new Set(items.map(it => it.exerciseId))
+  await db.transaction('rw', db.plans, async () => {
+    await updatePlan(to, p => {
+      const hasMain = p.items.some(it => it.main)
+      return { ...p, items: [...p.items, ...structuredClone(items).map(it => (hasMain ? { ...it, main: false } : it))] }
+    })
+    if (how === 'move') await updatePlan(from, p => ({ ...p, items: p.items.filter(it => !ids.has(it.exerciseId)) }))
   })
 }
 

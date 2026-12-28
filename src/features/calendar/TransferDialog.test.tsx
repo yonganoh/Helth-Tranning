@@ -1,0 +1,83 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { getPlan, sessionsOn, updatePlan } from '@/db/repo'
+import { BENCH, resetDb, seedFinished, SQUAT } from '@/test/fixtures'
+import { TransferDialog } from './TransferDialog'
+
+const TODAY = '2026-11-28'
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 10, 28, 9, 0))
+  await resetDb()
+  await seedFinished('2026-11-27', [[SQUAT, [[80, 8]]]], 52)
+})
+afterEach(() => vi.useRealTimers())
+
+const plan = (date: string, ...ids: string[]) =>
+  updatePlan(date, p => ({ ...p, items: ids.map(exerciseId => ({ exerciseId, sets: [{ weight: 60, reps: 8, sec: null, km: null, done: false }], memo: '' })) }))
+const open = (from: string, to: string) => {
+  const onDone = vi.fn()
+  render(<TransferDialog from={from} to={to} todayKey={TODAY} onDone={onDone} onClose={() => {}} />)
+  return onDone
+}
+const press = async (name: string) => userEvent.click(await screen.findByRole('button', { name }))
+const planIds = async (d: string) => (await getPlan(d))?.items.map(i => i.exerciseId)
+
+test('기록을 이동하면 원래 날에서 없어지고 시간·세트는 그대로다', async () => {
+  const [before] = await sessionsOn('2026-11-27')
+  const done = open('2026-11-27', '2026-11-25')
+  await press('이동')
+  await waitFor(() => expect(done).toHaveBeenCalledWith('2026-11-25'))
+  expect(await sessionsOn('2026-11-27')).toEqual([])
+  const [after] = await sessionsOn('2026-11-25')
+  expect(after).toMatchObject({ id: before.id, items: before.items })
+  expect(after.endedAt! - after.startedAt).toBe(52 * 60_000)
+  expect(before.startedAt - after.startedAt).toBe(2 * 86_400_000)
+})
+
+test('기록을 복사하면 두 날에 다 있고 서로 다른 기록이다', async () => {
+  const done = open('2026-11-27', '2026-11-25')
+  await press('복사')
+  await waitFor(() => expect(done).toHaveBeenCalled())
+  expect((await sessionsOn('2026-11-27'))[0].id).not.toBe((await sessionsOn('2026-11-25'))[0].id)
+})
+
+test('오늘로 옮겨도 아직 오지 않은 시각이 되지 않는다', async () => {
+  const done = open('2026-11-27', TODAY)
+  await press('이동')
+  await waitFor(() => expect(done).toHaveBeenCalled())
+  expect((await sessionsOn(TODAY))[0].endedAt).toBeLessThanOrEqual(Date.now())
+})
+
+test('기록을 미래로 끌면 계획으로 복사만 된다', async () => {
+  const done = open('2026-11-27', '2026-11-30')
+  expect(await screen.findByRole('button', { name: '이동' })).toBeDisabled()
+  await press('계획으로 복사')
+  await waitFor(() => expect(done).toHaveBeenCalled())
+  expect(await planIds('2026-11-30')).toEqual([SQUAT])
+  expect(await sessionsOn('2026-11-27')).toHaveLength(1)
+})
+
+test('계획을 이동하면 있던 계획 뒤에 더하고 원래 날에서는 없앤다', async () => {
+  await plan('2026-11-29', BENCH)
+  await plan('2026-11-30', SQUAT)
+  const done = open('2026-11-29', '2026-11-30')
+  expect(await screen.findByRole('status')).toHaveTextContent('계획 뒤에 더합니다')
+  await press('이동')
+  await waitFor(() => expect(done).toHaveBeenCalled())
+  expect(await planIds('2026-11-30')).toEqual([SQUAT, BENCH])
+  expect(await planIds('2026-11-29')).toBeUndefined()
+})
+
+test('계획은 지난 날로 못 옮기고, 날짜를 고쳐 다음 달로 보낼 수 있다', async () => {
+  await plan('2026-11-29', BENCH)
+  const done = open('2026-11-29', '2026-11-26')
+  expect(await screen.findByRole('button', { name: '이동' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: '복사' })).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('옮길 날짜'), { target: { value: '2026-12-02' } })
+  await waitFor(() => expect(screen.getByRole('button', { name: '복사' })).toBeEnabled())
+  await press('복사')
+  await waitFor(() => expect(done).toHaveBeenCalledWith('2026-12-02'))
+  expect(await planIds('2026-12-02')).toEqual([BENCH])
+  expect(await planIds('2026-11-29')).toEqual([BENCH])
+})
