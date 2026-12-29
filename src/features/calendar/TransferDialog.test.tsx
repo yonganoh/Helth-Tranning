@@ -81,3 +81,20 @@ test('계획은 지난 날로 못 옮기고, 날짜를 고쳐 다음 달로 보�
   expect(await planIds('2026-12-02')).toEqual([BENCH])
   expect(await planIds('2026-11-29')).toEqual([BENCH])
 })
+
+test('기록을 오늘로 복사하면 완료 기록이 아니라 계획이 된다', async () => {
+  const done = open('2026-11-27', TODAY)
+  await press('계획으로 복사')
+  await waitFor(() => expect(done).toHaveBeenCalledWith(TODAY))
+  expect(await sessionsOn(TODAY)).toEqual([])
+  const items = (await getPlan(TODAY))!.items
+  expect(items.map(i => i.exerciseId)).toEqual([SQUAT])
+  expect(items[0].sets).toMatchObject([{ weight: 80, reps: 8, done: false }])
+  expect(await sessionsOn('2026-11-27')).toHaveLength(1)
+})
+
+test('오늘 이미 한 종목은 계획에 보이지 않는다고 알려 준다', async () => {
+  await seedFinished(TODAY, [[SQUAT, [[80, 8]]]], 30)
+  open('2026-11-27', TODAY)
+  expect(await screen.findByRole('status')).toHaveTextContent('이미 한 종목')
+})

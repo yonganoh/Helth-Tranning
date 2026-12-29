@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { requestDriveBackup } from '@/db/driveSync'
-import { copySessionToPlan, getPlan, planItemsLeft, sessionsOn, transferPlan, transferSessions } from '@/db/repo'
+import { copySessionToPlan, exercisesInSessionsOn, getPlan, planItemsLeft, sessionsOn, transferPlan, transferSessions } from '@/db/repo'
 import { parseDateKey } from '@/domain/date'
 
 const dayText = (key: string) => {
@@ -25,21 +25,23 @@ export function TransferDialog({ from, to: dropped, todayKey, onDone, onClose }:
     const items = sessions.length > 0 ? [] : from > todayKey ? ((await getPlan(from))?.items ?? []) : await planItemsLeft(from)
     return { sessions, items }
   }, [from, todayKey])
-  const target = useLiveQuery(async () => ({ key: to, records: (await sessionsOn(to)).length, plan: Boolean(await getPlan(to)) }), [to])
+  const target = useLiveQuery(async () => ({ key: to, records: (await sessionsOn(to)).length, plan: Boolean(await getPlan(to)), done: await exercisesInSessionsOn(to) }), [to])
   if (!source || !target) return null
 
   const isRecord = source.sessions.length > 0
   const future = to > todayKey
+  // 한 운동을 오늘이나 그 뒤로 복사하면 아직 하지 않은 것이므로 계획이 된다. 지난 날에는 계획이 없어 기록으로 복사한다
+  const asPlan = isRecord && to >= todayKey
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(to) && to !== from
   // 한 운동 기록은 아직 오지 않은 날로 옮길 수 없고, 계획은 지난 날에 세울 수 없다
   const canCopy = valid && (isRecord || to >= todayKey)
   const canMove = canCopy && !(isRecord && future)
-  const joins = isRecord && !future ? target.records > 0 : target.plan
+  const joins = isRecord && !asPlan ? target.records > 0 : target.plan
 
   const run = async (how: 'copy' | 'move') => {
     setBusy(true)
     if (!isRecord) await transferPlan(from, to, source.items, how)
-    else if (future) for (const s of source.sessions) await copySessionToPlan(s.id, to, 'append')
+    else if (how === 'copy' && asPlan) for (const s of source.sessions) await copySessionToPlan(s.id, to, 'append')
     else await transferSessions(source.sessions.map(s => s.id), to, how, Date.now())
     void requestDriveBackup()
     onDone(to)
@@ -49,6 +51,8 @@ export function TransferDialog({ from, to: dropped, todayKey, onDone, onClose }:
     ? '다른 날짜를 골라 주세요.'
     : isRecord && future
       ? '아직 오지 않은 날이라 계획으로 복사합니다. 한 운동 기록은 미래로 이동할 수 없습니다.'
+      : asPlan
+        ? `복사하면 아직 하지 않은 계획으로 들어가고, 이동하면 완료한 기록 그대로 옮깁니다.${source.sessions.some(s => s.items.some(it => target.done.has(it.exerciseId))) ? ' 오늘 이미 한 종목은 계획에 보이지 않습니다.' : ''}`
       : !canCopy
         ? '계획은 오늘부터 세울 수 있습니다. 오늘 이후 날짜를 골라 주세요.'
         : joins
@@ -68,7 +72,7 @@ export function TransferDialog({ from, to: dropped, todayKey, onDone, onClose }:
         </label>
         {note && <p role="status" className="text-sm text-muted-foreground">{note}</p>}
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" className="h-12" disabled={!canCopy || busy} onClick={() => void run('copy')}>{isRecord && future ? '계획으로 복사' : '복사'}</Button>
+          <Button variant="outline" className="h-12" disabled={!canCopy || busy} onClick={() => void run('copy')}>{asPlan ? '계획으로 복사' : '복사'}</Button>
           <Button className="h-12" disabled={!canMove || busy} onClick={() => void run('move')}>이동</Button>
         </div>
         <Button variant="ghost" className="h-11" onClick={onClose}>취소</Button>

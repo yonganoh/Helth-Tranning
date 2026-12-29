@@ -484,6 +484,22 @@ export async function recentSetsFor(exerciseId: string, n = 10): Promise<{ set: 
   return out
 }
 
+/**
+ * 그 종목을 한 최근 n번의 끝낸 운동에서 불러올 세트(완료한 것만, 워밍업 포함). 못 채운 세트는 계획했던 횟수로.
+ * 그날 한 무게 그대로 쓰도록 백오프의 자동 계산 표시는 지운다
+ */
+export async function recentSetListsFor(exerciseId: string, n = 5): Promise<{ date: string; sets: SetEntry[] }[]> {
+  const rows = await db.sessions.orderBy('startedAt').reverse().toArray()
+  const out: { date: string; sets: SetEntry[] }[] = []
+  for (const s of rows) {
+    if (s.endedAt === null || !workingItems(s).some(it => it.exerciseId === exerciseId)) continue
+    const sets = completedItems(s).filter(it => it.exerciseId === exerciseId).flatMap(it => it.sets)
+    out.push({ date: s.date, sets: templateSets(sets).map(({ auto: _auto, ...x }) => x) })
+    if (out.length >= n) break
+  }
+  return out
+}
+
 export async function saveSession(s: Session): Promise<void> {
   await db.sessions.put(s)
 }

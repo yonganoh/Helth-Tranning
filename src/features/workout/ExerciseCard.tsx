@@ -24,6 +24,7 @@ import { ExerciseInfo } from './ExerciseInfo'
 import { MainHint, MainPanel } from './MainPanel'
 import { RangeDialog } from './RangeDialog'
 import { RmDialog } from './RmDialog'
+import { RecentSetsDialog } from './RecentSetsDialog'
 import { layoutFor, SetHeader, SetRow } from './SetRow'
 import type { ItemsStore } from './itemsStore'
 import type { Stopwatch } from './useStopwatch'
@@ -127,6 +128,7 @@ export function ExerciseCard({
   const [restDraft, setRestDraft] = useState<string | null>(null)
   const [showInfo, setShowInfo] = useState(false)
   const [showRm, setShowRm] = useState(false)
+  const [recentOpen, setRecentOpen] = useState(false)
   const [rangeOpen, setRangeOpen] = useState(false)
   /** 추천 무게를 보여 줄 세트: 방금 고친 세트, 없으면 다음에 할 세트 */
   const [hintFor, setHintFor] = useState<number | null>(null)
@@ -255,6 +257,17 @@ export function ExerciseCard({
     patchSets(sets => sets.slice(0, -1))
   }
 
+  /** 고른 날의 세트를 깐다. 이미 완료한 세트는 앞에 그대로 두고 그 뒤를 바꾼다 */
+  const loadRecent = (recent: SetEntry[]) => {
+    setHintFor(null)
+    void store.update(items => items.map((it, i) => {
+      if (i !== itemIndex) return it
+      const { progressed: _progressed, ...rest } = it
+      const done = it.sets.filter(s => s.done)
+      return { ...rest, sets: [...done, ...recent.slice(done.length)] }
+    }))
+  }
+
   const kindChoices = item.sets.some(s => s.kind === 'rest_pause') || item.method === 'rest_pause' ? [...KIND_CHOICES, 'rest_pause' as const] : KIND_CHOICES
   const menuAction = (fn: () => void) => () => {
     setMenu(false)
@@ -305,6 +318,7 @@ export function ExerciseCard({
           <MoreVertical className="size-5" aria-hidden />
         </button>
       </div>
+      <RecentSetsDialog ex={ex} doneCount={doneCount} open={recentOpen} onOpenChange={setRecentOpen} onPick={loadRecent} />
       <ExerciseInfo exerciseId={showInfo ? ex.id : null} onClose={() => setShowInfo(false)} />
       {ex.mode === 'weight_reps' && (
         <RmDialog ex={ex} sets={item.sets} step={step} open={showRm} onOpenChange={setShowRm}
@@ -429,6 +443,12 @@ export function ExerciseCard({
               마지막 세트 삭제
             </Button>
           </div>
+
+          {mode !== 'edit' && (
+            <Button variant="outline" className="h-11" disabled={myRunning !== null} onClick={() => setRecentOpen(true)}>
+              최근 세트 불러오기
+            </Button>
+          )}
 
           {ex.mode === 'weight_reps' && !item.main && mode !== 'edit' && (
             <Button variant="outline" className="h-11" onClick={() => void store.update(items => withMain(items, itemIndex, exercises))}>
