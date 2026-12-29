@@ -243,3 +243,15 @@ test('같은 종목이 든 다른 루틴은 따라오지 않는다: 가슴 루�
   expect((await routinesFor('back'))[0].sets?.[PU].map(x => [x.reps, x.restSec])).toEqual([[6, 20]])
   expect((await routinesFor('chest'))[0].sets?.[PU].map(x => [x.reps, x.restSec])).toEqual([[10, 15]])
 })
+
+test('운동을 저장하면 고치거나 지운 메모도 그 루틴에만 저장된다', async () => {
+  const sets = { [BENCH]: [{ weight: 60, reps: 8, sec: null, km: null, done: false }], [FLY]: [{ weight: 10, reps: 12, sec: null, km: null, done: false }] }
+  const a = await addRoutine({ part: 'chest', name: 'A', exerciseIds: [BENCH, FLY], sets, memos: { [BENCH]: '옛 메모', [FLY]: '지울 메모' } })
+  const b = await addRoutine({ part: 'chest', name: 'B', exerciseIds: [BENCH], sets, memos: { [BENCH]: 'B 메모' } })
+  const s = await startSession(1000)
+  await addRoutineToSession(s.id, a)
+  await updateSession(s.id, x => ({ ...x, items: x.items.map(it => ({ ...it, memo: it.exerciseId === BENCH ? '새 메모' : '', sets: it.sets.map(e => ({ ...e, done: true })) })) }))
+  await finishSession(s.id, 2000)
+  expect((await db.routines.get(a.id))?.memos).toEqual({ [BENCH]: '새 메모' })
+  expect((await db.routines.get(b.id))?.memos).toEqual({ [BENCH]: 'B 메모' })
+})

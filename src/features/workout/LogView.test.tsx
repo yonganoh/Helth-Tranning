@@ -132,7 +132,7 @@ test('세트 추가는 마지막 세트 값을 복사하고, 마지막 세트를
 test('종목 메모가 저장된다', async () => {
   render(<Harness />)
   await userEvent.type(await screen.findByLabelText('종목 메모'), '어깨 조심')
-  await userEvent.tab()
+  await userEvent.click(screen.getByRole('button', { name: '메모 저장' }))
   await waitFor(async () => expect((await getActiveSession())?.items[0].memo).toBe('어깨 조심'))
 })
 

@@ -3,7 +3,7 @@ import stretchSeed from '@/data/stretches.json'
 import { similarExercise } from '@/domain/exerciseMatch'
 import { dateKey, daysBetween } from '@/domain/date'
 import { DEFAULT_SETTINGS } from '@/domain/parts'
-import { completedItems, initialSets, routineSetsOf, templateSets, workingItems } from '@/domain/session'
+import { completedItems, initialSets, routineMemosOf, routineSetsOf, templateSets, workingItems } from '@/domain/session'
 import { applySupersetGroups, normalizeSupersets, supersetGroupsOf } from '@/domain/superset'
 import { assess } from '@/domain/condition'
 import { conditionOn } from './condition'
@@ -519,21 +519,26 @@ export async function finishSession(id: string, now: number): Promise<'saved' | 
   return 'saved'
 }
 
-/** 루틴에서 불러온 종목의 세트(무게·횟수·휴식)를 그 루틴에만 다시 저장한다. 안 한 종목, 다른 루틴, 루틴의 종목 구성은 그대로 */
+/** 루틴에서 불러온 종목의 세트(무게·횟수·휴식)와 메모를 그 루틴에만 다시 저장한다. 안 한 종목, 다른 루틴, 루틴의 종목 구성은 그대로 */
 async function refreshRoutines(sources: Record<string, string>, items: SessionItem[]): Promise<void> {
   const done = routineSetsOf(items)
+  const doneMemos = routineMemosOf(items)
   await db.transaction('rw', db.routines, async () => {
     for (const routineId of new Set(Object.values(sources))) {
       const r = await db.routines.get(routineId)
       if (!r) continue
       const sets = { ...(r.sets ?? {}) }
+      const memos = { ...(r.memos ?? {}) }
       let changed = false
       for (const exId of r.exerciseIds) {
         if (sources[exId] !== routineId || !done[exId]) continue
         sets[exId] = done[exId]
+        // 메모도 마지막으로 적은 것을 따른다. 지웠으면 루틴에서도 지운다
+        if (doneMemos[exId]) memos[exId] = doneMemos[exId]
+        else delete memos[exId]
         changed = true
       }
-      if (changed) await db.routines.update(routineId, { sets })
+      if (changed) await db.routines.update(routineId, { sets, memos })
     }
   })
 }

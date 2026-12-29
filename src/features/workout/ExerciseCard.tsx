@@ -22,6 +22,7 @@ import { primeAudio } from '@/lib/alarm'
 import { cn } from '@/lib/utils'
 import { ExerciseInfo } from './ExerciseInfo'
 import { MainHint, MainPanel } from './MainPanel'
+import { MemoField } from './MemoField'
 import { RangeDialog } from './RangeDialog'
 import { RmDialog } from './RmDialog'
 import { RecentSetsDialog } from './RecentSetsDialog'
@@ -118,13 +119,6 @@ export function ExerciseCard({
   const editing = mode !== 'live'
   const planning = mode === 'plan'
   const ex = item ? exercises.get(item.exerciseId) : undefined
-  const [memo, setMemo] = useState(item?.memo ?? '')
-  // 저장된 메모가 바뀌면(순서를 바꿔 다른 기록이 이 자리에 오면) 칸을 맞춘다
-  const [syncedMemo, setSyncedMemo] = useState(item?.memo ?? '')
-  if (item && item.memo !== syncedMemo) {
-    setSyncedMemo(item.memo)
-    setMemo(item.memo)
-  }
   const [restDraft, setRestDraft] = useState<string | null>(null)
   const [maxDraft, setMaxDraft] = useState<string | null>(null)
   const [showInfo, setShowInfo] = useState(false)
@@ -491,16 +485,10 @@ export function ExerciseCard({
             </Button>
           )}
 
-          <Input
-            aria-label="종목 메모"
-            placeholder="메모 (선택)"
-            value={memo}
-            onChange={e => setMemo(e.target.value)}
-            onBlur={() => {
-              if (memo === item.memo) return
-              void store.update(items => items.map((it, i) => (i === itemIndex ? { ...it, memo } : it)))
-            }}
-            className="h-11"
+          <MemoField
+            key={`${itemIndex}:${ex.id}`}
+            saved={item.memo ?? ''}
+            onSave={memo => void store.update(items => items.map((it, i) => (i === itemIndex ? { ...it, memo } : it)))}
           />
         </>
       )}
