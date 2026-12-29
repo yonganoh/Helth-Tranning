@@ -143,8 +143,9 @@ export function normalizeBackup(file: BackupFile): BackupFile {
     ...file,
     data: {
       ...d,
-      exercises: d.exercises.map(({ videoUrl, ...e }) => ({
+      exercises: d.exercises.map(({ videoUrl, restMaxSec, ...e }) => ({
         ...e, ...(isText(videoUrl) && cleanVideoUrl(videoUrl) ? { videoUrl: cleanVideoUrl(videoUrl)! } : {}),
+        ...(isNum(restMaxSec) && restMaxSec >= 10 ? { restMaxSec: Math.min(3600, Math.round(restMaxSec)) } : {}),
         nameEn: e.nameEn ?? null, restSec: numOrNull(e.restSec), lastUsedAt: numOrNull(e.lastUsedAt),
         featured: Boolean(e.featured), favorite: Boolean(e.favorite), hidden: Boolean(e.hidden), custom: Boolean(e.custom),
         primaryMuscles: texts(e.primaryMuscles), secondaryMuscles: texts(e.secondaryMuscles), images: texts(e.images),

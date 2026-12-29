@@ -15,8 +15,8 @@ import { bestOf, roundDownTo, weightForReps } from '@/domain/rm'
 import type { DragHandle } from './SortableCards'
 import { DEFAULT_METHOD_CONFIG, KIND_NAMES, syncBackoffs } from '@/domain/method'
 import { exerciseImageUrls } from '@/domain/muscles'
-import { effectiveRest, MIN_REST_SEC } from '@/domain/rest'
-import { applyKind, countedSets, setNames, formatDuration, formatWeight, restAfter, restOf } from '@/domain/session'
+import { defaultRestMax, effectiveRest, MIN_REST_SEC, restMaxOf } from '@/domain/rest'
+import { applyKind, countedSets, setNames, formatDuration, formatWeight, parseRest, restAfter, restOf } from '@/domain/session'
 import type { Exercise, SetEntry, SetKind } from '@/domain/types'
 import { primeAudio } from '@/lib/alarm'
 import { cn } from '@/lib/utils'
@@ -126,6 +126,7 @@ export function ExerciseCard({
     setMemo(item.memo)
   }
   const [restDraft, setRestDraft] = useState<string | null>(null)
+  const [maxDraft, setMaxDraft] = useState<string | null>(null)
   const [showInfo, setShowInfo] = useState(false)
   const [showRm, setShowRm] = useState(false)
   const [recentOpen, setRecentOpen] = useState(false)
@@ -140,7 +141,7 @@ export function ExerciseCard({
 
   // 휴식 중에 그 세트 휴식 칸이나 종목 기본 휴식을 바꾸면 돌고 있는 타이머도 바뀐 만큼 움직인다
   const sourceIndex = restSource?.index ?? null
-  const liveRest = item && ex && sourceIndex !== null && sourceIndex < item.sets.length ? restAfter(item.sets, sourceIndex, effectiveRest(ex, settings)) : null
+  const liveRest = item && ex && sourceIndex !== null && sourceIndex < item.sets.length ? restAfter(item.sets, sourceIndex, effectiveRest(ex, settings), restMaxOf(ex)) : null
   useEffect(() => {
     if (liveRest !== null && restSource && liveRest !== restSource.sec) onRestRetarget(liveRest)
   }, [liveRest, restSource, onRestRetarget])
@@ -149,6 +150,7 @@ export function ExerciseCard({
 
 
   const exRest = effectiveRest(ex, settings)
+  const restMax = restMaxOf(ex)
   const methodConfig = { ...DEFAULT_METHOD_CONFIG, ...ex.methodConfig }
   const step = methodConfig.step ?? settings.weightStep
   const canBeMain = ex.mode === 'weight_reps' || ex.mode === 'reps'
@@ -207,7 +209,7 @@ export function ExerciseCard({
   }
 
   const restFor = (i: number, sets = item.sets) => {
-    const sec = restAfter(sets, i, exRest)
+    const sec = restAfter(sets, i, exRest, restMax)
     if (sec === null) onRestStop()
     else onRestStart(sec, { item: itemIndex, index: i })
   }
@@ -396,7 +398,7 @@ export function ExerciseCard({
               setName={names[i]}
               layout={layout}
               set={s}
-              restSec={restOf(item.sets, i, exRest)}
+              restSec={restOf(item.sets, i, exRest, restMax)}
               running={myRunning === i && stopwatch ? stopwatch.elapsed : null}
               planning={planning}
               lbInput={Boolean(ex.lbInput)}
@@ -647,6 +649,11 @@ export function ExerciseCard({
                 {fromRoutine ? '이 루틴의 휴식' : '이 종목 기본 휴식'} ({formatDuration(exRest)})
               </Button>
             )}
+            {item.sets.some(x => x.restAuto) && (
+              <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => setMaxDraft(formatDuration(restMax)))}>
+                자동 휴식 최대 ({formatDuration(restMax)})
+              </Button>
+            )}
             {!isLast && groupEnd === itemIndex && (
               <Button variant="outline" className="h-12 justify-start" onClick={menuAction(() => void store.update(items => linkWithNext(items, itemIndex)))}>
                 아래 종목과 슈퍼세트로 묶기
@@ -667,6 +674,32 @@ export function ExerciseCard({
               종목 삭제
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={maxDraft !== null} onOpenChange={open => !open && setMaxDraft(null)}>
+        <DialogContent>
+          <DialogHeader className="text-left">
+            <DialogTitle>자동 휴식 최대</DialogTitle>
+            <DialogDescription>{ex.name}의 탑세트·백오프 자동 휴식은 실패해도 이 시간을 넘지 않습니다. 모든 루틴에 쓰고, 직접 적은 휴식은 그대로입니다. 비우면 기본값 {formatDuration(defaultRestMax(ex))}로 돌아갑니다.</DialogDescription>
+          </DialogHeader>
+          <label className="flex flex-col gap-1 text-sm">
+            최대 휴식 (분:초)
+            <Input value={maxDraft ?? ''} onChange={e => setMaxDraft(e.target.value)} className="num h-11" />
+          </label>
+          <DialogFooter>
+            <Button variant="outline" className="h-11" onClick={() => setMaxDraft(null)}>취소</Button>
+            <Button
+              className="h-11"
+              disabled={maxDraft !== null && maxDraft.trim() !== '' && parseRest(maxDraft) === null}
+              onClick={() => {
+                void updateExercise(ex.id, { restMaxSec: parseRest(maxDraft ?? '') ?? undefined })
+                setMaxDraft(null)
+              }}
+            >
+              저장
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

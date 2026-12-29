@@ -76,6 +76,13 @@ describe('autoRest: 탑세트 + 백오프의 자동 휴식', () => {
   test('실패·한계까지는 1분 더(겹쳐도 한 번), 3회 이상 남기면 30초 덜', () => {
     expect([top(8, { failed: true }), top(8, { rir: 0 }), top(8, { failed: true, rir: 0 }), top(8, { rir: 1 }), top(8, { rir: 3 })]).toEqual([240, 240, 240, 180, 150])
   })
+  test('못 채운 탑세트는 계획한 횟수로 계산한다', () => {
+    expect(top(5, { target: 8, failed: true })).toBe(240)
+  })
+  test('종목별 최대를 넘지 않고, 직접 적은 휴식은 막지 않는다', () => {
+    expect(restAfter([a({ kind: 'top', reps: 5, failed: true })], 0, 90, 180)).toBe(180)
+    expect(restAfter([a({ kind: 'top', restSec: 400 })], 0, 90, 180)).toBe(400)
+  })
   test('직접 적은 휴식이 먼저고, 자동이 아닌 세트는 종목 휴식을 쓴다', () => {
     expect(restAfter([a({ kind: 'top', restSec: 100 })], 0, 90)).toBe(100)
     expect(restAfter([set({ kind: 'top' })], 0, 90)).toBe(90)

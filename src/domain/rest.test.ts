@@ -24,3 +24,12 @@ test('formatClock', () => {
   expect(formatClock(5)).toBe('0:05')
   expect(formatClock(600)).toBe('10:00')
 })
+
+test('자동 휴식 최대는 종목 종류에 맞춘다', async () => {
+  const { defaultRestMax } = await import('./rest')
+  const of = (name: string, part = 'back', id = 'custom-1') => defaultRestMax({ id, name, part: part as never })
+  expect([of('데드리프트'), of('바벨 스쿼트', 'leg')]).toEqual([300, 300])
+  expect(of('벤치프레스', 'chest')).toBe(240)
+  expect([of('티바로우'), of('라잉 티바 로우'), of('덤벨 스티프 데드리프트'), of('덤벨 벤치프레스', 'chest'), of('레그프레스', 'leg'), of('랫풀다운')]).toEqual([180, 180, 180, 180, 180, 180])
+  expect([of('바벨컬', 'arm'), of('스트레이트암 풀다운'), of('라잉 레그컬', 'leg'), of('사이드 레터럴 레이즈', 'shoulder')]).toEqual([120, 120, 120, 120])
+})

@@ -14,6 +14,8 @@ export interface Exercise {
   mode: RecordMode
   /** null이면 설정의 기본 쉬는 시간을 쓴다 */
   restSec: number | null
+  /** 탑세트·백오프의 자동 휴식이 넘지 않을 초. 없으면 종목 종류에 맞춘 값 (restMaxOf) */
+  restMaxSec?: number
   featured: boolean
   favorite: boolean
   hidden: boolean
