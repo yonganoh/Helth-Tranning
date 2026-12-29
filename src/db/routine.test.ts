@@ -1,6 +1,6 @@
 import { db } from './db'
 import { exportBackup, importBackup } from './backup'
-import { addRoutine, overwriteRoutine, updateExercise, addRoutineToPlan, addRoutineToSession, deleteRoutine, moveRoutineExercise, ensureSeeded, getPlan, getSession, nextRoutineName, renameRoutine, routinesFor, startSession, finishSession, updateSession } from './repo'
+import { addItem, addPlanItem, addRoutine, overwriteRoutine, updateExercise, addRoutineToPlan, addRoutineToSession, deleteRoutine, moveRoutineExercise, ensureSeeded, getPlan, getSession, nextRoutineName, renameRoutine, routinesFor, startSession, finishSession, updateSession } from './repo'
 import { routineMemosOf, routineSetsOf } from '@/domain/session'
 import { supersetGroupsOf } from '@/domain/superset'
 
@@ -254,4 +254,23 @@ test('운동을 저장하면 고치거나 지운 메모도 그 루틴에만 저�
   await finishSession(s.id, 2000)
   expect((await db.routines.get(a.id))?.memos).toEqual({ [BENCH]: '새 메모' })
   expect((await db.routines.get(b.id))?.memos).toEqual({ [BENCH]: 'B 메모' })
+})
+
+test('하나씩 더한 종목은 지난번 메모가 따라오고, 지웠으면 따라오지 않는다. 루틴은 루틴의 메모만 쓴다', async () => {
+  const run = async (at: number, memo?: string) => {
+    const s = await startSession(at)
+    const added = (await addItem(s.id, BENCH)).items[0].memo
+    await updateSession(s.id, x => ({ ...x, items: x.items.map(it => ({ ...it, memo: memo ?? it.memo, sets: it.sets.map(e => ({ ...e, done: true })) })) }))
+    await finishSession(s.id, at + 1)
+    return added
+  }
+  expect(await run(1000, '그립 좁게')).toBe('')
+  expect(await run(2000)).toBe('그립 좁게')
+  expect((await addPlanItem('2030-01-01', BENCH)).items[0].memo).toBe('그립 좁게')
+  const r = await addRoutine({ part: 'chest', name: 'A', exerciseIds: [BENCH] })
+  const s = await startSession(3000)
+  expect((await addRoutineToSession(s.id, r))!.items[0].memo).toBe('')
+  await db.sessions.delete(s.id)
+  expect(await run(4000, '')).toBe('그립 좁게')
+  expect(await run(5000)).toBe('')
 })

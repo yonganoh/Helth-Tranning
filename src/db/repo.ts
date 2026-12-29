@@ -234,10 +234,12 @@ export async function startSession(now: number): Promise<Session> {
 }
 
 /** sets: 루틴에 저장해 둔 세트. 없으면 지난 기록으로 채운다 */
-export async function addItem(sessionId: string, exerciseId: string, sets?: SetEntry[], memo = ''): Promise<Session> {
+export async function addItem(sessionId: string, exerciseId: string, sets?: SetEntry[], memo?: string): Promise<Session> {
   const [s, ex] = await Promise.all([db.sessions.get(sessionId), db.exercises.get(exerciseId)])
   if (!s || !ex) throw new Error('운동 또는 종목을 찾을 수 없습니다')
-  const item: SessionItem = { exerciseId, sets: sets?.length ? templateSets(sets) : initialSets(ex, await lastItemFor(exerciseId)), memo }
+  const last = await lastItemFor(exerciseId)
+  // 메모를 정해 주지 않으면(하나씩 더할 때) 지난번에 적은 메모가 따라온다. 루틴은 루틴의 메모만 쓴다
+  const item: SessionItem = { exerciseId, sets: sets?.length ? templateSets(sets) : initialSets(ex, last), memo: memo ?? last?.memo ?? '' }
   // 지난 운동에서 메인이었던 근력 종목을 고르면 메인이 된다. 처음 하는 종목·웜업 종목은 메인이 되지 않는다
   // 운동법은 그 종목에서 지난번에 쓴 것, 없으면 기본값. 지난 날짜의 끝난 운동에 더하는 종목은 메인으로 삼지 않는다
   if (s.endedAt === null && canBeMain(ex) && !s.items.some(it => it.main) && (await wasMainLastTime(exerciseId))) {
@@ -325,10 +327,12 @@ export async function deletePlan(date: string): Promise<void> {
 }
 
 /** 계획에 종목을 더한다. 지난번 값이 깔리고, 계획에 메인이 없으면 첫 근력 종목이 메인이 된다 */
-export async function addPlanItem(date: string, exerciseId: string, sets?: SetEntry[], memo = ''): Promise<Plan> {
+export async function addPlanItem(date: string, exerciseId: string, sets?: SetEntry[], memo?: string): Promise<Plan> {
   const ex = await db.exercises.get(exerciseId)
   if (!ex) throw new Error('종목을 찾을 수 없습니다')
-  const item: SessionItem = { exerciseId, sets: sets?.length ? templateSets(sets) : initialSets(ex, await lastItemFor(exerciseId)), memo }
+  const last = await lastItemFor(exerciseId)
+  // 메모를 정해 주지 않으면(하나씩 더할 때) 지난번에 적은 메모가 따라온다. 루틴은 루틴의 메모만 쓴다
+  const item: SessionItem = { exerciseId, sets: sets?.length ? templateSets(sets) : initialSets(ex, last), memo: memo ?? last?.memo ?? '' }
   const wasMain = canBeMain(ex) && (await wasMainLastTime(exerciseId))
   if (!sets?.length && !wasMain) await progressByRange(item, ex, date)
   let out: Plan = { date, items: [] }
@@ -764,7 +768,7 @@ export async function addRoutineToSession(sessionId: string, routine: Routine): 
   let s = await db.sessions.get(sessionId)
   for (const id of routine.exerciseIds) {
     if (!s || s.items.some(it => it.exerciseId === id) || !(await usable(id))) continue
-    s = await addItem(sessionId, id, routine.sets?.[id], routine.memos?.[id])
+    s = await addItem(sessionId, id, routine.sets?.[id], routine.memos?.[id] ?? '')
     // 이 루틴에서 온 종목만 기록해 둔다. 다른 루틴이 이미 불러온 종목은 그 루틴 것이다
     await updateSession(sessionId, x => ({ ...x, routineSources: { ...x.routineSources, [id]: routine.id } }))
     s = await db.sessions.get(sessionId)
@@ -781,7 +785,7 @@ export async function addRoutineToPlan(date: string, routine: Routine): Promise<
   let p = await getPlan(date)
   for (const id of routine.exerciseIds) {
     if (p?.items.some(it => it.exerciseId === id) || !(await usable(id))) continue
-    p = await addPlanItem(date, id, routine.sets?.[id], routine.memos?.[id])
+    p = await addPlanItem(date, id, routine.sets?.[id], routine.memos?.[id] ?? '')
   }
   if (p && routine.supersets?.length) {
     let out = p
