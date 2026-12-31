@@ -113,5 +113,5 @@ export function useRestDock() {
         noticeBlocked={!isNative && settings.notify === false && perm === 'denied'}
       />
     )
-  return { start: rest.start, stop: rest.stop, bar, source: rest.endAt === null ? null : rest.source, retarget: rest.retarget, remapSource: rest.remapSource }
+  return { start: rest.start, stop: rest.stop, bar, source: rest.endAt === null ? null : rest.source, retarget: rest.retarget, remapSource: rest.remapSource, remapSetSource: rest.remapSetSource }
 }

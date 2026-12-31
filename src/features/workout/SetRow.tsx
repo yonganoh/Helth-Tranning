@@ -2,6 +2,7 @@ import { Check, Square, Timer } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { clampKm, clampReps, clampSec, formatDuration, kgToLb, parseDuration, parseRest, parseWeight, withReps } from '@/domain/session'
 import { KIND_NAMES } from '@/domain/method'
+import type { DragHandle } from './SortableCards'
 import type { RecordMode, SetEntry, SetKind } from '@/domain/types'
 import { cn } from '@/lib/utils'
 
@@ -139,9 +140,17 @@ interface Props {
   lbInput?: boolean
   /** 이 세트를 부르는 이름 (워밍업을 뺀 번호. 예: "1세트", "워밍업"). 없으면 줄 순서 */
   setName?: string
+  /** 길게 눌러 끌어 순서를 바꾼다. 줄 어디나 되지만 글자를 고치는 칸은 뺀다 */
+  dragHandle?: DragHandle
 }
 
-export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, onToggle, onStopwatch, planning = false, lbInput = false, setName }: Props) {
+/** 입력 칸을 길게 누르는 것은 글자 고르기로 남겨 둔다 */
+const outsideInputs = (handle: DragHandle): DragHandle =>
+  Object.fromEntries(Object.entries(handle).map(([name, fn]) => [name, (e: React.SyntheticEvent) => {
+    if (!(e.target instanceof HTMLInputElement)) (fn as (e: React.SyntheticEvent) => void)(e)
+  }]))
+
+export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, onToggle, onStopwatch, planning = false, lbInput = false, setName, dragHandle }: Props) {
   const n = index + 1
   const failed = Boolean(set.failed)
   const name = layout === 'cardio' ? `${n}번` : (setName ?? `${n}세트`)
@@ -159,7 +168,7 @@ export function SetRow({ index, layout, set, restSec, running, onPatch, onKind, 
     </button>
   )
   return (
-    <div className={cn('grid items-center gap-1.5', (planning ? PLAN_COLS : COLS)[layout])}>
+    <div {...(dragHandle && outsideInputs(dragHandle))} className={cn('grid touch-manipulation items-center gap-1.5 select-none [-webkit-touch-callout:none]', (planning ? PLAN_COLS : COLS)[layout])}>
       {layout === 'cardio' ? (
         <span className="num text-center text-sm text-muted-foreground">{n}</span>
       ) : (

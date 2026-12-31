@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp, MoreVertical } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Fragment, useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -12,7 +12,7 @@ import { groupOf, linkWithNext, supersetLabels, supersetStep, unlinkGroup } from
 import { dateKey } from '@/domain/date'
 import { recentSetsFor, updateExercise, withMain } from '@/db/repo'
 import { bestOf, roundDownTo, weightForReps } from '@/domain/rm'
-import type { DragHandle } from './SortableCards'
+import { movedIndex, SortableCard, SortableCards, type DragHandle } from './SortableCards'
 import { DEFAULT_METHOD_CONFIG, KIND_NAMES, syncBackoffs } from '@/domain/method'
 import { exerciseImageUrls } from '@/domain/muscles'
 import { defaultRestMax, effectiveRest, MIN_REST_SEC, restMaxOf } from '@/domain/rest'
@@ -90,6 +90,8 @@ interface Props {
   restSource?: { index: number; sec: number } | null
   /** 그 세트의 휴식 값이 바뀌었을 때 새 값(초)을 알린다 */
   onRestRetarget?: (sec: number) => void
+  /** 세트 순서를 바꿨다. 휴식을 시작한 세트의 자리도 따라 바꾼다 */
+  onRestSetMoved?: (map: (index: number) => number) => void
   onRestStop?: () => void
   /** 이 종목의 세트를 모두 완료했다 */
   onAllDone?: () => void
@@ -108,7 +110,7 @@ interface Props {
 }
 
 export function ExerciseCard({
-  store, itemIndex, date, mode, expanded, onExpand, stopwatch, commitStopwatch = () => null, onRestStart = () => {}, onRestStop = () => {}, restSource = null, onRestRetarget = () => {}, onAllDone = () => {}, onOpen = () => {},
+  store, itemIndex, date, mode, expanded, onExpand, stopwatch, commitStopwatch = () => null, onRestStart = () => {}, onRestStop = () => {}, restSource = null, onRestRetarget = () => {}, onRestSetMoved = () => {}, onAllDone = () => {}, onOpen = () => {},
   onMove, onRemove, isFirst, isLast, badge, dragHandle, fromRoutine = false,
 }: Props) {
   const settings = useSettings()
@@ -136,8 +138,13 @@ export function ExerciseCard({
   // 휴식 중에 그 세트 휴식 칸이나 종목 기본 휴식을 바꾸면 돌고 있는 타이머도 바뀐 만큼 움직인다
   const sourceIndex = restSource?.index ?? null
   const liveRest = item && ex && sourceIndex !== null && sourceIndex < item.sets.length ? restAfter(item.sets, sourceIndex, effectiveRest(ex, settings), restMaxOf(ex)) : null
+  // 세트를 옮기는 순간에는 순서와 자리 번호가 잠깐 어긋난다. 그 사이의 값으로 타이머를 움직이지 않는다
+  const moving = useRef(false)
   useEffect(() => {
-    if (liveRest !== null && restSource && liveRest !== restSource.sec) onRestRetarget(liveRest)
+    moving.current = false
+  }, [item?.sets])
+  useEffect(() => {
+    if (!moving.current && liveRest !== null && restSource && liveRest !== restSource.sec) onRestRetarget(liveRest)
   }, [liveRest, restSource, onRestRetarget])
 
   if (!item || !ex) return null
@@ -251,6 +258,19 @@ export function ExerciseCard({
   const removeLastSet = () => {
     if (myRunning === item.sets.length - 1) stopwatch?.discard()
     patchSets(sets => sets.slice(0, -1))
+  }
+
+  /** from 자리의 세트를 to 자리로. 스톱워치가 도는 동안에는 옮기지 않는다 (잰 시간이 다른 줄에 적히지 않게) */
+  const moveSet = (from: number, to: number) => {
+    moving.current = true
+    if (restSource) onRestSetMoved(k => movedIndex(k, from, to))
+    setHintFor(null)
+    void patchSets(sets => {
+      const next = [...sets]
+      const [moved] = next.splice(from, 1)
+      next.splice(to, 0, moved)
+      return next
+    })
   }
 
   /** 고른 날의 세트를 깐다. 이미 완료한 세트는 앞에 그대로 두고 그 뒤를 바꾼다 */
@@ -385,9 +405,13 @@ export function ExerciseCard({
           ))}
 
           <SetHeader layout={layout} distanceUnit={ex.distanceUnit ?? 'km'} planning={planning} />
+          <SortableCards ids={item.sets.map((_, i) => String(i))} onMove={moveSet}>
           {item.sets.map((s, i) => (
-            <Fragment key={i}>
+            <SortableCard key={i} id={String(i)} disabled={item.sets.length < 2 || myRunning !== null}>
+            {handle => (
+            <div className="flex flex-col gap-2.5">
             <SetRow
+              dragHandle={handle}
               index={i}
               setName={names[i]}
               layout={layout}
@@ -415,8 +439,11 @@ export function ExerciseCard({
                 </Button>
               </div>
             )}
-            </Fragment>
+            </div>
+            )}
+            </SortableCard>
           ))}
+          </SortableCards>
 
           <div className="grid grid-cols-2 gap-2">
             <Button
@@ -512,13 +539,7 @@ export function ExerciseCard({
                     // 스톱워치가 도는 세트가 있으면 자리를 바꾸지 않는다 (잰 시간이 다른 줄에 적히지 않게)
                     disabled={to < 0 || to >= item.sets.length || myRunning !== null}
                     onClick={() => {
-                      const from = kindFor
-                      void patchSets(sets => {
-                        const next = [...sets]
-                        ;[next[from], next[to]] = [next[to], next[from]]
-                        return next
-                      })
-                      setHintFor(null)
+                      moveSet(kindFor, to)
                       // 창은 열어 둔 채 옮긴 세트를 따라간다 (여러 칸 옮기기 쉽게)
                       setKindFor(to)
                     }}

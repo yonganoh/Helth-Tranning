@@ -24,7 +24,11 @@ export function SortableCards({ ids, onMove, children }: { ids: string[]; onMove
       sensors={sensors}
       collisionDetection={closestCenter}
       modifiers={[verticalOnly]}
-      onDragStart={() => navigator.vibrate?.(15)}
+      onDragStart={() => {
+        // 고치던 칸이 있으면 옮기기 전에 그 자리 값으로 저장한다 (옮긴 뒤 다른 줄에 적히지 않게)
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+        navigator.vibrate?.(15)
+      }}
       onDragEnd={end}
     >
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>{children}</SortableContext>
@@ -35,8 +39,8 @@ export function SortableCards({ ids, onMove, children }: { ids: string[]; onMove
 /** 끄는 손잡이: 이 값을 길게 누를 곳(카드 머리)에 펼쳐 붙인다 */
 export type DragHandle = Record<string, unknown>
 
-export function SortableCard({ id, children }: { id: string; children: (handle: DragHandle) => ReactNode }) {
-  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
+export function SortableCard({ id, disabled = false, children }: { id: string; disabled?: boolean; children: (handle: DragHandle) => ReactNode }) {
+  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled })
   // 끌기를 마친 직후의 클릭(손을 뗄 때 생기는)은 카드에 전하지 않는다. 펼치기·접기가 같이 일어나지 않게
   const justDragged = useRef(false)
   useEffect(() => {

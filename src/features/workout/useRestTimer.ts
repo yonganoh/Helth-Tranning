@@ -121,5 +121,10 @@ export function useRestTimer(onDone: () => void) {
     [source, setSource],
   )
 
-  return { endAt, remaining, done, start, add, stop, source, retarget, remapSource }
+  /** 세트 순서를 바꿨을 때 휴식을 시작한 세트의 자리를 따라간다 */
+  const remapSetSource = useCallback((fn: (index: number) => number) => {
+    if (source) setSource({ ...source, index: fn(source.index) })
+  }, [source, setSource])
+
+  return { endAt, remaining, done, start, add, stop, source, retarget, remapSource, remapSetSource }
 }

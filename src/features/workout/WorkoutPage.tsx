@@ -628,6 +628,7 @@ function WorkoutSession() {
             onRestStop={dock.stop}
             restSource={live && dock.source?.item === i ? dock.source : null}
             onRestRetarget={dock.retarget}
+            onRestSetMoved={dock.remapSetSource}
             onAllDone={() => {
               // 다 한 종목은 접고 아직 남은 다음 종목을 펼친다. 남은 종목이 없으면 그대로 둔다
               const next = firstOpen({ ...session, items: session.items.map((x, k) => (k === i ? { ...x, sets: x.sets.map(y => ({ ...y, done: true })) } : x)) }, i)
