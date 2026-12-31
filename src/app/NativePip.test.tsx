@@ -40,7 +40,7 @@ test('작은 창에서는 남은 휴식 시간을, 휴식이 아니면 지금 �
   pipChange(false)
   pipChange(true)
   expect(await screen.findByText('운동 중')).toBeInTheDocument()
-  expect(screen.getByText('1/3세트')).toBeInTheDocument()
+  expect(await screen.findByText('1/3세트')).toBeInTheDocument()
   pipChange(false)
   expect(screen.queryByRole('timer', { name: '작은 창' })).not.toBeInTheDocument()
 })

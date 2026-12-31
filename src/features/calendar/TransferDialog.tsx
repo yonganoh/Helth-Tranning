@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { requestDriveBackup } from '@/db/driveSync'
-import { copySessionToPlan, exercisesInSessionsOn, getPlan, planItemsLeft, sessionsOn, transferPlan, transferSessions } from '@/db/repo'
+import { copySessionToPlan, deleteSession, exercisesInSessionsOn, getPlan, planItemsLeft, sessionsOn, transferPlan, transferSessions, updatePlan } from '@/db/repo'
 import { parseDateKey } from '@/domain/date'
 
 const dayText = (key: string) => {
@@ -12,18 +12,20 @@ const dayText = (key: string) => {
   return `${d.getMonth() + 1}월 ${d.getDate()}일`
 }
 
-/** 달력에서 날짜를 끌어다 놓았을 때: 그 날 운동을 복사할지 이동할지 묻는다. 기록이 있으면 기록을, 없으면 계획을 옮긴다 */
+/** 달력에서 날짜를 끌어다 놓았을 때: 그 날 운동을 복사할지 이동할지 묻는다. 제자리에 놓았으면(from = to) 날짜를 고르거나 지울 수 있다. 기록이 있으면 기록을, 없으면 계획을 옮긴다 */
 export function TransferDialog({ from, to: dropped, todayKey, onDone, onClose }: {
   from: string; to: string; todayKey: string
   onDone: (to: string) => void
   onClose: () => void
 }) {
   const [to, setTo] = useState(dropped)
+  const inPlace = dropped === from
+  const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const source = useLiveQuery(async () => {
     const sessions = await sessionsOn(from)
     const items = sessions.length > 0 ? [] : from > todayKey ? ((await getPlan(from))?.items ?? []) : await planItemsLeft(from)
-    return { sessions, items }
+    return { sessions, items, plan: sessions.length > 0 && (await planItemsLeft(from)).length > 0 }
   }, [from, todayKey])
   const target = useLiveQuery(async () => ({ key: to, records: (await sessionsOn(to)).length, plan: Boolean(await getPlan(to)), done: await exercisesInSessionsOn(to) }), [to])
   if (!source || !target) return null
@@ -47,8 +49,40 @@ export function TransferDialog({ from, to: dropped, todayKey, onDone, onClose }:
     onDone(to)
   }
 
+  const remove = async () => {
+    if (!source) return
+    setBusy(true)
+    if (isRecord) for (const s of source.sessions) await deleteSession(s.id)
+    else {
+      const ids = new Set(source.items.map(it => it.exerciseId))
+      await updatePlan(from, p => ({ ...p, items: p.items.filter(it => !ids.has(it.exerciseId)) }))
+    }
+    void requestDriveBackup()
+    onDone(from)
+  }
+  const count = isRecord ? new Set(source.sessions.flatMap(s => s.items.map(it => it.exerciseId))).size : source.items.length
+
+  if (confirming) {
+    return (
+      <Dialog open onOpenChange={open => !open && onClose()}>
+        <DialogContent>
+          <DialogHeader className="text-left">
+            <DialogTitle>{dayText(from)} {isRecord ? '기록' : '계획'}을 지울까요?</DialogTitle>
+            <DialogDescription>
+              {isRecord && source.sessions.length > 1 ? `운동 ${source.sessions.length}번, ` : ''}{count}종목을 지웁니다. 지우면 되돌릴 수 없습니다. 식단{source.plan ? '과 남은 운동 계획' : ''}은 그대로입니다.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="outline" className="h-12" onClick={() => setConfirming(false)}>아니요</Button>
+            <Button variant="destructive" className="h-12" disabled={busy} onClick={() => void remove()}>지우기</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+
   const note = !valid
-    ? '다른 날짜를 골라 주세요.'
+    ? '복사하거나 이동하려면 다른 날짜를 골라 주세요.'
     : isRecord && future
       ? '아직 오지 않은 날이라 계획으로 복사합니다. 한 운동 기록은 미래로 이동할 수 없습니다.'
       : asPlan
@@ -63,7 +97,7 @@ export function TransferDialog({ from, to: dropped, todayKey, onDone, onClose }:
     <Dialog open onOpenChange={open => !open && onClose()}>
       <DialogContent onOpenAutoFocus={e => e.preventDefault()}>
         <DialogHeader className="text-left">
-          <DialogTitle>{dayText(from)} 운동 {isRecord ? '기록' : '계획'} 옮기기</DialogTitle>
+          <DialogTitle>{dayText(from)} 운동 {isRecord ? '기록' : '계획'}{inPlace ? '' : ' 옮기기'}</DialogTitle>
           <DialogDescription>복사하면 {dayText(from)}에도 남고, 이동하면 {dayText(from)}에서는 없어집니다. 식단은 그대로입니다.</DialogDescription>
         </DialogHeader>
         <label className="flex flex-col gap-1 text-sm">
@@ -75,6 +109,11 @@ export function TransferDialog({ from, to: dropped, todayKey, onDone, onClose }:
           <Button variant="outline" className="h-12" disabled={!canCopy || busy} onClick={() => void run('copy')}>{asPlan ? '계획으로 복사' : '복사'}</Button>
           <Button className="h-12" disabled={!canMove || busy} onClick={() => void run('move')}>이동</Button>
         </div>
+        {inPlace && (
+          <Button variant="destructive" className="h-12" disabled={busy} onClick={() => setConfirming(true)}>
+            이 날 {isRecord ? '기록' : '계획'} 삭제
+          </Button>
+        )}
         <Button variant="ghost" className="h-11" onClick={onClose}>취소</Button>
       </DialogContent>
     </Dialog>

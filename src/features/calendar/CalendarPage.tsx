@@ -1,7 +1,7 @@
-import { DndContext, DragOverlay, MouseSensor, pointerWithin, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { DndContext, DragOverlay, MouseSensor, pointerWithin, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragMoveEvent } from '@dnd-kit/core'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { createContext, useContext, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { DayPicker, type DayButtonProps } from 'react-day-picker'
 import { ko } from 'react-day-picker/locale'
 import { Link } from 'react-router-dom'
@@ -23,6 +23,9 @@ import { TransferDialog } from './TransferDialog'
 
 const MAX_DOTS = 4
 const BACKUP_REMIND_DAYS = 30
+/** 끄는 중에 화면 양 끝 이만큼(px) 안에 머물면 달을 넘긴다 */
+const EDGE_PX = 26
+const FLIP_MS = 700
 
 interface Dots {
   byDate: Map<string, PartId[]>
@@ -37,13 +40,16 @@ interface Dots {
   onTap: (key: string) => void
 }
 const DotsContext = createContext<Dots | null>(null)
+/** 끄는 동안 다른 달을 보느라 숨겨 둔 달력 (그 날짜에는 놓을 수 없다) */
+const HiddenContext = createContext(false)
 
 function DotDay({ day, modifiers: _modifiers, className: _className, children: _children, ...props }: DayButtonProps) {
   const ctx = useContext(DotsContext)
+  const hidden = useContext(HiddenContext)
   const key = dateKey(day.date.getTime())
   const parts = ctx?.byDate.get(key) ?? []
   const { setNodeRef: dragRef, listeners, isDragging } = useDraggable({ id: key, disabled: !ctx?.movable.has(key) })
-  const { setNodeRef: dropRef, isOver, active } = useDroppable({ id: key })
+  const { setNodeRef: dropRef, isOver, active } = useDroppable({ id: key, disabled: hidden })
   return (
     <button
       {...props}
@@ -140,12 +146,50 @@ export function CalendarPage() {
   const sensors = useSensors(useSensor(MouseSensor, press), useSensor(TouchSensor, press))
   const [dragging, setDragging] = useState<string | null>(null)
   const [transfer, setTransfer] = useState<{ from: string; to: string } | null>(null)
+  // 끄는 중에 화면 끝이나 달 화살표에 머물면 그쪽 달로 넘어간다. 머무는 동안 계속 넘어간다
+  const [flip, setFlip] = useState<-1 | 0 | 1>(0)
+  const prevRef = useRef<HTMLButtonElement>(null)
+  const nextRef = useRef<HTMLButtonElement>(null)
+  const pointerAt = ({ activatorEvent, delta }: DragMoveEvent) => {
+    const e = activatorEvent as MouseEvent & TouchEvent
+    const start = e.touches?.[0] ?? e.changedTouches?.[0] ?? e
+    return { x: start.clientX + delta.x, y: start.clientY + delta.y }
+  }
+  const onDragMove = (e: DragMoveEvent) => {
+    const { x, y } = pointerAt(e)
+    const on = (el: HTMLElement | null) => {
+      const r = el?.getBoundingClientRect()
+      return r !== undefined && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
+    }
+    setFlip(on(prevRef.current) || x < EDGE_PX ? -1 : on(nextRef.current) || x > window.innerWidth - EDGE_PX ? 1 : 0)
+  }
+  useEffect(() => {
+    if (flip === 0) return
+    const id = setInterval(() => {
+      navigator.vibrate?.(10)
+      setMonth(m => new Date(m.getFullYear(), m.getMonth() + flip, 1))
+    }, FLIP_MS)
+    return () => clearInterval(id)
+  }, [flip])
+  // 끌기를 시작한 날짜 칸이 화면에서 없어지면 터치가 끊기므로, 달을 넘겨도 처음 달력은 숨겨서 남겨 둔다
+  const [dragFrom, setDragFrom] = useState<{ month: Date; record: boolean } | null>(null)
+  const sameMonth = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()
+  const away = dragFrom !== null && !sameMonth(dragFrom.month, month)
+  const endDrag = () => {
+    setDragging(null)
+    setFlip(0)
+    setDragFrom(null)
+  }
+
   // 끌기를 마치며 손을 뗄 때 생기는 클릭은 날짜를 누른 것으로 치지 않는다
   const droppedAt = useRef(0)
   const onDrop = ({ active: item, over }: DragEndEvent) => {
-    setDragging(null)
+    const start = dragFrom
+    endDrag()
     droppedAt.current = Date.now()
-    if (over && over.id !== item.id) setTransfer({ from: String(item.id), to: String(over.id) })
+    // 제자리에서 손을 떼면 그 날 운동을 지우거나 날짜를 골라 옮기는 창이 된다
+    if (over) setTransfer({ from: String(item.id), to: String(over.id) })
+    else if (start) setMonth(start.month)
   }
   const onTap = (key: string) => {
     if (Date.now() - droppedAt.current < 250) return
@@ -154,6 +198,31 @@ export function CalendarPage() {
 
   const shift = (delta: number) => setMonth(m => new Date(m.getFullYear(), m.getMonth() + delta, 1))
 
+  const picker = (shown: Date) => (
+    <DayPicker
+      mode="single"
+      required
+      selected={parseDateKey(selected)}
+      onSelect={d => d && setSelected(dateKey(d.getTime()))}
+      month={shown}
+      onMonthChange={setMonth}
+      hideNavigation
+      locale={ko}
+      weekStartsOn={settings.weekStart}
+      labels={{ labelDayButton: d => `${d.getMonth() + 1}월 ${d.getDate()}일` }}
+      components={{ DayButton: DotDay }}
+      classNames={{
+        root: 'w-full',
+        months: 'w-full',
+        month: 'w-full',
+        month_caption: 'hidden',
+        month_grid: 'w-full table-fixed border-collapse',
+        weekday: 'pb-1 text-center text-[11px] font-normal text-muted-foreground',
+        day: 'p-0.5',
+      }}
+    />
+  )
+
   return (
     <div className="flex flex-col gap-4 px-4 pb-4">
       <div className="flex items-center justify-between">
@@ -161,10 +230,10 @@ export function CalendarPage() {
           {month.getFullYear()}년 {month.getMonth() + 1}월
         </h1>
         <div className="flex">
-          <button type="button" aria-label="이전 달" className="grid size-11 place-items-center rounded-full" onClick={() => shift(-1)}>
+          <button ref={prevRef} type="button" aria-label="이전 달" className="grid size-11 place-items-center rounded-full" onClick={() => shift(-1)}>
             <ChevronLeft className="size-5" aria-hidden />
           </button>
-          <button type="button" aria-label="다음 달" className="grid size-11 place-items-center rounded-full" onClick={() => shift(1)}>
+          <button ref={nextRef} type="button" aria-label="다음 달" className="grid size-11 place-items-center rounded-full" onClick={() => shift(1)}>
             <ChevronRight className="size-5" aria-hidden />
           </button>
         </div>
@@ -177,39 +246,36 @@ export function CalendarPage() {
         onDragStart={({ active: item }) => {
           navigator.vibrate?.(15)
           setDragging(String(item.id))
+          setDragFrom({ month, record: byDate.has(String(item.id)) })
         }}
-        onDragCancel={() => setDragging(null)}
+        onDragMove={onDragMove}
+        onDragCancel={() => {
+          if (dragFrom) setMonth(dragFrom.month)
+          endDrag()
+        }}
         onDragEnd={onDrop}
       >
       <DotsContext.Provider value={{ byDate, stretched, planned, movable, colors: settings.partColors, todayKey, selected, onTap }}>
-        <DayPicker
-          mode="single"
-          required
-          selected={parseDateKey(selected)}
-          onSelect={d => d && setSelected(dateKey(d.getTime()))}
-          month={month}
-          onMonthChange={setMonth}
-          hideNavigation
-          locale={ko}
-          weekStartsOn={settings.weekStart}
-          labels={{ labelDayButton: d => `${d.getMonth() + 1}월 ${d.getDate()}일` }}
-          components={{ DayButton: DotDay }}
-          classNames={{
-            root: 'w-full',
-            months: 'w-full',
-            month: 'w-full',
-            month_caption: 'hidden',
-            month_grid: 'w-full table-fixed border-collapse',
-            weekday: 'pb-1 text-center text-[11px] font-normal text-muted-foreground',
-            day: 'p-0.5',
-          }}
-        />
+        <HiddenContext.Provider value={away}>
+          <div className={away ? 'hidden' : undefined}>{picker(dragFrom?.month ?? month)}</div>
+        </HiddenContext.Provider>
+        {away && picker(month)}
       </DotsContext.Provider>
+      {dragging && ([-1, 1] as const).map(dir => (
+        <div
+          key={dir}
+          aria-hidden
+          className={cn('pointer-events-none fixed inset-y-0 z-40 flex items-center bg-primary/15 text-primary', dir < 0 ? 'left-0 rounded-r-xl' : 'right-0 rounded-l-xl', flip === dir && 'bg-primary text-primary-foreground')}
+          style={{ width: EDGE_PX }}
+        >
+          {dir < 0 ? <ChevronLeft className="size-6" /> : <ChevronRight className="size-6" />}
+        </div>
+      ))}
       <DragOverlay dropAnimation={null}>
         {dragging && (
           <div className="flex h-[52px] flex-col items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-2xl">
             <span className="num text-sm font-bold">{parseDateKey(dragging).getDate()}일</span>
-            <span className="text-[10px]">{byDate.has(dragging) ? '기록' : '계획'}</span>
+            <span className="text-[10px]">{dragFrom?.record ? '기록' : '계획'}</span>
           </div>
         )}
       </DragOverlay>
@@ -231,7 +297,7 @@ export function CalendarPage() {
           계획
         </span>
       </div>
-      <p className="text-[11px] text-muted-foreground">날짜를 한 번 더 누르면 그날 기록을 추가하거나 계획을 세울 수 있습니다. 운동이 있는 날짜를 길게 눌러 다른 날로 끌면 복사하거나 이동합니다.</p>
+      <p className="text-[11px] text-muted-foreground">날짜를 한 번 더 누르면 그날 기록을 추가하거나 계획을 세울 수 있습니다. 운동이 있는 날짜를 길게 눌러 다른 날로 끌면 복사하거나 이동하고, 화면 양 끝으로 끌면 달이 넘어갑니다. 끌지 않고 손을 떼면 지울 수 있습니다.</p>
 
       {backupNote && (
         <Link to="/settings" className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
